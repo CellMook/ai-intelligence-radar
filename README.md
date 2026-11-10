@@ -83,6 +83,8 @@ The endpoint must implement the OpenAI-compatible Chat Completions API. Any Open
 
 Set `LLM_ENABLED=false` to run without a model. The pipeline then uses a deterministic rule-based fallback so collection, clustering, persistence, and API paths can be smoke-tested without GPU inference.
 
+Articles already in the database normally reuse their stored analysis (`REANALYZE_KNOWN_ARTICLES=false`). After switching to a better model, do a one-off backfill with `REANALYZE_KNOWN_ARTICLES=true airadar run`; leave the default off afterwards so scheduled runs stay cheap.
+
 ### LLM usage accounting
 
 Every model call is metered into `stats.llm` and persisted with the run record (`runs.stats`): call counts and failures overall and per purpose (`article_analysis`, `brief_commentary`), prompt/completion/total tokens when the endpoint reports usage, plus total and max wall-clock latency. The CLI prints a one-line summary (`LLM: N calls (F failed), T tokens, Xs total, max Ys`), and the brief node rewrites the run record with final metrics after its own call. Endpoints that omit usage data are still counted (`usage_reported` tracks coverage).
