@@ -66,6 +66,25 @@ filters:
     - retrieval augmented generation
     - rag
     - transformer
+    # Local-inference stack names: "vLLM" alone does not match the `llm` keyword, because
+    # the word-boundary rule that keeps "ai" out of "said" also blocks it inside "vllm".
+    - vllm
+    - sglang
+    - ollama
+    - llama.cpp
+    - multimodal
+    - fine-tuning
+    # Chinese terms: the brief is Chinese and the pipeline summarises into Chinese, so a
+    # Chinese-language source must not be filtered out for lacking English words.
+    - 大语言模型
+    - 大模型
+    - 语言模型
+    - 智能体
+    - 多模态
+    - 微调
+    - 量化
+    - 端侧
+    - 开源权重
   exclude_keywords:
     - casino
     - sports betting

@@ -1,0 +1,203 @@
+# 评测集的人工判定层（唯一由人/经复核 agent 手写的文件）
+#
+# 判定标准（相关 relevance）：
+#   true  = 与 LLM / 智能体及其基础设施、安全、评测、部署、模型发版直接相关，值得进入技术情报简报
+#   false = 非 LLM/agent 主线的 ML（视觉、机器人、临床、VR/HCI、概率模型）、生活闲聊、纯营销软文
+# 正文与 URL 不在这里写：由 scripts/build_eval_dataset.py 从数据库按 id 复制，避免抄错。
+#
+# 同事件判定（groups）：同一个 key 下的文章必须被合并为同一事件；未列出的文章按单例处理，
+# 因此「相邻版本」「兄弟包」这些容易误合并的真实文章自动成为困难负例。
+# synthetic 条目是构造的跨源重复副本（真实文章 + 现实中的改写风格：中文标题/换角度改写），
+# 用来测召回——现网快照里没有跨源重复（日报显示多源印证 0 个），不构造就无法测召回。
+
+version: 1
+created: "2026-11-10"
+source_database: sqlite:///./data/radar.db
+labeler: "agent 逐个判定（依据标题与模型生成的中文摘要），待人工复核"
+criteria: "相关 = LLM/智能体领域情报（基础设施、安全、评测、部署、模型发版）；不相关 = 非 LLM 的 ML（视觉、机器人、临床、VR/HCI）、闲聊、纯营销软文"
+
+not_relevant:
+  - 4961e9eba7fb2715a9ab  # 2D Gum-Net 指纹图像配准
+  - 8ca6ec61fbaed64bf84e  # Σ-LeWM 机器人世界模型
+  - d13f92d618dd071028c1  # dNaViT 离散视觉表示
+  - beda54fea4cac4cbc4d0  # reComposer 图像生成创作界面
+  - 32370e00abc5ad1b4f1a  # 神经外科临床预测荟萃分析
+  - ddac0a3ab69cc1303547  # VR 感知代理 HCI 实验
+  - 12e58a36ac26e5d7bf16  # 概率电路 RePA（patch 似然）
+  - 6b253a6aa6fd1666c1df  # Ask HN 日常语音对话闲聊
+  - a7adeaee1453721da4f2  # Toptal AI 服务公司营销，正文缺失
+  - 949417a0d56ea56d9d1f  # Brick Atlas 乐高可视化（仅顺带用到 Claude）
+  - 13a17219b01c2d2c903e  # Building Super (LLM) Soldiers，正文空、无法判定
+  - f272d5d683dea04e6453  # DeepChronos 神经符号入侵检测（非 LLM）
+  - bef3bddf7c47ade04102  # LogCDM 日志异常检测（非 LLM/agent 主线）
+
+# 困难负例（供报告点名）：这些是真实存在的、极易被错误合并的相邻发版/兄弟包
+hard_negatives:
+  - [6cebea23598e25cd7f94, bad177e5d11e1e7a2b27]  # vLLM v0.33.0 vs v0.32.0
+  - [bad177e5d11e1e7a2b27, c4f5c87ba1ed522e2fc0]  # vLLM v0.32.0 vs v0.31.0
+  - [1b7a65d47d2bc4d25340, 61757fe9ab142ee86586]  # langgraph 1.2.20 vs 1.2.19
+  - [61757fe9ab142ee86586, b54a99709524473a0b07]  # langgraph 1.2.19 vs 1.2.18
+  - [0b7da23af7a155650149, 14775ede9885d42a5e33]  # langgraph-sdk 0.4.13 vs 0.4.12
+  - [14775ede9885d42a5e33, dc378a30b8736b8d39e6]  # langgraph-sdk 0.4.12 vs 0.4.11
+  - [cb39101188348693964e, 2ee49e3f25b31ecc0270]  # langgraph-cli 0.4.42 vs 0.4.41
+  - [cb39101188348693964e, e0242c05b61f1b65425f]  # langgraph-cli 0.4.42 vs langgraph-sdk 0.4.14
+  - [1b7a65d47d2bc4d25340, e0242c05b61f1b65425f]  # langgraph 1.2.20 vs langgraph-sdk 0.4.14
+
+# 必须合并的同事件组：value = 库里真实 id + 构造副本 id
+groups:
+  vllm-0-33-0:
+    - 6cebea23598e25cd7f94
+    - dup-vllm0330-english
+    - dup-vllm0330-chinese
+  vigilator-human-in-the-loop:
+    - aaf08e1a89c8ed76bc64
+    - dup-vigilator-chinese
+  harnessrouter:
+    - ac23dcf289910402f100
+    - dup-harnessrouter-rewrite
+  workflowarena:
+    - 475c0aea3248aa4e19cc
+    - dup-workflowarena-english
+  mnn-pocket-0-3b:
+    - 6561363415494f8cb0e7
+    - dup-mnn-pocket-chinese
+  langgraph-1-2-20:
+    - 1b7a65d47d2bc4d25340
+    - dup-langgraph1220-chinese
+  shibboleth-agent-fingerprinting:
+    - cb1b43c333f6d759e8bc
+    - dup-shibboleth-chinese
+  sectr-serverless-agent-backend:
+    - e98b808a68f0ed61d8d9
+    - dup-sectr-rewrite
+  flashstates-agent-inference:
+    - e206d439441a1ed9f009
+    - dup-flashstates-rewrite
+  shadow-ai-detection:
+    - f420055fb0c92204c369
+    - dup-shadowai-chinese
+  transformers-5-22-mistral-large-4:
+    - 3e9fa913091dc06c50d4
+    - dup-transformers-chinese
+  pizzabot-agent-inbox:
+    - 8e8bd183db113ea756ff
+    - dup-pizzabot-rewrite
+
+# 构造副本：真实文章的跨源重复（标题按现实中的改写风格变化，正文是摘要级改写）
+synthetic_articles:
+  - id: dup-vllm0330-english
+    of: 6cebea23598e25cd7f94
+    title: "vLLM v0.33.0 released with new models and CUDA 13 support"
+    url: "https://llm-infra.example.net/news/vllm-v0-33-0"
+    source_id: "rss:llm_infra_digest"
+    publisher_domain: "llm-infra.example.net"
+    category: product_update
+    content: "vLLM v0.33.0 adds Reflection, Yandex and Recursive Flint model support, upgrades PyTorch 2.14 and CUDA 13.0, drops CUDA 12.9, and improves speculative decoding plus ROCm 10.0 serving."
+
+  - id: dup-vllm0330-chinese
+    of: 6cebea23598e25cd7f94
+    title: "vLLM 发布 0.33.0：新增 Reflection 等模型，升级 PyTorch 2.14 与 CUDA 13"
+    url: "https://ai-os.example.cn/news/vllm-0-33-0"
+    source_id: "rss:ai_os_weekly"
+    publisher_domain: "ai-os.example.cn"
+    category: product_update
+    content: "vLLM v0.33.0 版本发布，新增 Reflection、Yandex、Recursive Flint 等模型支持，升级 PyTorch 2.14 与 CUDA 13.0，停止支持 CUDA 12.9，并增强推测解码与 AMD ROCm 10.0 的解码性能。"
+
+  - id: dup-vigilator-chinese
+    of: aaf08e1a89c8ed76bc64
+    title: "Vigilator：给 AI 智能体加上人工审批与中断层"
+    url: "https://agent-ops.example.cn/news/vigilator-human-in-the-loop"
+    source_id: "rss:agent_ops_digest"
+    publisher_domain: "agent-ops.example.cn"
+    category: developer_tool
+    content: "Vigilator 为 AI agent 提供 human-in-the-loop 层：仪表盘、Python 与 TypeScript SDK、API，可中断、审批或拒绝工具调用，并支持团队多人协作处理待审批中断。"
+
+  - id: dup-harnessrouter-rewrite
+    of: ac23dcf289910402f100
+    title: "HarnessRouter: one API for Codex, Claude Code and other agent harnesses"
+    url: "https://agent-stack.example.net/post/harnessrouter-unified-harness-protocol"
+    source_id: "rss:agent_stack_news"
+    publisher_domain: "agent-stack.example.net"
+    category: developer_tool
+    content: "HarnessRouter exposes a single API and a Docker runtime for calling agent harnesses such as Codex, Claude Code and Hermes, proposing a Unified Harness Protocol for tasks, event streams, sessions and artifacts."
+
+  - id: dup-workflowarena-english
+    of: 475c0aea3248aa4e19cc
+    title: "WorkflowArena benchmarks executable workflow orchestration for LLM agents"
+    url: "https://ai-eval.example.net/paper/workflowarena-benchmark"
+    source_id: "rss:ai_eval_digest"
+    publisher_domain: "ai-eval.example.net"
+    category: research
+    content: "WorkflowArena evaluates whether LLM multi-agent systems can orchestrate executable workflows across 145 long-horizon tasks in 8 domains, measuring autonomous delegation and delivery quality."
+
+  - id: dup-mnn-pocket-chinese
+    of: 6561363415494f8cb0e7
+    title: "MNN-Pocket-0.3B：173MB 端侧模型，iPad 上可达 466 tokens/s"
+    url: "https://edge-ai.example.cn/news/mnn-pocket-0-3b"
+    source_id: "rss:edge_ai_daily"
+    publisher_domain: "edge-ai.example.cn"
+    category: model_release
+    content: "MNN-Pocket-0.3B 是 300M 参数稠密语言模型，面向端侧部署，支持 32K 上下文，INT4 量化仅 173MB，在 iPad Pro M5 上达到 466 tokens/s，已开源权重与 MNN 部署包。"
+
+  - id: dup-langgraph1220-chinese
+    of: 1b7a65d47d2bc4d25340
+    title: "LangGraph 1.2.20 发布：每个 interrupt() 独立 id，新增 strict resume"
+    url: "https://agent-frameworks.example.cn/news/langgraph-1-2-20"
+    source_id: "rss:agent_frameworks"
+    publisher_domain: "agent-frameworks.example.cn"
+    category: developer_tool
+    content: "LangGraph 1.2.20 为任务内的每个 interrupt() 分配独立 id，新增拒绝过期中断答案的 strict resume 模式，并修复多中断错误的文档指向。"
+
+  - id: dup-shibboleth-chinese
+    of: cb1b43c333f6d759e8bc
+    title: "Say Shibboleth：从遥测指纹识别智能体攻击背后的 LLM 与 harness"
+    url: "https://ai-security.example.cn/news/say-shibboleth-agent-fingerprinting"
+    source_id: "rss:ai_security_weekly"
+    publisher_domain: "ai-security.example.cn"
+    category: research
+    content: "Say Shibboleth 用蜜罐与行为探针从遥测数据识别智能体攻击所使用的 LLM 版本与 harness，15 个模型 top-1 命中 90%，4 个 harness 达 92%，隐藏身份仍会留下行为证据。"
+
+  - id: dup-sectr-rewrite
+    of: e98b808a68f0ed61d8d9
+    title: "Sectr raises a serverless backend for AI agent deployment"
+    url: "https://agent-devtools.example.net/news/sectr-serverless-agent-backend"
+    source_id: "rss:agent_devtools"
+    publisher_domain: "agent-devtools.example.net"
+    category: developer_tool
+    content: "Sectr is a serverless backend platform for AI agents: streaming, message persistence, autoscaling, suspend/resume, human approval tools and AG-UI endpoints, with adapters for OpenAI Agents SDK, LangGraph and Pydantic AI."
+
+  - id: dup-flashstates-rewrite
+    of: e206d439441a1ed9f009
+    title: "FlashStates proposes hybrid state management for agentic LLM inference"
+    url: "https://llm-systems.example.net/paper/flashstates-hybrid-state-management"
+    source_id: "rss:llm_systems_digest"
+    publisher_domain: "llm-systems.example.net"
+    category: research
+    content: "FlashStates targets flexible hybrid state management for agentic LLM inference, aiming to keep agent conversation state manageable across KV-cache tiers."
+
+  - id: dup-shadowai-chinese
+    of: f420055fb0c92204c369
+    title: "检测影子 AI：企业终端上未授权的 LLM 智能体"
+    url: "https://enterprise-sec.example.cn/news/detecting-shadow-ai-agents"
+    source_id: "rss:enterprise_security_radar"
+    publisher_domain: "enterprise-sec.example.cn"
+    category: research
+    content: "该研究给出企业端点中未授权 LLM 智能体（Shadow AI）的分类与检测框架，并开源 Windows 检测器 Agent Detector，通过远端服务身份、配置与执行历史关联检测，仅靠进程与连接行为难以区分智能体与其行为孪生。"
+
+  - id: dup-transformers-chinese
+    of: 3e9fa913091dc06c50d4
+    title: "Transformers v5.22.0 发布：支持 Mistral Large 4（Le Chonk）"
+    url: "https://hf-ecosystem.example.cn/news/transformers-5-22-0"
+    source_id: "rss:hf_ecosystem"
+    publisher_domain: "hf-ecosystem.example.cn"
+    category: model_release
+    content: "Hugging Face Transformers v5.22.0 新增 Mistral Large 4（Le Chonk）支持：约 1T 参数 MoE、49B 激活参数、多模态、1M 上下文、160+ 语言，并更新 FP8 适配器训练。"
+
+  - id: dup-pizzabot-rewrite
+    of: 8e8bd183db113ea756ff
+    title: "Pizza Bot gives background AI agents an inbox-style review UI"
+    url: "https://agent-tools.example.net/post/pizza-bot-agent-inbox"
+    source_id: "rss:agent_tools_daily"
+    publisher_domain: "agent-tools.example.net"
+    category: developer_tool
+    content: "Pizza Bot is an open-source self-hosted desktop app that runs AI agents in the background and shows results and pending approvals in an inbox-style UI, with multi-provider models, MCP servers and LangGraph state checkpoints."

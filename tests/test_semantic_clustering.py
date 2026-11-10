@@ -163,6 +163,41 @@ async def test_same_topic_from_two_domains_links_automatically(semantic_env):
     assert result["stats"]["llm"]["by_purpose"]["embedding"]["calls"] >= 1
 
 
+async def test_third_copublisher_finishes_joining_on_the_second_round(semantic_env, monkeypatch):
+    """Greedy matching gives each cluster one partner per round, so a three-source story
+    needs a second round. Eval measurement: 1 of the 12 correct links only appeared that way."""
+    articles = [
+        _payload("a1", "Alpha model release", "one.example.com", "alpha"),
+        _payload("a2", "Alpha model: what changed", "two.example.com", "alpha"),
+        _payload("a3", "Team ships the Alpha model", "three.example.com", "alpha"),
+    ]
+    monkeypatch.setenv("SEMANTIC_LINK_MAX_ROUNDS", "1")
+    get_settings.cache_clear()
+    one_round = await _cluster(articles)
+    assert one_round["stats"]["semantic"]["rounds"] == 1
+    assert len(one_round["events"]) == 2  # a3 is left out: its best partner was already taken
+
+    monkeypatch.setenv("SEMANTIC_LINK_MAX_ROUNDS", "2")
+    get_settings.cache_clear()
+    two_rounds = await _cluster(articles)
+    info = two_rounds["stats"]["semantic"]
+    assert info["rounds"] == 2 and info["auto_linked"] == 2
+    assert len(two_rounds["events"]) == 1
+    assert sorted(two_rounds["events"][0]["article_ids"]) == ["a1", "a2", "a3"]
+    assert two_rounds["events"][0]["source_count"] == 3
+
+
+async def test_linking_rounds_stop_when_nothing_more_links(semantic_env):
+    """Unrelated topics must not burn every allowed round."""
+    articles = [
+        _payload("a1", "Alpha model release", "one.example.com", "alpha"),
+        _payload("a2", "Gamma benchmark paper", "two.example.com", "gamma"),
+    ]
+    result = await _cluster(articles)
+    info = result["stats"]["semantic"]
+    assert info["rounds"] == 1 and info["auto_linked"] == 0 and len(result["events"]) == 2
+
+
 async def test_review_band_is_decided_by_the_model(semantic_env, monkeypatch):
     monkeypatch.setenv("LLM_ENABLED", "true")
     get_settings.cache_clear()

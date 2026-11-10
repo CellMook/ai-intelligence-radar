@@ -18,6 +18,10 @@ class Settings(BaseSettings):
     min_relevance_score: float = 0.20
     ssrf_guard: bool = True
     event_link_days: int = 14
+    # Title pass of event clustering. Adjacent releases ("v0.32.0" vs "v0.33.0") score
+    # 0.85-0.95 here, so this threshold trades merge recall against false merges;
+    # scripts/evaluate.py sweeps it against the labelled eval set.
+    title_cluster_threshold: float = 0.78
     reanalyze_known_articles: bool = False
     checkpoint_enabled: bool = True
     checkpoint_path: str = "data/checkpoints.db"
@@ -43,6 +47,9 @@ class Settings(BaseSettings):
     semantic_auto_threshold: float = 0.98  # at or above: link without asking the model
     semantic_review_threshold: float = 0.65  # between review and auto: ask the model
     semantic_max_review_pairs: int = 30  # cap on model-verifier questions per run
+    # Each semantic round lets a cluster take one partner, so linking a 3+ source story
+    # needs another round. Rounds stop early once a round links nothing.
+    semantic_link_max_rounds: int = 2
 
     llm_enabled: bool = False
     llm_base_url: str = "http://127.0.0.1:8001/v1"

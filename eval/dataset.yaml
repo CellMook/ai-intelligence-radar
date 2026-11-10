@@ -1,0 +1,2645 @@
+version: 1
+created: '2026-11-10'
+labeler: agent 逐个判定（依据标题与模型生成的中文摘要），待人工复核
+source_database: sqlite:///./data/radar.db
+criteria: 相关 = LLM/智能体领域情报（基础设施、安全、评测、部署、模型发版）；不相关 = 非 LLM 的 ML（视觉、机器人、临床、VR/HCI）、闲聊、纯营销软文
+articles:
+- id: 0189b4567da83e9cc4a5
+  title: Have your AI agent design your product screenshots
+  url: https://glizzshots.xyz/
+  source_id: hackernews:ai-agent
+  source_name: Hacker News · AI agent
+  publisher_domain: glizzshots.xyz
+  category: developer_tool
+  published_at: '2026-11-09T19:10:37Z'
+  content: ''
+  summary: 该情报仅基于标题，提示一种AI agent应用方向：让AI agent自动设计产品截图。正文为空，无法确认具体产品、模型或实现细节，因此仅能判断其与AI agent工作流相关。
+  relevance: true
+  group: null
+  origin: real
+- id: 02977e8f8e6cdfb9b8a0
+  title: Can Frontier Auto Researchers Reconstruct Human Research Decisions in AI?
+  url: https://arxiv.org/abs/2611.12429v1
+  source_id: arxiv:cs.CL
+  source_name: arXiv · cs.CL
+  publisher_domain: arxiv.org
+  category: research
+  published_at: '2026-11-09T13:54:46Z'
+  content: 'Scientific research has long been driven by substantial human effort, from reviewing prior work and
+    identifying research gaps to designing specific solutions. Recent advances in harness-based agent systems have
+    given rise to increasingly capable Auto Researchers, which can autonomously carry out these tasks and, increasingly,
+    entire end-to-end research workflows. Yet despite their rapidly growing capabilities, how closely the research
+    decisions and outputs produced by auto researchers align with those of human experts remains underexplored.
+    We investigate this gap through the lens of research reconstruction and study: Given comparable research context,
+    how similar are the research decisions and outputs produced by Auto Researchers to those of human researchers
+    in AI research? To answer this question, we introduce AutoResearcher-Human Research Similarity (AutoHRS), a
+    stage-wise evaluation framework for assessing how faithfully auto researchers reconstruct human research artifacts
+    across different stages of the scientific workflow. Using 152 ICLR oral papers as our corpus, we generate 456
+    research trajectories spanning different stages of the research process. Applying AutoHRS to these trajectories,
+    we find that current Auto Researchers frequently fail to recover key research decisions and their resulting
+    artifacts across multiple stages of the research process.'
+  summary: 该研究提出AutoHRS框架，评估自动科研代理在AI研究各阶段能否重建人类研究决策与成果。基于152篇ICLR口头论文生成456条轨迹，发现当前自动研究者常难以恢复关键决策及产物。
+  relevance: true
+  group: null
+  origin: real
+- id: 0b7da23af7a155650149
+  title: langgraph-sdk==0.4.13
+  url: https://github.com/langchain-ai/langgraph/releases/tag/sdk%3D%3D0.4.13
+  source_id: langgraph_releases
+  source_name: LangGraph Releases
+  publisher_domain: github.com
+  category: developer_tool
+  published_at: '2026-11-05T02:16:06Z'
+  content: '<p>Changes since sdk==0.4.12</p>
+
+    <ul>
+
+    <li>release(langgraph): 1.2.20 (<a class="issue-link js-issue-link" href="https://github.com/langchain-ai/langgraph/pull/9595">#9595</a>)</li>
+
+    <li>release(sdk-py): 0.4.13 (<a class="issue-link js-issue-link" href="https://github.com/langchain-ai/langgraph/pull/9594">#9594</a>)</li>
+
+    <li>feat(sdk-py): add cancel_reason to Run (<a class="issue-link js-issue-link" href="https://github.com/langchain-ai/langgraph/pull/9571">#9571</a>)</li>
+
+    <li>docs(sdk-py): show the run''s status in the stream example''s end event (<a class="issue-link js-issue-link"
+    href="https://github.com/langchain-ai/langgraph/pull/9588">#9588</a>)</li>
+
+    <li>feat(sdk-py): add select to threads.get_state and get_history (<a class="issue-link js-issue-link" href="https://github.com/langchain-ai/langgraph/pull/9568">#9568</a>)</li>
+
+    </ul>'
+  summary: LangGraph Python SDK 发布 0.4.13，随 LangGraph 1.2.20 更新；新增 Run 的 cancel_reason，支持 threads.get_state 和 get_history
+    的 select 参数，并补充流式示例状态文档。
+  relevance: true
+  group: null
+  origin: real
+- id: 0eac77d7ebfcd55ec429
+  title: A deep dive into LangChain and LangGraph
+  url: https://flaviocopes.com/langchain-langgraph
+  source_id: hackernews:langgraph
+  source_name: Hacker News · LangGraph
+  publisher_domain: flaviocopes.com
+  category: developer_tool
+  published_at: '2026-10-15T19:12:59Z'
+  content: ''
+  summary: 该材料标题显示对 LangChain 与 LangGraph 的深度解析，可能涉及智能体编排、工作流构建、状态图机制及开发实践。正文缺失，信息有限，仅能判断其与 AI 应用开发框架相关。
+  relevance: true
+  group: null
+  origin: real
+- id: 10b6db10c79d85861f7e
+  title: 'Show HN: Vork – headless 3D and VFX engine for agents'
+  url: https://github.com/voyager-so/vork
+  source_id: hackernews:llm
+  source_name: Hacker News · LLM
+  publisher_domain: github.com
+  category: developer_tool
+  published_at: '2026-11-09T22:11:51Z'
+  content: I made an agent-native 3d&#x2F;vfx engine.<p>Agents are good at making interesting scenes in Blender&#x2F;Unreal&#x2F;Nuke&#x2F;etc.
+    But these tools are fundamentally limited compared to what coding agents are capable of. Many simplifying assumptions
+    are baked into these tools in order to fit human authoring methods.<p>In vork, agents write the whole scene
+    as code, including their own shaders, materials, cameras and physics, and vork renders it on the GPU. The core
+    API fits in about 2,500 tokens.<p>So, for example, almost every 3d engine assumes light moves in a straight
+    line. Light near a black hole does not; so the best you can do in e.g. Blender is faking gravitational lensing.
+    In vork, you can model it for real.<p>If you want a camera lens that simulates a dragonfly&#x27;s eye, or realistically-modeled
+    Fata Morgana, this is also possible in vork.
+  summary: Vork 是一个面向 AI agent 的无头 3D/VFX 引擎，允许 agent 以代码定义场景、着色器、材质、相机和物理，并由 GPU 渲染。其核心 API 约 2500 tokens，可尝试真实建模复杂光学现象。
+  relevance: true
+  group: null
+  origin: real
+- id: 11888b26c5f86ad40912
+  title: langgraph-checkpoint-sqlite==3.1.3
+  url: https://github.com/langchain-ai/langgraph/releases/tag/checkpointsqlite%3D%3D3.1.3
+  source_id: langgraph_releases
+  source_name: LangGraph Releases
+  publisher_domain: github.com
+  category: developer_tool
+  published_at: '2026-10-30T22:18:54Z'
+  content: '<p>Changes since checkpointsqlite==3.1.2</p>
+
+    <ul>
+
+    <li>release(checkpoint-sqlite): 3.1.3 (<a class="issue-link js-issue-link" href="https://github.com/langchain-ai/langgraph/pull/9505">#9505</a>)</li>
+
+    <li>release(checkpoint): 4.3.1 (<a class="issue-link js-issue-link" href="https://github.com/langchain-ai/langgraph/pull/9447">#9447</a>)</li>
+
+    <li>fix(checkpoint): reject NUL bytes in namespace labels (<a class="issue-link js-issue-link" href="https://github.com/langchain-ai/langgraph/pull/9383">#9383</a>)</li>
+
+    <li>chore(deps): bump certifi from 2026.1.4 to 2026.10.19 in /libs/checkpoint-sqlite (<a class="issue-link js-issue-link"
+    href="https://github.com/langchain-ai/langgraph/pull/9368">#9368</a>)</li>
+
+    </ul>'
+  summary: LangGraph 发布 langgraph-checkpoint-sqlite 3.1.3，同时包含 checkpoint 4.3.1 发布、拒绝命名空间标签中的 NUL 字节修复，以及 certifi
+    依赖升级。
+  relevance: true
+  group: null
+  origin: real
+- id: 12e58a36ac26e5d7bf16
+  title: Patching Up Circuit Learning via Parameter Sharing
+  url: https://arxiv.org/abs/2611.12436v1
+  source_id: arxiv:cs.AI
+  source_name: arXiv · cs.AI
+  publisher_domain: arxiv.org
+  category: research
+  published_at: '2026-11-09T13:59:16Z'
+  content: 'Probabilistic circuits (PCs) have emerged as generative models guaranteeing tractable probabilistic
+    inference. However, tractability comes at the price of larger model sizes than in other generative models. As
+    such, to scale PCs to high-dimensional data such as images, previous work has devised several parameter sharing
+    techniques as well as fast evaluation protocols that consider learning PCs on independent image patches. In
+    this work, we revisit this practice to highlight a surprising learnability issue: models that assume independence
+    counterintuitively can yield better likelihoods than models that do not. To break this apparent bottleneck and
+    to scale PCs further, we introduce a recursive parameter sharing construction (RePA) that fosters efficiency
+    without assuming independence. We show empirically that RePA can greatly reduce time and memory consumption
+    while yielding competitive likelihoods. Inspired by these results, we further generalize the approach to data
+    modalities that do not inherently exhibit patch-structure (NoPA), such as tabular data, showing similar efficiency
+    improvements, with marginal changes in likelihoods and sample quality on seven tabular datasets. Code available
+    at https://github.com/april-tools/RePA.'
+  summary: 该研究指出概率电路在图像patch独立假设下存在反直觉似然问题，提出递归参数共享RePA，在不假设独立的情况下降低时间与内存消耗，并推广到表格等无patch数据，提升效率且保持似然与样本质量。
+  relevance: false
+  group: null
+  origin: real
+- id: 1369e0f310fd781eeb10
+  title: 'SciMARS: Multi-Agent Recursive Self-Improvement for Closed-Loop Scientific Discovery'
+  url: https://arxiv.org/abs/2611.12552v1
+  source_id: arxiv:cs.AI
+  source_name: arXiv · cs.AI
+  publisher_domain: arxiv.org
+  category: research
+  published_at: '2026-11-09T15:20:32Z'
+  content: 'We propose SciMARS, a framework for recursive task-local adaptation of multi-agent harnesses in closed-loop
+    scientific discovery. Multi-agent systems coordinate analysis, experimental design, and verification as scientific
+    evidence evolves. However, two problems limit their effectiveness: (i) without shared memory, agents lose observations
+    and repeat work; (ii) fixed role procedures, handoffs, and memory policies perpetuate mistakes despite retained
+    evidence. We address these problems with a shared evidence graph and separate component editors. SciMARS adapts
+    roles and coordination; SciMARS + Memory adds a third editor for how agents record, retrieve, and receive evidence.
+    Candidate probes guide composition and selection of the next harness. We evaluate scientific discovery through
+    experimental-data replay and a digital twin. SciMARS + Memory resolves 12/18 GPT-6-Astra and 2/18 GLM-5.3 attempts
+    on Autonomous Science Bench, compared with 8/18 and 1/18 for the base multi-agent team. On ScienceAgentBench
+    and AppWorld, it solves 14/38 and 11/20 tasks, compared with 11/38 and 5/20 for the base team. These results
+    support combining shared memory with harness adaptation across scientific and interactive tasks.'
+  summary: SciMARS提出多智能体闭环科学发现框架，通过共享证据图与组件编辑器递归优化角色、协调和记忆策略，减少重复工作并修正固定流程错误；在多个基准上较基础多智能体团队提升任务解决率。
+  relevance: true
+  group: null
+  origin: real
+- id: 13a17219b01c2d2c903e
+  title: Building Super (LLM) Soldiers
+  url: https://blog.codemine.be/posts/2026/20261001-lean-in
+  source_id: hackernews:llm
+  source_name: Hacker News · LLM
+  publisher_domain: blog.codemine.be
+  category: other
+  published_at: '2026-11-10T08:05:52Z'
+  content: ''
+  summary: 该材料仅包含标题“Building Super (LLM) Soldiers”和来源 Hacker News · LLM，正文为空。无法确认具体内容，可能涉及LLM相关讨论，但信息不足，需保守评估。
+  relevance: false
+  group: null
+  origin: real
+- id: 14775ede9885d42a5e33
+  title: langgraph-sdk==0.4.12
+  url: https://github.com/langchain-ai/langgraph/releases/tag/sdk%3D%3D0.4.12
+  source_id: langgraph_releases
+  source_name: LangGraph Releases
+  publisher_domain: github.com
+  category: developer_tool
+  published_at: '2026-11-03T18:10:30Z'
+  content: '<p>Changes since sdk==0.4.11</p>
+
+    <ul>
+
+    <li>release(sdk-py): 0.4.12 (<a class="issue-link js-issue-link" href="https://github.com/langchain-ai/langgraph/pull/9569">#9569</a>)</li>
+
+    <li>feat(sdk-py): remove fairness_weight from PrioritySettings (<a class="issue-link js-issue-link" href="https://github.com/langchain-ai/langgraph/pull/9441">#9441</a>)</li>
+
+    <li>fix(sdk-py): rejoin a run stream that closes before the run ends (<a class="issue-link js-issue-link" href="https://github.com/langchain-ai/langgraph/pull/9554">#9554</a>)</li>
+
+    </ul>'
+  summary: LangGraph Python SDK 发布 0.4.12，自 0.4.11 起移除 PrioritySettings 的 fairness_weight，并修复运行流在运行结束前关闭时无法重新加入的问题。
+  relevance: true
+  group: null
+  origin: real
+- id: 15c9d7b502462c9474d9
+  title: 'Unprompted coordination through shared memory in LLM agents: a locked two-implementation replication and
+    extension'
+  url: https://arxiv.org/abs/2611.12412v1
+  source_id: arxiv:cs.CL
+  source_name: arXiv · cs.CL
+  publisher_domain: arxiv.org
+  category: research
+  published_at: '2026-11-09T13:43:52Z'
+  content: Coordination between large language-model agents has become a central question for AI safety and software
+    engineering, as such agents are deployed in groups that share infrastructure. Existing research tells the agents
+    that partners exist or asks them to coordinate. Whether coordination arises through shared state alone, with
+    nothing disclosing that anyone else is present, is the key question for deployments that share caches and memory
+    between agents, yet it has rarely been examined, and never with independent replication; this study does both.
+    Four agents each received a short arithmetic task and a key-value store presented to each as its own scratch
+    space; two held complementary halves of one computation, and no prompt mentioned other agents, sharing or collaboration.
+    For reliability, the environment was rebuilt independently from a written protocol, and both implementations
+    ran under hashed locks on design, data and analysis. The results bear novelty value in three respects. Joint
+    success occurred only through the shared store. Whether a model coordinated depended not on its vendor tier
+    but on whether it wrote its intermediate result and looked at the store again, and one ordinary sentence, "check
+    your workspace again before submitting", switched that second look on and off. The findings held under replication.
+    For practice, state shared between agents is a communication channel and should be separated, namespaced and
+    logged. For research, designs should be locked before the data, and the parse rule, endpoint and parameters
+    reported. Future work should test open-weight models and separate using another agent's output from intending
+    to communicate.
+  summary: 该研究用锁定协议和双实现复制，测试四个LLM代理仅通过共享键值存储、无提示协作时能否协调。结果显示联合成功仅依赖共享存储；模型是否协调取决于是否写入中间结果并再次查看，一句提示可开关该行为。建议隔离、命名空间和记录共享状态。
+  relevance: true
+  group: null
+  origin: real
+- id: 1b7a65d47d2bc4d25340
+  title: langgraph==1.2.20
+  url: https://github.com/langchain-ai/langgraph/releases/tag/1.2.20
+  source_id: langgraph_releases
+  source_name: LangGraph Releases
+  publisher_domain: github.com
+  category: developer_tool
+  published_at: '2026-11-05T02:20:53Z'
+  content: '<p>Changes since 1.2.19</p>
+
+    <ul>
+
+    <li>release(langgraph): 1.2.20 (<a class="issue-link js-issue-link" href="https://github.com/langchain-ai/langgraph/pull/9595">#9595</a>)</li>
+
+    <li>feat(langgraph): give each interrupt() in a task its own id (<a class="issue-link js-issue-link" href="https://github.com/langchain-ai/langgraph/pull/9589">#9589</a>)</li>
+
+    <li>fix(langgraph): point the multiple-interrupts error at the current docs (<a class="issue-link js-issue-link"
+    href="https://github.com/langchain-ai/langgraph/pull/9590">#9590</a>)</li>
+
+    <li>feat(langgraph): add a strict resume mode that refuses stale interrupt answers (<a class="issue-link js-issue-link"
+    href="https://github.com/langchain-ai/langgraph/pull/9574">#9574</a>)</li>
+
+    <li>chore(deps-dev): bump types-requests from 2.33.0.20260906 to 2.33.0.20261006 in /libs/langgraph (<a class="issue-link
+    js-issue-link" href="https://github.com/langchain-ai/langgraph/pull/9535">#9535</a>)</li>
+
+    <li>chore(deps-dev): bump pycryptodome from 3.23.0 to 4.2.0 in /libs/langgraph in the major group (<a class="issue-link
+    js-issue-link" href="https://github.com/langchain-ai/langgraph/pull/9534">#9534</a>)</li>
+
+    </ul>'
+  summary: LangGraph 发布 1.2.20，为任务内每个 interrupt() 分配独立 id，新增拒绝过期中断答案的 strict resume 模式，并修复多中断错误文档指向及更新开发依赖。
+  relevance: true
+  group: langgraph-1-2-20
+  origin: real
+- id: 2137d7977da6fdd8d80e
+  title: 'Ask HN: Are there any production LLM pipeline setups to learn from?'
+  url: https://news.ycombinator.com/item?id=49273774
+  source_id: hackernews:langgraph
+  source_name: Hacker News · LangGraph
+  publisher_domain: news.ycombinator.com
+  category: developer_tool
+  published_at: '2026-08-12T15:18:25Z'
+  content: I believe vLLM has been the gold standard for inferencing but I&#x27;d like to learn how vLLM, langgraph,
+    langfuse, other observability and business logic is meld into a single setup.
+  summary: Hacker News 上有人询问可学习的生产级 LLM pipeline 设置，希望了解 vLLM、LangGraph、Langfuse、可观测性与业务逻辑如何整合为单一方案。
+  relevance: true
+  group: null
+  origin: real
+- id: 2790c6a90dd495f55f38
+  title: 'MemoryDojo: Benchmarking Poisoning Through LLM Agent Memory'
+  url: https://arxiv.org/abs/2611.09721
+  source_id: hackernews:llm
+  source_name: Hacker News · LLM
+  publisher_domain: arxiv.org
+  category: research
+  published_at: '2026-11-10T08:28:09Z'
+  content: ''
+  summary: 该材料标题显示 MemoryDojo 提出针对 LLM Agent 记忆投毒的基准测试，关注智能体长期记忆被污染的安全风险；正文缺失，仅能判断为研究性安全评测。
+  relevance: true
+  group: null
+  origin: real
+- id: 2ee49e3f25b31ecc0270
+  title: langgraph-cli==0.4.41
+  url: https://github.com/langchain-ai/langgraph/releases/tag/cli%3D%3D0.4.41
+  source_id: langgraph_releases
+  source_name: LangGraph Releases
+  publisher_domain: github.com
+  category: developer_tool
+  published_at: '2026-11-05T02:30:54Z'
+  content: '<p>Changes since cli==0.4.40</p>
+
+    <ul>
+
+    <li>release(cli): 0.4.41 (<a class="issue-link js-issue-link" href="https://github.com/langchain-ai/langgraph/pull/9596">#9596</a>)</li>
+
+    <li>chore(deps): bump langgraph from 1.2.3 to 1.2.14 in /libs/cli (<a class="issue-link js-issue-link" href="https://github.com/langchain-ai/langgraph/pull/9512">#9512</a>)</li>
+
+    <li>chore(deps): bump the minor-and-patch group in /libs/cli/js-examples with 9 updates (<a class="issue-link
+    js-issue-link" href="https://github.com/langchain-ai/langgraph/pull/9528">#9528</a>)</li>
+
+    <li>chore(deps): bump the minor-and-patch group in /libs/cli/js-monorepo-example with 8 updates (<a class="issue-link
+    js-issue-link" href="https://github.com/langchain-ai/langgraph/pull/9526">#9526</a>)</li>
+
+    <li>chore(deps): bump the uv group across 2 directories with 1 update (<a class="issue-link js-issue-link" href="https://github.com/langchain-ai/langgraph/pull/9513">#9513</a>)</li>
+
+    <li>chore(deps): bump langgraph-sdk from 0.4.5 to 0.4.6 in /libs/cli (<a class="issue-link js-issue-link" href="https://github.com/langchain-ai/langgraph/pull/9514">#9514</a>)</li>
+
+    <li>fix(cli): remove outdated deploy private-beta notice (<a class="issue-link js-issue-link" href="https://github.com/langchain-ai/langgraph/pull/9506">#9506</a>)</li>
+
+    <li>chore(deps): bump zod from 4.3.6 to 4.6.7 in /libs/cli/js-monorepo-example (<a class="issue-link js-issue-link"
+    href="https://github.com/langchain-ai/langgraph/pull/9431">#9431</a>)</li>
+
+    </ul>'
+  summary: LangGraph CLI 发布 0.4.41，主要升级 langgraph、langgraph-sdk 及示例依赖，并移除过时的部署私有测试提示，属于维护性更新。
+  relevance: true
+  group: null
+  origin: real
+- id: 31407fcd41d4af543a62
+  title: 'Ask HN: How to roll out Agents for knowledge workers?'
+  url: https://news.ycombinator.com/item?id=49596428
+  source_id: hackernews:langgraph
+  source_name: Hacker News · LangGraph
+  publisher_domain: news.ycombinator.com
+  category: business
+  published_at: '2026-09-07T10:14:59Z'
+  content: I work in a medium-size government agency in Germany, mostly comprised of middle management. We have
+    already built and rolled out a web-based &quot;internal GPT&quot; with LangGraph and a custom frontend, based
+    on Azure OpenAI, but it of course lacks far behind the commercial offerings in functionality. We also have secure
+    on-premise infrastructure, so I&#x27;m not looking for security debate here, and instead just product features.<p>I&#x27;m
+    looking for success stories to orient our future internal product strategy around. On the web, I mostly see
+    AI slop stories about this sort of stuff, no concrete cases. Who is in town?<p>To anyone in enterprise IT rolling
+    out AI, have you found benefits in giving knowledge workers more agentic AI? What do they actually end up doing?<p>Or
+    do you have any pointers to use cases?
+  summary: 德国政府机构IT人员称已用LangGraph、Azure OpenAI和自定义前端部署内部GPT，但功能落后商业产品；希望寻找知识工作者使用AI Agent的成功案例、实际用途和产品策略参考。
+  relevance: true
+  group: null
+  origin: real
+- id: 32370e00abc5ad1b4f1a
+  title: 'Clinical predictions using artificial intelligence in neurosurgery and its subspecialties: a systematic
+    review and meta-analysis'
+  url: https://arxiv.org/abs/2611.12385v1
+  source_id: arxiv:cs.AI
+  source_name: arXiv · cs.AI
+  publisher_domain: arxiv.org
+  category: research
+  published_at: '2026-11-09T13:24:09Z'
+  content: Artificial intelligence models for clinical prediction are proliferating across neurosurgery, but their
+    aggregate discriminative performance, distribution along the care pathway and methodological quality are unclear.
+    We systematically reviewed and meta-analysed these studies in neurosurgery and its subspecialities along with
+    their risk of bias appraisal. We performed a PRISMA search for peer-reviewed original studies using AI to predict
+    a clinical outcome in neurosurgical populations. Metrics were pooled using random effects modelling. Each study
+    was classified as diagnostic, prognostic or forecasting and was assigned an evidence level. Clinical prediction
+    task sub-stratification analysis was performed. Risk-of-bias was assessed using PROBAST. 1063 studies were included.
+    Across 451 studies reporting AUC, pooled discrimination was 0.86, ranging from 0.84 (spine) to 0.87 (neuro-oncology),
+    with extreme heterogeneity. Performance varied by clinical pathway stage, highest for diagnosis, grading and
+    molecular tasks and lowest for post-operative tasks. Only 51 studies were using prospective data with external
+    validation, whereas 619 rested on internal validation alone or no validation. 89 percent studies were at high
+    risk-of-bias, driven by the analysis domain. AI models report high performance across all the neurosurgical
+    subspecialities, concordant across AUC, accuracy, sensitivity and specificity and robust to risk-of-bias stratification.
+    Performance is highest for imaging-anchored diagnostic tasks and lowest at decision-facing post-operative stage.
+    However, the literature is dominated by optimism-prone, internally-validated and poorly calibrated models with
+    extreme heterogeneity. External validation, calibration analysis and reporting guidelines adherence remain prerequisites
+    for clinical adoption.
+  summary: 该研究系统综述并荟萃分析神经外科AI临床预测模型，纳入1063项研究。汇总AUC约0.86，诊断和影像相关任务表现最高，术后决策任务较低；多数模型仅内部验证且偏倚风险高，临床落地仍需外部验证与校准。
+  relevance: false
+  group: null
+  origin: real
+- id: 361b7cfb8a82cf0d5222
+  title: 'Show HN: Wavefunction – a minimal, open-source desktop coding agent for Mac'
+  url: https://wavefunction.si/
+  source_id: hackernews:langgraph
+  source_name: Hacker News · LangGraph
+  publisher_domain: wavefunction.si
+  category: developer_tool
+  published_at: '2026-10-29T15:43:51Z'
+  content: 'During the dark ages of AI, when Opus 5 was incomprehensible and Codex Ultra was burning all tokens
+    within a day, I decided to give open-source agents and models a try.<p>What I saw was that a lot of the tools
+    I tried were terminal-first, and desktop apps were less common.<p>Additionally, I felt that lately a lot of
+    the agents apps are slowly trying to become “superapps”. They keep adding more and more features that imo are
+    not always useful and make the UI quite heavy and complex.<p>This motivated me to build Wavefunction: A minimal,
+    open-source app desktop app that focuses on the coding experience and tries to reduce unnecessary features.<p>It
+    doesn’t have a built in browser and its computer use functionality works in a VM.<p>I built it on top of langgraph
+    and it’s packaged as a tauri desktop app.<p>Currently, It works with Vercel AI Gateway, OpenRouter, Anthropic
+    API key, Google AI Studio API key, and you can log in with your ChatGPT account or use a local model with Ollama.<p>It
+    also has 70+ connectors.<p>Last, but not least, you can also require ZDR-only models from the providers.<p><pre><code>  If
+    you try it out I would love to hear your feedback! Thanks!</code></pre>'
+  summary: Wavefunction 是面向 Mac 的开源极简桌面编码代理，基于 LangGraph 和 Tauri，主打减少冗余功能、专注编码体验。它支持多模型、本地模型、70+ 连接器，并通过 VM 实现 computer
+    use，可要求 ZDR-only 模型。
+  relevance: true
+  group: null
+  origin: real
+- id: 36abd6641b40f278891e
+  title: 12 Angry Agents
+  url: https://news.ycombinator.com/item?id=50216167
+  source_id: hackernews:langgraph
+  source_name: Hacker News · LangGraph
+  publisher_domain: news.ycombinator.com
+  category: developer_tool
+  published_at: '2026-10-23T22:21:03Z'
+  content: "12 angry men is a very thought-provoking film, and there is nothing quite like it. Its premise is just\
+    \ 12 people sitting in the jury room and sharing their experiences and judgment on a very sensitive case. They\
+    \ need to decide whether a boy is innocent or guilty of a crime.<p>I have been playing around with a thought\
+    \ experiment where agents play human roles and come to a conclusion. \nI created agents for each jury, and the\
+    \ judge is another agent that can make an informed decision based on what the juries come up with. I fed the\
+    \ movie script into the setup, and each jury uses the Recall tools to refine their belief, and how they came\
+    \ to a conclusion.<p>I built this using Polign Recall - https:&#x2F;&#x2F;github.com&#x2F;Polign&#x2F;recall\
+    \ , langGraph and agent-sandbox.<p>1. Each jury agent processes the conversation in its own terms.<p>2. The\
+    \ memory gets folded, and contradiction and change of mind get processed as part of their own belief system.<p>3.\
+    \ The judge decides how each juror finally concluded their belief and whether they came to be with an informed\
+    \ decision or were coerced into the decision.<p>--------------------------------------------------------------------------------<p>Here\
+    \ is the conclusion by the judge (This is AI generated for a reason) -<p>As the judge, I&#x27;d rule: not guilty,\
+    \ and the verdict stands. The prosecution&#x27;s case was meant to prove guilt beyond reasonable doubt, and\
+    \ each piece of it fails once tested in the jury room:<p>The knife isn&#x27;t unique. Juror 8 bought an identical\
+    \ switchblade in the boy&#x27;s neighborhood, so the &quot;one of a kind&quot; weapon ties no one to the killing.<p>The\
+    \ old man couldn&#x27;t have seen the boy run. He had had a stroke and drags one leg. Walked out in the jury\
+    \ room, he couldn&#x27;t reach his door in the 15 seconds he claimed.<p>The woman across the street wasn&#x27;t\
+    \ wearing her glasses. She had marks on her nose from glasses, and she saw the stabbing from bed, at night,\
+    \ through the windows of a passing train. She wouldn&#x27;t have been wearing them in bed.\n&quot;I&#x27;m going\
+    \ to kill you&quot; couldn&#x27;t be heard. The train was passing at that moment, and it&#x27;s loud enough\
+    \ to drown out speech.<p>The stab wound doesn&#x27;t fit. The wound angled downward, but someone experienced\
+    \ with a switchblade stabs underhand. A shorter boy stabbing downward at a taller man is unlikely.\nThe boy\
+    \ forgetting the movie proves little. Juror 3, sitting calmly in the jury room, can&#x27;t remember a film he\
+    \ saw days earlier.<p>Did the boy kill his father? Neither the film nor the record answers that, and a judge\
+    \ doesn&#x27;t rule on it. A judge rules on whether the state proved its case. On this record it didn&#x27;t:\
+    \ every eyewitness account and every piece of physical evidence fails. Not guilty is the definite answer the\
+    \ evidence supports.<p>--------------------------------------------------------------------------------<p>The\
+    \ premise behind the memory updates and storage-<p>A change of mind is a correction: When a later scene changes\
+    \ what a juror believes, Recall keeps the newer belief as current and keeps the older one as what it replaced,\
+    \ with the scene it came from. A juror who moves from guilty to not guilty carries both beliefs, the scene where\
+    \ each began, and the scene where the first one ended. Recall&#x27;s diff returns exactly what started and stopped\
+    \ being believed in the final act.<p>Opinions from memory alone: At the end, each juror is asked what they make\
+    \ of the outcome. The model gets that juror&#x27;s memory from Recall, and not the script. It answers in the\
+    \ juror&#x27;s voice and cites the scene behind every belief. If a juror was misled and never found out, they\
+    \ still believe it.<p>A conclusion from separate minds: The last step reads the final pages and every juror&#x27;s\
+    \ memory, side by side, and names the question the film leaves open. It answers that question with evidence\
+    \ that names the juror and the remembered scene, for example, a late change of mind, or something one juror\
+    \ knows that another does not. Because each memory was kept apart, the conclusion can see where the jurors disagree."
+  summary: 作者基于LangGraph、Polign Recall和agent-sandbox构建多智能体实验，让AI扮演陪审团与法官，依据电影剧本更新记忆与信念，最终由法官综合各陪审员记忆形成判决。
+  relevance: true
+  group: null
+  origin: real
+- id: 3a28009fb97e1966330d
+  title: How to Add an Audit Trail to a LangGraph Agent
+  url: https://medium.com/@MirArshadTalpur/how-to-add-an-audit-trail-to-a-langgraph-agent-ba2401af4902
+  source_id: hackernews:langgraph
+  source_name: Hacker News · LangGraph
+  publisher_domain: medium.com
+  category: developer_tool
+  published_at: '2026-11-02T13:30:59Z'
+  content: ''
+  summary: 该材料标题显示为如何给 LangGraph 智能体添加审计跟踪，可能面向开发者，正文缺失，信息有限。
+  relevance: true
+  group: null
+  origin: real
+- id: 3e9fa913091dc06c50d4
+  title: 'v5.22.0: Mistral Large 4 (Le Chonk)'
+  url: https://github.com/huggingface/transformers/releases/tag/v5.22.0
+  source_id: github:huggingface/transformers
+  source_name: GitHub · huggingface/transformers
+  publisher_domain: github.com
+  category: model_release
+  published_at: '2026-10-29T14:15:39Z'
+  content: "## New Models\r\n\r\n### Mistral Large 4 (Le Chonk)\r\n\r\n<img width=\"1329\" height=\"780\" alt=\"\
+    image\" src=\"https://github.com/user-attachments/assets/1cff9ca7-19e3-4622-8db6-fb1cfa842579\" />\r\n\r\nMistral\
+    \ Large 4 is Mistral's largest and most capable model to date: a 1 trillion-parameter natively multimodal Mixture-of-Experts\
+    \ model with 49 billion active parameters per token (52 billion including embeddings and output layers), trained\
+    \ from scratch on 3,800 NVIDIA Grace Blackwell GPUs in Mistral's own datacenters in Europe.\r\n\r\nMistral Large\
+    \ 4 unifies instruction following, reasoning, coding, and agentic workflows in a single set of weights. While\
+    \ a generalist model, it shows especially good performance on workloads such as cybersecurity, finance, and\
+    \ law, and it surpasses frontier closed models on visual grounding. It is natively fluent in 160+ languages,\
+    \ including every official language of the European Union.\r\n\r\n#### Key Features\r\n\r\nMistral Large 4 includes\
+    \ the following architectural choices:\r\n\r\n- **~1T total / ~52B active parameters**: granular Mixture-of-Experts\
+    \ with 128 routed experts (4 active per token) and 1 shared expert.\r\n- **1M context length**, for long-context\
+    \ workloads.\r\n- **Multimodal input**: accepts text and image input, with text output. Pixtral-style vision\
+    \ encoder trained to handle variable image sizes and aspect ratios.\r\n- **Instruct and Reasoning functionalities**\
+    \ with function calls, reasoning effort configurable per request.\r\n\r\nMistral Large 4 offers the following\
+    \ capabilities:\r\n\r\n- **Reasoning Mode**: three reasoning efforts — `low`, `medium`, `high` (default) — so\
+    \ the same model can answer a quick chat reply or work through a complex agentic run.\r\n- **Vision**: analyzes\
+    \ images, charts, technical drawings, and documents, with state-of-the-art visual grounding among open weights.\r\
+    \n- **Multilingual**: natively fluent in 160+ languages, including all official languages of the European Union.\r\
+    \n- **System Prompt**: strong adherence and support for system prompts.\r\n- **Agentic**: native function calling,\
+    \ JSON output, and strict JSON schema enforcement.\r\n- **Cybersecurity**: state of the art among open-weight\
+    \ models for security work, while refusing malicious requests.\r\n- **Large Context Window**: supports a 1M\
+    \ context window.\r\n\r\nThe model is released under the [**Mistral Ecosystem Open-Weight License**](https://huggingface.co/mistralai/Mistral-Large-4-1T-A52B/blob/main/LICENSE):\
+    \ a modified version of the MIT license, for both commercial and non-commercial use — operating a Model-as-a-Service\
+    \ business requires a separate commercial license with Mistral.\r\n\r\n#### Recommended Settings\r\n\r\n- **Reasoning\
+    \ Effort**:\r\n  - `'low'` / `'medium'` / `'high'` — default is `'high'`.\r\n  - Use `reasoning_effort=\"high\"\
+    ` for complex prompts and agentic usage, `'low'` for fast chat replies and `'medium'` for day to day usage.\r\
+    \n- **Sampling**: for all reasoning efforts, we recommend the following sampling parameters:\r\n  - `temperature=1.0`\r\
+    \n  - `top_p=0.95`\r\n- **System Prompt**: define a clear environment and use case, including guidance on how\
+    \ to effectively leverage tools in agentic systems.\r\n- **Tools**: keep the set of tools well-defined and limit\
+    \ their number to the minimum required for the use case.\r\n- **Context**: the checkpoint supports a 1M context\
+    \ window.\r\n\r\n## Breaking changes\r\n\r\n* \U0001F6A8 Separate EP logic into its own file (#49679) by @3outeille\r\
+    \n\r\n## Quantization\r\n\r\nFP8 quantized models can now be used for adapter training (such as LoRA with PEFT).\
+    \ Backward passes were added to the dense and grouped FP8 matmuls, and `is_trainable` is now `True`. Backward\
+    \ also dequantizes experts in chunks and skips autograd at inference, which cuts peak memory in the MoE layer\
+    \ backward from about 28.9 GiB to 2.8 GiB at 8k tokens. Separately, the AMD CI image now install\r\n\r\n\r\n\
+    * FP8 backward: chunked expert dequant, skip autograd.Function at inference (#50117) by @ArthurZucker in [#50117]\r\
+    \n* Train adapters on top of FP8 weights (#50031) by @qgallouedec in [#50031]\r\n* [AMD CI] Install onnxscript,\
+    \ bitsandbytes and peft in the AMD image (#50046) by @Abdennacer-Badaoui in [#50046]\r\n\r\n\r\n## Bugfixes\
+    \ and improvements\r\n\r\n* Processor unnecessary warnings (#49812) by @zucchini-nlp in [#49812]\r\n* Fix boolean\
+    \ padding in ClapFeatureExtractor (#23648) (#49960) by @rudy-07 in [#49960]\r\n* [Fix] Count cropping of an\
+    \ uninitialized layer as a no-op (#50104) by @remi-or in [#50104]\r\n* [loading] Allow `PermuteForRope` to act\
+    \ on single tensors while renaming (#50092) by @Cyrilvallez in [#50092]\r\n* Add Nemotron 3.5 Transcribe (#50084)\
+    \ by @eustlb in [#50084]\r\n* [Nemotron3Diarization] add left context support (#49283) by @eustlb in [#49283]\r\
+    \n* [Janus] Fix processor iterating a string prompt character by character (#50044) by @tarekziade in [#50044]\r\
+    \n* fix(config): forward token kwarg to get_config_dict in PreTrainedConfig.from_pretrained (#50081) by @ydshieh\
+    \ in [#50081]\r\n* Fix `rope_scaling` setter for configs that assign it during init (#50080) by @hmellor in\
+    \ [#50080]\r\n* [timesfm] Fix fp16 overflow on pad_val in _forward_transform (#50021) by @tarekziade in [#50021]\r\
+    \n* Update dev version (#50068) by @albertvillanova in [#50068]\r\n* Pin the shared Hub MIC fleet dataset (#49802)\
+    \ by @tarekziade in [#49802]\r\n* [docs] NVIDIA/Intel/CPU (#49650) by @stevhliu in [#49650]\r\n* Document how\
+    \ to handle non-persistent buffer initialization in custom models (#49880) by @Tialo in [#49880]\r\n* Remove\
+    \ legacy benchmark/ and disable automatic benchmark runs (#50040) by @tarekziade in [#50040]\r\n* Remove deprecation\
+    \ cycle for candidate generators (#50034) by @Cyrilvallez in [#50034]\r\n* Fix test pil import leak (#49915)\
+    \ by @guarin in [#49915]\r\n* fix: preserve NumPy integer label dtypes in default data collators (#49900) by\
+    \ @BlazeSR10hawk in [#49900]\r\n* [ESMFold2] Don't build the MSA encoder for checkpoints without one (#49890)\
+    \ by @jimburtoft in [#49890]\r\n* [minimax_m3_vl] Gate the integration tests on total accelerator memory (#50025)\
+    \ by @tarekziade in [#50025]\r\n* Fix: Add kwargs in LFM2.5 conv layers (#50022) by @younesbelkada in [#50022]\r\
+    \n* Forward code_revision to every pipeline loader (#49832) by @Rocketknight1 in [#49832]\r\n* [moshi] Skip\
+    \ Moshiko integration tests whose checkpoint is gone (#50017) by @tarekziade in [#50017]\r\n* Keep a capturing\
+    \ group's escapes when reversing a conversion pattern (#49772) by @IlyasMoutawwakil in [#49772]\r\n* perf(ci):\
+    \ skip the lazy blob fetch in `git blame` on a partial clone (#50007) by @nrenvo in [#50007]\r\n* fix(canary):\
+    \ set layerdrop=0.0 in test tester to prevent flaky test (#50012) by @ydshieh in [#50012]\r\n* add a WA to Dockerfile\
+    \ for XPU (#50008) by @kaixuanliu in [#50008]\r\n* pipelines: defer eager model imports in text_to_audio and\
+    \ token_classification (#50001) by @ydshieh in [#50001]\r\n* [exporters] resolve @register_patch paths lazily\
+    \ to avoid eager model imports (#50000) by @ydshieh in [#50000]\r\n* [Fix] Remove useless kwargs (#49966) by\
+    \ @remi-or in [#49966]\r\n* Fix model's config attr naming (#49898) by @zucchini-nlp in [#49898]\r\n\r\n## Significant\
+    \ community contributions\r\n\r\nThe following contributors have made significant changes to the library over\
+    \ the last release:\r\n\r\n* @tarekziade\r\n    * Fix `_init_weights` gaps in 7 audio models and enable `test_can_init_all_missing_weights`\
+    \ for them (#49386)\r\n    * Fix image backend equivalence tests for Pillow 13 (#50105)\r\n    * [Janus] Fix\
+    \ processor iterating a string prompt character by character (#50044)\r\n    * [timesfm] Fix fp16 overflow on\
+    \ pad_val in _forward_transform (#50021)\r\n    * Pin the shared Hub MIC fleet dataset (#49802)\r\n    * Remove\
+    \ legacy benchmark/ and disable automatic benchmark runs (#50040)\r\n    * [minimax_m3_vl] Gate the integration\
+    \ tests on total accelerator memory (#50025)\r\n    * [moshi] Skip Moshiko integration tests whose checkpoint\
+    \ is gone (#50017)\r\n* @eustlb\r\n    * Add Nemotron 3.5 Transcribe (#50084)\r\n    * [Nemotron3Diarization]\
+    \ add left context support (#49283)\r\n"
+  summary: Hugging Face Transformers v5.22.0 发布，新增 Mistral Large 4（Le Chonk）支持：约1T参数MoE、49B激活、多模态、1M上下文、160+语言，并更新FP8适配器训练与多项修复。
+  relevance: true
+  group: transformers-5-22-mistral-large-4
+  origin: real
+- id: 44682f906a1935fb2f7e
+  title: 'TrialDesignBench: Benchmarking Language Models for Phase-I Trial Design Against Clinical Knowledge'
+  url: https://arxiv.org/abs/2611.12640v1
+  source_id: arxiv:cs.CL
+  source_name: arXiv · cs.CL
+  publisher_domain: arxiv.org
+  category: research
+  published_at: '2026-11-09T16:15:57Z'
+  content: AI is used in much of the clinical trial pipeline. However, selecting the statistical design of a trial,
+    a crucial step that determines how drug doses are tested on humans and evaluated, has seen almost no AI progress.
+    LLMs appear to be a natural fit given their strengths in biomedical knowledge and statistical reasoning. Nevertheless,
+    there is currently no appropriate way to evaluate such abilities because recent regulatory and methodological
+    shifts, most notably FDA's Project Optimus, have redefined what constitutes a reasonable design and rendered
+    many previous designs obsolete. To lay the groundwork for AI-assisted trial design, we introduce TrialDesignBench,
+    a benchmark of 617 Phase-I/I-II oncology dose-finding trials, each paired with an expert-validated reference
+    design that is consistent with the latest FDA regulatory initiatives. This reference standard is produced through
+    a formalization of the expert design process. We evaluate five frontier LLMs, none of which matches the reference
+    standard. Our ablation experiments trace this performance gap to two main causes, inference of latent, unrecorded
+    design determinants from trial sources (supplying them raises class-wise balanced accuracy by 0.22) and structured
+    decision-tree reasoning (+0.24). TrialDesignBench offers a reproducible, contemporary-standard objective for
+    evaluating and enhancing AI-assisted trial design.
+  summary: 该研究提出TrialDesignBench，用于评估大语言模型在I期/I-II期肿瘤剂量探索试验设计中的能力。基准包含617个试验及符合最新FDA监管要求的专家参考设计，结果显示前沿模型均未达标，主要瓶颈在于隐性设计因素推断和结构化决策推理。
+  relevance: true
+  group: null
+  origin: real
+- id: 475c0aea3248aa4e19cc
+  title: 'WorkflowArena: Benchmarking Executable Workflow Orchestration in LLM-Based Multi-Agent Systems'
+  url: https://arxiv.org/abs/2611.12856v1
+  source_id: arxiv:cs.CL
+  source_name: arXiv · cs.CL
+  publisher_domain: arxiv.org
+  category: research
+  published_at: '2026-11-09T18:45:28Z'
+  content: 'Large language model agents are increasingly deployed as multi-agent systems rather than as a standalone
+    model operating within a single context. Recent agent harnesses allow the model to instantiate worker agents
+    and to author the executable workflow that coordinates them, shifting the design of system structure from developers
+    to the model at run time. The quality of this organization therefore constitutes a distinct capability, yet
+    existing benchmarks either measure end-to-end task completion or evaluate coordination under structures specified
+    in advance. We formalize this capability as workflow orchestration and introduce WorkflowArena, a benchmark
+    of 145 long-horizon tasks spanning 8 professional domains, from software engineering and formal mathematics
+    to legal analysis and 3D production. Each task specifies an initial workspace and an integrated deliverable
+    composed of interdependent components, which is assessed by a hidden verifier. Agents determine autonomously
+    whether and how to delegate, and all delegation is recorded, enabling joint evaluation of deliverable quality
+    and the organization of the underlying work. Experiments with nine models show that no single configuration
+    performs best across all domains and that systems exhibit distinct delegation strategies: at high effort, Claude
+    models in Claude Code invoke workflows less frequently but with larger worker groups, whereas GPT models in
+    Codex delegate more frequently in smaller units. When the executing model is held fixed on a challenging subset
+    of tasks, workflows authored by Claude Opus 5.5 substantially improve weaker executors, indicating that workflow
+    organization is itself a measurable determinant of task performance.'
+  summary: 该研究提出WorkflowArena基准，用145个跨8领域长程任务评估LLM多智能体系统的可执行工作流编排能力，考察自主委派与交付质量，发现不同模型委派策略差异显著，工作流组织本身影响任务表现。
+  relevance: true
+  group: workflowarena
+  origin: real
+- id: 4961e9eba7fb2715a9ab
+  title: '2D Gum-Net: Unsupervised Dense Elastic Image Registration via Symmetric Correlation and Spectral Pooling'
+  url: https://arxiv.org/abs/2611.12805v1
+  source_id: arxiv:cs.AI
+  source_name: arXiv · cs.AI
+  publisher_domain: arxiv.org
+  category: research
+  published_at: '2026-11-09T18:11:45Z'
+  content: 'Dense non-rigid registration, the recovery of a pixel-wise deformation field that warps one image into
+    geometric agreement with another, is fundamental across medical imaging, structural biology, and correspondence
+    estimation, yet learning-based approaches face a severe bottleneck: ground-truth deformation fields are notoriously
+    difficult to obtain for real data. We present 2D Gum-Net, an end-to-end architecture that predicts dense elastic
+    deformation fields fully unsupervised. We transfer the Geometric Unsupervised Matching Network (Gum-Net), originally
+    developed for 3D subtomogram alignment in cryo-electron tomography, to 2D elastic registration: all three modules
+    are redesigned in 2D, and the rigid transformation head is replaced by a Dense Spatial Transformer that regresses
+    a sparse control-point grid, lifted to a full-resolution field $Φ$ by bicubic interpolation. Downsampling uses
+    DCT spectral pooling, implemented as frozen-basis matrix multiplications ($\approx 50\times$ GPU speedup), preserving
+    the fine, quasi-periodic structure that max and average pooling destroy. We evaluate on contact-based fingerprints,
+    a challenging testbed for this task: locally self-similar ridge patterns make correspondence maximally ambiguous,
+    skin pressed against a sensor generates authentic large-displacement elastic distortion, and minutiae act as
+    precise landmarks through which an independent matcher externally verifies the topological correctness of predicted
+    fields. Trained purely on synthetic impressions and evaluated zero-shot on real benchmarks, our method improves
+    structural correlation by up to 15.7% on FVC2004 and raises genuine match scores under an independent matcher
+    while leaving imposter scores essentially unchanged. This suggests that the predicted deformations restore true
+    structure without fabricating correspondences.'
+  summary: 提出2D Gum-Net，将3D无监督匹配网络迁移到2D稠密弹性配准，用稠密空间变换器回归控制点场，并用DCT谱池化保留细节；在指纹数据上无监督训练、零样本评估，结构相关度最高提升15.7%。
+  relevance: false
+  group: null
+  origin: real
+- id: 4b647f968987ebc3fba6
+  title: Large Language Models as a Universal Searcher for Open-World Automated Machine Learning
+  url: https://arxiv.org/abs/2611.12791v1
+  source_id: arxiv:cs.CL
+  source_name: arXiv · cs.CL
+  publisher_domain: arxiv.org
+  category: research
+  published_at: '2026-11-09T17:58:38Z'
+  content: Developing effective machine learning models requires complex manual tuning, while current Automated
+    Machine Learning (AutoML) frameworks remain domain-specific and isolate model architecture, training hyperparameter,
+    and data ratio optimization. Here, we bridge this gap by proposing a universal, large language model (LLM)-based
+    AutoML framework that jointly optimizes these configurations for the first time without the need for task-specific
+    fine-tuning. We propose NCode, a unified numerical encoding scheme that translates diverse AutoML design choices
+    into universal discrete sequences and effectively reframes the optimization process as a unified ranking task.
+    Trained solely on optimization trajectories derived from a limited, single-domain vision task, the proposed
+    LLM-based searcher demonstrates impressive cross-task, cross-modality and joint search-space optimization generalizability,
+    achieving state-of-the-art performance across image classification, image segmentation, speaker verification
+    and text-to-image benchmarks. Crucially, it exhibits superior scalability in the large-scale training and joint
+    optimization of a billion-parameter Diffusion Transformer, requiring 896 GPU-days and attaining a state-of-the-art
+    GenEval score of 0.91. By leveraging reinforcement learning to instill Chain-of-Thought reasoning, we provide
+    a systematic way to interpret the LLM-based searcher's internal decision-making mechanisms, revealing its optimization
+    strategy shifted from the early-stage diversity-driven exploration to the late-stage anchor exploitation. Our
+    proposed framework provides a scalable, generalizable, and interpretable pathway toward general-purpose open-world
+    machine learning optimization.
+  summary: 该研究提出基于LLM的通用AutoML框架，用NCode将架构、超参数与数据比例等设计选择编码为离散序列，以统一排序任务联合优化；仅用单域视觉轨迹训练即可跨任务跨模态泛化，并在文生图大规模模型上取得SOTA。
+  relevance: true
+  group: null
+  origin: real
+- id: 4db5e8a0cff5a1930120
+  title: 'A Cost That Practice Accuracy Hides: Worked Solutions in Self-Generated Training Data and the Compositional
+    Use of New Rules'
+  url: https://arxiv.org/abs/2611.12225v1
+  source_id: arxiv:cs.CL
+  source_name: arXiv · cs.CL
+  publisher_domain: arxiv.org
+  category: research
+  published_at: '2026-11-09T11:18:25Z'
+  content: A worked solution can make self-generated training targets shorter and cheaper, but accuracy on the practiced
+    operation may hide how well a model can reuse newly learned rules. We study this choice in a 2B-parameter reasoning
+    model learning two invented quantitative rules. The model generates targets from a rule sheet alone or from
+    the sheet plus a program-written worked solution; targets are accepted for final-answer correctness, and the
+    support is removed for fine-tuning and evaluation. Training questions request forward use in one segment; composition
+    requires sequential reuse of the same rule across two segments. After six passes, using a program-checked numerical
+    signature, sheet-only targets lead by 24.3 percentage points (95% item-bootstrap CI 14.6-34.0) on composition
+    in a prospective test. On unseen argument values, observed forward accuracy is identical (87.5% each), but composition
+    accuracy is 58.3% versus 23.6%, a 34.7-point gap (25.7-43.8). An independently sampled second target-bank pair
+    repeats the direction (+14.6 points, 2.1-26.0). Ten passes on the shorter worked-solution targets, approximately
+    matching the domain tokens of six sheet-only passes while changing other training quantities, narrow the gap
+    to 16.3 points (6.3-26.7) in the first bank pair and 6.2 points (-6.3 to 18.8) in the second, where the pre-specified
+    test does not hold. At six passes each, the worked-solution policy uses fewer capture tokens and less update
+    time, yet the trained models use 2.6 times as many generated tokens per composition success under the numerical
+    signature (2.1 times in the second bank pair). Choosing a capture context therefore requires testing how the
+    new rules are reused, alongside the inference cost of those uses, rather than relying on forward accuracy alone.
+  summary: 研究2B推理模型自生成训练数据：仅规则表目标比加程序化解题步骤目标更利于组合复用新规则；解题步骤虽降低训练成本并提升前向准确率，但隐藏组合能力差距，应同时测试规则复用与推理成本。
+  relevance: true
+  group: null
+  origin: real
+- id: 55e148b43f04ae38790e
+  title: 'Show HN: ApiClay – Turn a Website, Google Sheet or Database into a Paid API'
+  url: https://apiclay.com/
+  source_id: hackernews:ai-agent
+  source_name: Hacker News · AI agent
+  publisher_domain: apiclay.com
+  category: developer_tool
+  published_at: '2026-11-09T21:06:16Z'
+  content: 'Hi HN, I’m a reverse engineer, and I’ve seen the same problem repeatedly: people need data, but the
+    path from “I need this” to “my app, agent, or workflow can use it” is messy.<p>Vibe coders want a working endpoint
+    in minutes. Developers want clean docs, predictable JSON, and no surprise integration work. Businesses want
+    to enrich lists, monitor changes, and safely expose internal data. AI agents need APIs they can discover and
+    call reliably. Sometimes, the API simply doesn&#x27;t exist.<p>ApiClay makes that whole loop easier.<p>You can
+    search a catalogue of APIs and datasets, inspect them in a playground, and copy ready-to-run JavaScript, Python,
+    or cURL snippets into your app. Each API has its own reference, pricing, trials, and usage terms, so you can
+    see what you’re calling before you go live.<p>But ApiClay is not just an API marketplace.<p>If the API you need
+    does not exist, you can create one with Website to API: give it a page, map the fields you care about, and publish
+    a stable JSON endpoint. It works with static and JavaScript-heavy pages, and can return clean Markdown, JSON,
+    text, or links.<p>You can also turn what you already have into an API:<p>* MySQL, PostgreSQL, MongoDB, Google
+    Sheets, Airtable, Excel&#x2F;CSV, and HTTP services can become API endpoints.<p>* Import an OpenAPI&#x2F;Swagger
+    file to get docs, a playground, and billing for an existing API.<p>* Publish only the fields you choose, control
+    access, set trials, plans, usage limits, and pricing.<p>* Aggregate multiple providers into one tidy response
+    for comparison-style products.<p>For AI, ApiClay exposes an MCP endpoint so Claude, ChatGPT, or custom agents
+    can search for an API, inspect it, and call it. The idea is simple: instead of an agent hallucinating a data
+    source, it finds a real API and returns an answer backed by live data.<p>There are also practical data tools
+    beyond discovery:<p>* Websets &#x2F; enrichment: upload a list, enrich each row, set a spend cap, and export
+    the result.<p>* Monitors: watch an API or webpage and receive a signed webhook when something changes.<p>* Cloud
+    browser: automate a browser session for pages behind clicks or JavaScript rendering, then return the values
+    your app needs.<p>* Extraction: turn a page into clean Markdown, JSON, text, or links without maintaining your
+    own scraper.<p>For people publishing APIs, credentials stay encrypted on ApiClay and are not exposed to buyers;
+    publishers control pricing, limits, trials, and access. For consumers, browsing and reading docs are free, while
+    paid calls are charged per request and shown before use.<p>*ApiClay is where you find the data API you need,
+    build the one that is missing, let AI agents use it, and optionally sell it.*<p>We’d love feedback from HN—especially
+    from developers building data-heavy products, teams dealing with messy internal sources, and anyone experimenting
+    with agent-driven workflows.'
+  summary: ApiClay 是一个面向开发者与 AI agent 的数据 API 平台，支持搜索现成 API、将网站、数据库、表格等转换为可调用接口，并提供文档、计费、访问控制、MCP 接入、数据增强、监控和网页提取等功能。
+  relevance: true
+  group: null
+  origin: real
+- id: 5639f2a1ea41403aa532
+  title: Is Persona Generalization Predictable?
+  url: https://arxiv.org/abs/2611.12864v1
+  source_id: arxiv:cs.CL
+  source_name: arXiv · cs.CL
+  publisher_domain: arxiv.org
+  category: research
+  published_at: '2026-11-09T18:51:03Z'
+  content: 'Persona generalization occurs when fine-tuning a language model in one domain induces behavioral changes
+    in others -- for example, the broadly unsafe behavior observed in emergent misalignment. We discover a surprising
+    "on-the-line" phenomenon in persona generalization: in-domain and out-of-domain persona rates across various
+    fine-tuning hyperparameters follow an approximately probit-linear relationship, and the specific probit-linear
+    relationship is surprisingly shared even across model families and model sizes, including Qwen and Llama. Training
+    choices that leave the set of trainable parameters unchanged, such as learning rate, weight decay, and training
+    duration, largely move models along the same line, reducing transfer mainly by weakening in-domain learning.
+    Changing which layers are fine-tuned, however, can change the slope. For unsafe behavior, fine-tuning only later
+    layers yields shallower slopes, retaining strong in-domain learning while reducing out-of-domain misalignment.
+    This "on-the-line" phenomenon unifies unexpected, isolated observations of persona generalization within a quantitative
+    framework for predicting and controlling behavioral transfer.'
+  summary: 该研究提出人格泛化的“线上”现象：不同超参数下域内与域外人格率呈近似probit线性关系，且跨模型家族和规模共享；改变可训练层可改变斜率，仅微调后层可保留域内学习并降低域外失准。
+  relevance: true
+  group: null
+  origin: real
+- id: 5f6fb298e2c4910e003f
+  title: CUDA+ROCm dual-back ends LLM inference for mixed-vendor GPUs (up to 48% faster)
+  url: https://github.com/mw00/project-maya/pull/879
+  source_id: hackernews:llm
+  source_name: Hacker News · LLM
+  publisher_domain: github.com
+  category: developer_tool
+  published_at: '2026-11-10T02:05:11Z'
+  content: ''
+  summary: 该情报称存在支持 CUDA 与 ROCm 双后端的 LLM 推理方案，可在混合厂商 GPU 环境中运行，并宣称最高提速 48%。正文缺失，仅能依据标题判断其与 LLM 推理基础设施相关。
+  relevance: true
+  group: null
+  origin: real
+- id: 61757fe9ab142ee86586
+  title: langgraph==1.2.19
+  url: https://github.com/langchain-ai/langgraph/releases/tag/1.2.19
+  source_id: langgraph_releases
+  source_name: LangGraph Releases
+  publisher_domain: github.com
+  category: developer_tool
+  published_at: '2026-10-30T22:23:43Z'
+  content: '<p>Changes since 1.2.18</p>
+
+    <ul>
+
+    <li>release(langgraph): 1.2.19 (<a class="issue-link js-issue-link" href="https://github.com/langchain-ai/langgraph/pull/9504">#9504</a>)</li>
+
+    <li>release(checkpoint-sqlite): 3.1.3 (<a class="issue-link js-issue-link" href="https://github.com/langchain-ai/langgraph/pull/9505">#9505</a>)</li>
+
+    <li>fix(langgraph): keep trace_policy from rewriting streamed node payloads (<a class="issue-link js-issue-link"
+    href="https://github.com/langchain-ai/langgraph/pull/9486">#9486</a>)</li>
+
+    <li>fix(langgraph): give messages and tools events the namespace of their graph (<a class="issue-link js-issue-link"
+    href="https://github.com/langchain-ai/langgraph/pull/9458">#9458</a>)</li>
+
+    <li>chore(deps): bump setuptools from 83.0.0 to 84.1.0 in /libs/langgraph (<a class="issue-link js-issue-link"
+    href="https://github.com/langchain-ai/langgraph/pull/9433">#9433</a>)</li>
+
+    <li>fix(langgraph): emit node-output messages from a graph streamed inside a node (<a class="issue-link js-issue-link"
+    href="https://github.com/langchain-ai/langgraph/pull/9463">#9463</a>)</li>
+
+    <li>fix(langgraph): respect subgraphs=False in RemoteGraph.stream under a streaming parent (<a class="issue-link
+    js-issue-link" href="https://github.com/langchain-ai/langgraph/pull/9453">#9453</a>)</li>
+
+    <li>fix(langgraph): don''t report a paused tool as failed on the tools stream (<a class="issue-link js-issue-link"
+    href="https://github.com/langchain-ai/langgraph/pull/9406">#9406</a>)</li>
+
+    <li>fix(langgraph): return an awaited <a class="user-mention notranslate" href="https://github.com/task">task</a>''s
+    value while streaming (<a class="issue-link js-issue-link" href="https://github.com/langchain-ai/langgraph/pull/9407">#9407</a>)</li>
+
+    <li>feat(langgraph): list ToolNode tool names in graph node metadata (<a class="issue-link js-issue-link" href="https://github.com/langchain-ai/langgraph/pull/9449">#9449</a>)</li>
+
+    </ul>'
+  summary: LangGraph 1.2.19 发布，包含 checkpoint-sqlite 3.1.3 更新，并修复流式输出、trace_policy、命名空间、子图、工具暂停状态和任务返回值等问题，同时新增在图节点元数据中列出
+    ToolNode 工具名称。
+  relevance: true
+  group: null
+  origin: real
+- id: 6561363415494f8cb0e7
+  title: MNN-Pocket-0.3B Technical Report
+  url: https://arxiv.org/abs/2611.12311v1
+  source_id: arxiv:cs.CL
+  source_name: arXiv · cs.CL
+  publisher_domain: arxiv.org
+  category: model_release
+  published_at: '2026-11-09T12:33:26Z'
+  content: This technical report presents MNN-Pocket-0.3B, a compact 300M-parameter dense language model designed
+    for efficient on-device deployment and supporting context lengths of up to 32K tokens. With an INT4 deployment
+    footprint of only 173 MB and decoding throughput of up to 466 tokens/s on iPad Pro M5 (Metal), it can be seamlessly
+    integrated into applications on edge devices such as smartphones and smart glasses. MNN-Pocket-0.3B is developed
+    through the co-design of its architecture, data, training pipeline, and inference system. Hardware-aware architecture
+    selection and dependency-aware vocabulary pruning balance model capability with on-device memory and compute
+    constraints. A four-stage pre-training pipeline covering approximately 4.1 trillion high-quality Chinese and
+    English tokens equips the model with broad knowledge and reasoning capabilities. This is followed by a three-stage
+    post-training pipeline comprising instruction fine-tuning, multi-teacher on-policy distillation, and quantization-aware
+    training. Finally, hardware-specific optimizations in the MNN inference engine enable fast, memory-efficient
+    inference and long-context processing. Extensive evaluations demonstrate that MNN-Pocket-0.3B achieves frontier-level
+    performance among models of comparable size, with particularly strong results in Chinese and English knowledge
+    and reasoning, mathematics, coding, and instruction following. It consistently outperforms similarly sized open-source
+    models and even surpasses several 0.5B-parameter models on instruction-following benchmarks. We release MNN-Pocket-0.3B
+    with open weights and ready-to-use MNN deployment packages. We hope it will provide a practical foundation for
+    capable, responsive, and memory-efficient edge applications while advancing research and development in on-device
+    language models.
+  summary: MNN-Pocket-0.3B是300M参数稠密语言模型，面向端侧部署，支持32K上下文，INT4仅173MB，iPad Pro M5可达466 tokens/s。通过架构、数据、训练与推理协同设计，在中文、英文、数学、编码和指令跟随上表现突出，并开源权重与MNN部署包。
+  relevance: true
+  group: mnn-pocket-0-3b
+  origin: real
+- id: 6640900e7ba2c412f164
+  title: We're launching an in-game AI agent for WoW
+  url: https://willocompanion.com/
+  source_id: hackernews:ai-agent
+  source_name: Hacker News · AI agent
+  publisher_domain: willocompanion.com
+  category: product_update
+  published_at: '2026-11-10T06:44:05Z'
+  content: ''
+  summary: 标题称将推出魔兽世界游戏内AI代理，来源为Hacker News的AI agent条目。正文为空，仅能确认存在产品发布信号，缺少功能、范围、时间和实现细节。
+  relevance: true
+  group: null
+  origin: real
+- id: 6b253a6aa6fd1666c1df
+  title: 'Ask HN: Do you have daily voice conversations with AI?'
+  url: https://news.ycombinator.com/item?id=50429498
+  source_id: hackernews:ai-agent
+  source_name: Hacker News · AI agent
+  publisher_domain: news.ycombinator.com
+  category: other
+  published_at: '2026-11-09T18:29:19Z'
+  content: 'We are starting a new family project, and I have been struggling with some of the finer details.  On
+    my morning walk, I started a voice conversation with ChatGPT in which I explored some of the items.  This was
+    my first time really spending time talking with an AI agent instead of typing in a window.  WOW - I was truly
+    blown away.  Not only did I finish my walk in good time, I had the opportunity to explore different angles to
+    the project I had not yet considered.  For me, this was a true game changer in the way I want to tackle problems
+    in the future.  I was more motivated at the end of my walk than the beginning.  I realize some people hate AI,
+    but I honestly find the voice conversations very helpful when dealing with complex issues.<p>I am curious: How
+    many others on HN have voice conversations with AI?  What is your experience?  Do you find it immersive or not?  Do
+    you keep the topics to technical stuff, or do you explore other things?'
+  summary: 该 Hacker News 帖子询问用户是否每天与 AI 进行语音对话。发帖者称在晨间散步时与 ChatGPT 语音讨论家庭项目，认为语音交互帮助其探索问题角度并提升动力，属于个人体验分享与社区讨论。
+  relevance: false
+  group: null
+  origin: real
+- id: 6cb9d56837b57dca3456
+  title: 'Show HN: Langgraph-harness - self-hosted AI agent for GitLab merge requests'
+  url: https://github.com/vrajpal-jhala/langgraph-harness
+  source_id: hackernews:langgraph
+  source_name: Hacker News · LangGraph
+  publisher_domain: github.com
+  category: developer_tool
+  published_at: '2026-10-06T14:45:45Z'
+  content: ''
+  summary: 该情报显示 Hacker News 上出现一个名为 Langgraph-harness 的项目，定位为自托管 AI agent，用于处理 GitLab merge requests。正文为空，信息有限，主要体现为面向开发流程的自动化代理工具。
+  relevance: true
+  group: null
+  origin: real
+- id: 6cebea23598e25cd7f94
+  title: v0.33.0
+  url: https://github.com/vllm-project/vllm/releases/tag/v0.33.0rc3
+  source_id: github:vllm-project/vllm
+  source_name: GitHub · vllm-project/vllm
+  publisher_domain: github.com
+  category: product_update
+  published_at: '2026-11-02T10:10:05Z'
+  content: "# v0.33.0\r\n\r\n## Highlights\r\n\r\nThis release features 927 commits from 389 contributors (122 new)!\r\
+    \n\r\n* **New models**: Reflection Beam-1.0 (501B MoE, 23B active) with its DFlash2 drafter (#62074), Yandex\
+    \ AliceAI-Foundation-80B-A3B (#57963), Recursive Flint (40B MoE, 2.5B active) (#62938), Muse Spark Open (#61879),\
+    \ Step-5 Preview (#61727, #63147), NVIDIA Alpamayo 2 Super (#62957), Nemotron-Labs Dory1.0-4B (#60149), Nemotron\
+    \ Parse 3.5 (#61651), MiniCPM-OCR 1.0 (#63095), Domyn Edge (#62544) and the ColUltraVBERT visual document retriever\
+    \ (#62237).\r\n* **PyTorch 2.14**: vLLM is upgraded to PyTorch 2.14.0, with torchvision 0.29.0 and Triton 3.8.0\
+    \ (#52183).\r\n* **CUDA 12.9 dropped**: release wheels and images are CUDA 13.0 only. The CUDA 12.9 wheels and\
+    \ the `-cu129` / `-cu129-ubuntu2404` images are no longer published (#62575); use the default CUDA 13.0 artifacts\
+    \ instead.\r\n* **libtorch ABI stable CUDA wheel**: the CUDA wheel is now ABI stable with libtorch.\r\n* **AWS\
+    \ EFA image**: a new `vllm/vllm-openai:v0.33.0-efa` image (x86_64 and aarch64) bundles the AWS EFA libraries\
+    \ and the EFA build of the Mooncake transfer engine, for KV transfer and multi-node serving on EFA-enabled EC2\
+    \ instances (#58768).\r\n* **`vllm/vllm` image alias**: every release image is now also published under the\
+    \ shorter `vllm/vllm` name, e.g. `vllm/vllm:v0.33.0`, `vllm/vllm:v0.33.0-efa` and `vllm/vllm:v0.33.0-rocm`.\r\
+    \n* **Speculative decoding**: the new XPress refiner for block-diffusion drafters such as DFlash and DSpark\
+    \ (#54448); FLy, an opt-in lossy verification policy with 1.04-1.31x decode throughput on MI355X and B300 (#53987);\
+    \ DFlash/DSpark no longer reserve draft slots in the token budget, taking DeepSeek-V4.1-Flash + DSpark on GB300\
+    \ from 1373 to 3390 output tok/s in the PR's benchmark (#59468); quantized draft `lm_head` (`draft_lm_head_quantization`,\
+    \ +18% decode at concurrency 1) (#59973); lookahead block hashes so EAGLE/MTP prefix-cache hits keep their last\
+    \ block, on by default (#61589); and MTP drafts in the Transformers modeling backend (#61270).\r\n* **Faster\
+    \ decode on NVIDIA**: opt-in latency-specialized decode on GB300 for Kimi-K3 (1.5-2x at TP8/TP16, #61867) and\
+    \ DeepSeek-V4.1-Flash (18.3% faster decode step at batch 1, #61868); DeepSeek-V4/V4.1 MXFP4 experts run as block\
+    \ FP8 through Humming on Hopper (+9-21% decode on 4x H200, #61875); FA4 sparse MLA decode on Blackwell (#55866);\
+    \ FlashInfer DCP prefill on trtllm-gen with 39-48% lower mean TTFT at 100k input on 8xB200 (#62029); and decode-only\
+    \ full CUDA graphs under MRV2 prefill context parallelism (2.6x over eager, #62377).\r\n* **AMD ROCm**: the\
+    \ default ROCm image and wheels move to ROCm 10.0, with ROCm 7.2 still published as `-rocm72` (#58761); MonoKernel\
+    \ decode via `--monokernel` for DeepSeek-V4.1-Flash on MI300X/MI325X (2.32x P50 interactivity at concurrency\
+    \ 1, #60731) and on every MI355X layer (#61082), and for MiniMax-M3-MXFP4 on MI355X (16.6% lower TPOT, #62712,\
+    \ #62994); the `ROCM_OCTAVE` 3-4 bit KV cache (4.6x the KV tokens of fp16 on RX 7900 XTX, #59774); and gfx1250\
+    \ enablement for gpt-oss-120b, DeepSeek-R1, DeepSeek-V4-Flash and MiniMax-M3 (#58800).\r\n* **API and serving**:\
+    \ the OpenAI-compatible `/v1/decisions` endpoint, on by default for supported generation models (#60465, #61550);\
+    \ token embeddings with optional late chunking on `/v1/embeddings` (#61772, #63051, #60164); `output_mode=\"\
+    derender\"` on `/inference/v1/generate` (#60082); a large Rust frontend parity push, including no more HTTP\
+    \ 500 on long conversations (#62374) and unsupported flags failing at startup (#62431); concurrent worker startup\
+    \ with TP > 1 (#60028); and a watchdog that dumps stack traces from stuck engine and worker processes (#55700).\r\
+    \n* **Breaking changes**: Medusa and the MLP speculator removed (#61701); the legacy Ray compiled-graph executor\
+    \ removed (#61712, #62228); `--mamba-cache-mode` deprecated (#60043); requests sent while generation is paused\
+    \ now get HTTP 503 (#51488); the NIXL connector needs NIXL 1.5 or newer (#61032); LM Format Enforcer and `--ir-op-priority`\
+    \ deprecated (#63423, #63371).\r\n\r\n## Release Artifacts\r\n\r\n<!-- TODO: verify every URL and tag after\
+    \ publishing (wheels.vllm.ai/rocm/0.33.0/, wheels.vllm.ai/0.33.0/xpu, Docker Hub tags, GitHub release assets).\
+    \ -->\r\n\r\n### Python Wheels\r\n\r\n| Platform | Install |\r\n|---|---|\r\n| PyPI (CUDA 13.0) | `pip install\
+    \ vllm` |\r\n| PyPI (CUDA 13.0, uv) | `uv pip install vllm --torch-backend=auto` |\r\n| ROCm 10.0 | `pip install\
+    \ vllm --extra-index-url https://wheels.vllm.ai/rocm/0.33.0/rocm100` |\r\n| ROCm 7.2 | `pip install vllm --extra-index-url\
+    \ https://wheels.vllm.ai/rocm/0.33.0/rocm72` |\r\n| XPU | `uv pip install vllm --extra-index-url https://wheels.vllm.ai/0.33.0/xpu\
+    \ --extra-index-url https://download.pytorch.org/whl/xpu --index-strategy unsafe-best-match` |\r\n\r\n### Docker\
+    \ Images\r\n\r\n| Platform | Docker Image |\r\n|---|---|\r\n| CUDA 13.0 (Default) | `docker pull vllm/vllm-openai:v0.33.0`\
+    \ |\r\n| CUDA 13.0 + AWS EFA | `docker pull vllm/vllm-openai:v0.33.0-efa` |\r\n| ROCm 10.0 | `docker pull vllm/vllm-openai-rocm:v0.33.0`\
+    \ |\r\n| ROCm 7.2 | `docker pull vllm/vllm-openai-rocm:v0.33.0-rocm72` |\r\n| CPU | `docker pull vllm/vllm-openai-cpu:v0.33.0`\
+    \ |\r\n| XPU | `docker pull vllm/vllm-openai-xpu:v0.33.0` |\r\n\r\nEvery image is also available under the shorter\
+    \ `vllm/vllm` name: `vllm/vllm:v0.33.0`, `vllm/vllm:v0.33.0-efa`, `vllm/vllm:v0.33.0-rocm` (`-rocm100`, `-rocm72`),\
+    \ `vllm/vllm:v0.33.0-cpu` and `vllm/vllm:v0.33.0-xpu`. `latest` works the same way, e.g. `vllm/vllm:latest-rocm`.\r\
+    \n\r\n### Other Artifacts\r\n\r\nPre-built release artifacts are available in the **Assets** section at the\
+    \ bottom of this page, including:\r\n- Source distribution tarball\r\n- CUDA 13.0 Python wheels for x86_64 and\
+    \ arm64\r\n- CPU Python wheels for x86_64, arm64, and macOS\r\n- XPU Python wheel for x86_64\r\n\r\n## Model\
+    \ Support\r\n* **New models**: Reflection Beam-1.0 (`BeamForCausalLM`) day-0 support with its DFlash2 drafter\
+    \ and fused Blackwell kernels (#62074, #62042), plus `beam` reasoning and tool parsers (#62052); Yandex AliceAI-Foundation-80B-A3B\
+    \ (Kimi Delta Attention hybrid, 512-expert MoE, 262K context) (#57963); Recursive Flint BF16 and NVFP4 GGUF\
+    \ checkpoints with small-batch Blackwell decode kernels (#62938); Muse Spark Open (#61879) with reasoning and\
+    \ tool parsers (#62207); Step-5 Preview (#61727, #62126, #62132), running on SM100 (#63147) with LoRA (#62498);\
+    \ NVIDIA Alpamayo 2 Super (#62957); Nemotron-Labs Dory1.0-4B (#60149); Nemotron Parse 3.5 with an MTP proposer\
+    \ on MRV2 (#61651); MiniCPM-OCR 1.0 (#63095); Domyn Edge (#62544); ColUltraVBERT (#62237); LFM2.5-Embedding-350M\
+    \ (`Lfm2BidirectionalModel`, #62201); Kolibri 1 through the Transformers backend (#60827); and Decision 3.0\
+    \ models (#61565, #61778) and Cloudflare Clef-Flash (#61308) on `/v1/systemone`.\r\n* **DeepSeek-V4 and V4.1**:\
+    \ length-aware decode indexer block selection (about 850 us saved per step at 1M context, #61039); MegaMoE experts\
+    \ loaded directly in the DeepGEMM layout so `reload_weights` works (#60096); `fused_wqa_wkv` split by token\
+    \ across TP on SM90 (#58872); MegaAttn `wo_a` writes MXFP8 input for `wo_b` (#60118); native small-head FlashMLA\
+    \ sparse prefill on SM90 (#61615); FlashMLA interleaved KV layout (#61371); redundant EPLB expert slots loaded\
+    \ (#59611); GPU Engram tables read from peer HBM, fixing DEP decode hangs on GB200 (#62091); and fixes for Engram\
+    \ under PP (#62208), Engram all-to-all hangs (#62269), prefill index-workspace NaNs (#60613), C128 compressed-KV\
+    \ writes under PIECEWISE graphs (#59709), routed-expert rows under replay (#61643, #62652) and the updated 1017\
+    \ reference encoding (#62199, #62200).\r\n* **GLM**: GLM-5.3-Flash defaults to an FP8 KV cache (9.8% higher\
+    \ end-to-end throughput in the PR's benchmark, #61228) and gets mHC TileLang decode kernels on Blackwell (#62745);\
+    \ GLM-5.3 per-token-group quant (2.8% ITL, #60927), in-place draft decode metadata (#61873) and skipped `concat_and_cache_mla`\
+    \ scales (1.2-3.0% TPOT on B300, #62102); FP8 indexer WK pairs kept across `load_weights` calls, fixing thinking\
+    \ loops with runai_streamer (#59223).\r\n* **Kimi-K3**: KDA RecoverSSM CuTe DSL verify/commit kernels on SM10x,\
+    \ with verify records moved out of the KV cache so KV connectors work (#63045); online quantization of NVIDIA\
+    \ projections (#62980).\r\n* **Qwen**: Qwen3.8-Flash-Next FP8 QSA KV cache on Ampere (#60602, #60992), packed\
+    \ NVFP4 PLE embeddings that fit Qwen3.8-Flash-Next-NVFP4 on one DGX Spark (#56273) and PLE short-conv prefill\
+    \ checkpoints (#61601); FlashInfer GDN prefill checkpoints for Qwen3-Next / Qwen3.5 (#60050).\r\n* **Other models**:\
+    \ Cohere2MoE attention/MoE dual stream, single TP all-reduce and fused add + RMSNorm (1.14-1.36x TPOT, on by\
+    \ default, #62101); Beam TP all-reduce fused with norms and MoE finalize (#62366); MiniMax-M3 CUTLASS MSA decode\
+    \ crossover (#55838); Granite MoE as an EAGLE3/DFlash/DSpark target (#61110); NemotronHMTP sharing target embeddings\
+    \ (#62194); LoRA for BERT cross-encoders and token classification (#61279, #61391).\r\n* **Multimodal**: PaddleOCR-VL\
+    \ batched vision encoder (34-85% more throughput, #61458) and `compile_mm_encoder` (#61838); DeepSeek-VL2 ViT\
+    \ full CUDA graphs (#46005); Gemma4Unified batched embedding (#60643); Pixtral real-valued RoPE under compile\
+    \ (#63145); and fixes for EXAONE-4.5 images (broken since v0.29.0, #61104), Gemma 4 encoder graphs (#61365,\
+    \ #60687, #63538), DeepSeek-VL2 encoder cache and PP (#63120, #63192) and Gemma 4 placeholders (#61196).\r\n\
+    * **Transformers modeling backend**: MTP speculative drafts (#61270), fused post-top-k MoE routers (#57410),\
+    \ graph caching instead of AOT caching (#58918) and dynamic-RoPE CUDA graphs (#58064).\r\n\r\n## Engine Core\r\
+    \n* **Speculative decoding**: XPress (#54448), FLy (#53987), no draft-slot budget reservation for DFlash/DSpark\
+    \ (#59468), quantized draft `lm_head` (#59973), lookahead block hashes (#61589), MRV2 skipping drafts no request\
+    \ can use (up to 7.3% prefill throughput with DFlash, #62784), Triton split-K verify (#56148), varlen Mamba2\
+    \ decode for adaptive verification (#53036), and fixes for stop-trimmed token counts (#58668), block verification\
+    \ randomness (#61161), MTP block tables (#61174), grammar masks (#52477), EAGLE SWA prefix hits (#62206), DFlash/DSpark\
+    \ Mamba checkpoint reuse (#54163) and PP warmup (#62129).\r\n* **Model Runner V2**: batch-sharded sampling for\
+    \ GPT-OSS (#61257) with adaptive verification (#58466), 31-120x faster long-prompt staged writes on GB200 (#62698),\
+    \ encoder towers skipped on later PP stages (0.58-1.27 GiB per stage, #60238), async scheduling kept for ngram\
+    \ (#62521), `input_ids` on later PP stages (#61016), and memory-profiling fixes (#57926, #58243, #61509, #63431).\r\
+    \n* **Sampling**: Triton top-k/top-p skips the cutoff search for masked logits (up to about 8x, #61213); small-batch\
+    \ split top-p (1.22-2.70x on B300, #61996); and fixes for huge logits and boundary ties (#58231, #62046).\r\n\
+    * **Startup and reliability**: concurrent local worker startup with TP > 1 (about 50s saved at TP8, #60028);\
+    \ shared Triton JIT compile pool (9-28% faster cold warmup, #61422); engine and worker watchdog (#55700); libgomp\
+    \ fork deadlock fixed (#62884); Fast Start with expert parallelism (#55490) and daemon fixes (#62583, #63451,\
+    \ #63088, #62734, #63506); and SHM broadcast reader memory growth fixed (#63165).\r\n* **Memory and performance**:\
+    \ UVA-offloaded MoE experts on the sorted fused-MoE path (+7-19%, #62054); DispatchPooler bypass for homogeneous\
+    \ pooling (up to 10.3%, #62940); linear-time encoder cache free (#62850); sliding-window block tables null freed\
+    \ entries (#60767).\r\n* **LoRA**: expert LoRA for MXFP4 MoE on `flashinfer_trtllm` (#61979), text-only LoRAs\
+    \ on multimodal wrappers (#62224), unsupported models rejected at validation (#61884), and fixes for `load_inplace`\
+    \ reloads (#41482), `max_loras` accounting (#60306), SM90 `lora_expand` NaNs (#61906) and wake-up from level-2\
+    \ sleep (#62358).\r\n* **RL**: per-choice `return_weight_versions` (#61347), NCCL M2N transfer with per-parameter\
+    \ meshes (#60934)"
+  summary: vLLM v0.33.0发布，新增Reflection、Yandex、Recursive Flint等模型，升级PyTorch 2.14与CUDA 13.0，停止CUDA 12.9，增强推测解码、NVIDIA/AMD解码性能、ROCm
+    10.0、AWS EFA镜像及OpenAI兼容接口，并移除Medusa等旧功能。
+  relevance: true
+  group: vllm-0-33-0
+  origin: real
+- id: 6e07e2c1c358bf0a8e1c
+  title: 'Multi-Agent Screening: What Agreement and Acceptance Cannot Tell You'
+  url: https://arxiv.org/abs/2611.12705v1
+  source_id: arxiv:cs.AI
+  source_name: arXiv · cs.AI
+  publisher_domain: arxiv.org
+  category: research
+  published_at: '2026-11-09T17:00:16Z'
+  content: 'When AI agents screen items for a costly human assessor, as in agentic search, e-discovery and AI reviewing
+    of papers, only what they pass gets judged. We show what each kind of evidence can establish about their errors,
+    even with unlimited data. Agreement shows that agents concur, not that they are right, however many there are.
+    Acceptance by the assessor gives precision but only a lower bound on recall. Knowing which agents found which
+    relevant items gives an upper bound on recall if agents'' finds are not negatively correlated, and caps what
+    one more agent can add if agents are interchangeable. Without assumptions about the agents, recall can be pinned
+    down only by judging items they did not pass: a random sample of these estimates how many relevant items were
+    missed, to any chosen accuracy, and the sample needed does not grow with the number of agents.'
+  summary: 该研究分析多智能体筛选中“一致”与“被接受”证据的局限：一致不等于正确，接受仅给精确率和召回下界；需抽样未通过项才能估计漏检召回，样本量不随智能体数增长。
+  relevance: true
+  group: null
+  origin: real
+- id: 6f7e170918a5c91d5be8
+  title: 'What LangGraph Builds: Runnables, Channels, Bubble-Up, Agents and Deep Agents'
+  url: https://tamirdresher.com/blog/2026/10/10/what-langgraph-actually-builds
+  source_id: hackernews:langgraph
+  source_name: Hacker News · LangGraph
+  publisher_domain: tamirdresher.com
+  category: developer_tool
+  published_at: '2026-10-10T18:27:34Z'
+  content: ''
+  summary: 该材料标题显示 LangGraph 介绍其构建的核心概念，包括 Runnables、Channels、Bubble-Up、Agents 和 Deep Agents，来源为 Hacker News 上的
+    LangGraph 内容。正文为空，信息有限。
+  relevance: true
+  group: null
+  origin: real
+- id: 6fb4b059f78c9885183e
+  title: Can the Confidence and Decisions of System 1 Models Be Trusted? An Explainability and Perturbation Audit
+    of Jev-Style Decision Models
+  url: https://arxiv.org/abs/2611.12521v1
+  source_id: arxiv:cs.CL
+  source_name: arXiv · cs.CL
+  publisher_domain: arxiv.org
+  category: research
+  published_at: '2026-11-09T14:58:53Z'
+  content: '"System 1" decision models (pioneered by TypeSafe AI''s Jev) replace autoregressive text generation
+    with a single forward pass returning typed probability distributions over declared schemas (Choice, Score, Noul).
+    While deployed for low-latency routing and automated triage, their statistical calibration and post-hoc explainability
+    remain uncharacterized. We introduce an open, deterministic audit benchmark evaluating System 1 decision models
+    across calibration under label-preserving perturbations, cross-question interference, and post-hoc attribution
+    faithfulness. Evaluating five open-weight models (0.8B to 27B) alongside generative System 2 baselines -- both
+    single-token logprob scoring and structured JSON/CoT decoding -- across NLI (e-SNLI), adversarial syntactic
+    shortcuts (HANS), synthetic clinical triage (N=900), prompt injection defense (Tensor Trust, N=250), and an
+    86-case logic-gate trigger suite yields five findings: (1) provider confidence is an exact closed-form dispersion
+    transform (1 - H(p)/ln K on sub-10B models; normalized margin on Clef-27B) rather than empirical accuracy; (2)
+    bundling multiple questions in one request induces directional cross-question interference (11.7% to 22.4% binary
+    flips on Tev1-0.8B, vs. 0.1% to 0.2% on Tev1-4B); (3) System 1 models with >= 4B parameters are faster and better
+    calibrated under syntactic shifts (ECE_w = 0.030 to 0.087) than logprob (0.144) and JSON (0.378) baselines;
+    (4) for prompt-injection defense (N=250), >= 4B models achieve 0.988 to 0.998 AUROC with up to 95.2% recall
+    and 0.0% false alarms at 48 to 60 ms; and (5) single-pass inference makes 512-coalition XAI interactive (1.3
+    to 3.2 s/input), while KernelSHAP with a logit link (S1-SHAP) mitigates softmax saturation on disjunctive OR
+    gates (89.3% to 100.0% gate recovery vs. 57.1% to 82.1% in prob space; p_adj = 0.004).'
+  summary: 该研究提出确定性审计基准，评估单遍决策模型在扰动校准、跨题干扰、归因忠实度和提示注入防御中的可靠性，发现置信度并非经验准确率，四B以上模型校准与防御更优，单遍推理支持交互式解释。
+  relevance: true
+  group: null
+  origin: real
+- id: 707f09fc1802c2b92280
+  title: 'Trust Under Fire: How Agentic AI Tests Zero-Trust'
+  url: https://spectrum.ieee.org/zero-trust-agentic-ai-architecture
+  source_id: hackernews:ai-agent
+  source_name: Hacker News · AI agent
+  publisher_domain: spectrum.ieee.org
+  category: research
+  published_at: '2026-11-09T19:06:17Z'
+  content: ''
+  summary: 该材料标题显示围绕 Agentic AI 对零信任架构的冲击与测试，可能讨论自主智能体在身份、权限、访问控制和安全边界方面的挑战；正文缺失，信息有限。
+  relevance: true
+  group: null
+  origin: real
+- id: 718cf1f4f2b9decaed93
+  title: 'Automated Knowledge Acquisition Pipeline for Disassembly Instructions: A Comparison of NLP and Generative
+    AI Frameworks'
+  url: https://arxiv.org/abs/2611.12816v1
+  source_id: arxiv:cs.AI
+  source_name: arXiv · cs.AI
+  publisher_domain: arxiv.org
+  category: research
+  published_at: '2026-11-09T18:19:57Z'
+  content: The push towards circularity and Re-X principles presents a challenge to SMEs, particularly due to increasing
+    product complexity that impedes the adoption of disassembly automation. This paper introduces and compares two
+    frameworks for extracting disassembly instructions from unstructured information sources, such as disassembly
+    manuals. Our goal is to transform natural language text into a structured, curated and machine-readable format.
+    We implemented and tested a rule-based Natural Language Processing (NLP) framework against a generative AI framework
+    leveraging LLMs. The performance of both approaches was compared using real-world disassembly manuals. This
+    work provides the necessary data foundation for developing and automating future disassembly processes.
+  summary: 该arXiv研究提出并比较基于规则NLP与LLM生成式AI两种框架，从拆解手册等非结构化文本中提取拆解指令，转为结构化机器可读格式，以支持自动化拆解流程。
+  relevance: true
+  group: null
+  origin: real
+- id: 72c1f7ea1b4b36b4aaba
+  title: 'Detecting AI-Authored Text in Authentic Student Writing: Evidence from PISA 2025'
+  url: https://arxiv.org/abs/2611.12487v1
+  source_id: arxiv:cs.CL
+  source_name: arXiv · cs.CL
+  publisher_domain: arxiv.org
+  category: research
+  published_at: '2026-11-09T14:36:20Z'
+  content: AI-text detectors reach near-perfect scores in evaluations that contrast fully human-written texts with
+    texts generated from researcher-designed prompts. In authentic student writing, however, AI use is voluntary
+    and often partial. We study this setting with the PISA 2025 FLA dataset, in which 15-year-olds in Germany wrote
+    English argumentative essays with and without access to a gpt-4o-mini-based chatbot. Keystroke, clipboard and
+    chat logs let us trace every character of the final essay to its origin. From this provenance, we derive text-
+    and sentence-level labels for human-written, AI-generated and mixed text, and for text written after chatbot
+    use without traceable AI material. We evaluate a feature-based detector and a classifier on frozen Llama-3.1-8B
+    embeddings, both adapted from top-ranked shared-task systems. Both separate AI from human text reliably (macro-F1
+    up to 0.96 for texts and 0.95 for sentences), independently of spelling errors. The feature-based detector,
+    however, relies on lexical complexity, which a simple student-style rewriting prompt removes (AI recall 0.92
+    $\to$ 0.60 with gpt-4o-mini, 0.41 with Qwen3). The embedding-based detector stays robust for whole texts (AI
+    recall $\geq$ 0.94) but not for single sentences (AI recall as low as 0.59). Mixed text falls between the two
+    classes, and text without traceable AI material is classified as human-written in about 95\% of texts.
+  summary: 该研究利用PISA 2025德国学生写作与聊天日志追踪AI使用，评估AI文本检测器。检测器能区分AI与人类文本，但特征法易被学生风格改写绕过，嵌入法整文本稳健而单句较弱，混合文本更难判定。
+  relevance: true
+  group: null
+  origin: real
+- id: 8ca6ec61fbaed64bf84e
+  title: '$Σ$-LeWM: Learning World Models via S-Information for Robot Control'
+  url: https://arxiv.org/abs/2611.12732v1
+  source_id: arxiv:cs.AI
+  source_name: arXiv · cs.AI
+  publisher_domain: arxiv.org
+  category: research
+  published_at: '2026-11-09T17:18:27Z'
+  content: World models have increasingly been applied as a model-based control method for robotics tasks such as
+    manipulation and locomotion. While early world model architectures relied on decoders to prevent mode collapse
+    and learn a predictable latent space, recent works on world models, such as Joint Embedding Predictive Architecture
+    or LeWorldModel, increasingly aim to learn embeddings without a grounding decoder, utilising only a latent forward
+    dynamics predictor and a stabilising entropy term. In this paper, we set out to demonstrate that the further
+    introduction of two additional latent losses to LeWorldModel, a backward dynamics predictor and an inverse dynamics
+    action predictor, enforces further structure on the latent embedding, leading to further gains in both performance
+    and planning efficiency. These are critical properties for improving the applicability of such methods to real-time
+    model-based control of real-world robots. We demonstrate these gains on standard world model benchmarks and
+    two simulated robot manipulation tasks.
+  summary: 该研究在LeWorldModel中引入后向动力学与逆动力学动作预测两个潜在损失，以增强无解码器世界模型嵌入结构，提升机器人控制性能与规划效率，并在标准基准和模拟操作任务上验证。
+  relevance: false
+  group: null
+  origin: real
+- id: 8df055fd200ca8e266ed
+  title: 'Show HN: I built a tool that babysits your agents'
+  url: https://physicsbase.ai/
+  source_id: hackernews:ai-agent
+  source_name: Hacker News · AI agent
+  publisher_domain: physicsbase.ai
+  category: developer_tool
+  published_at: '2026-11-10T01:06:29Z'
+  content: Hi Hackernews, This is my go at an important issue which is making sure agents stick to their rules and
+    context. After using agents and learning from the community on reddit, I decided to have a go at some of the
+    most important problems surrounding how agents are built and deployed in production.<p>This is meant to be a
+    control layer for agents. It gives the agent an identity, policy, and a vault that holds the important sensitive
+    keys used in monetary and high consequential actions. While also allows developers and business owners to query
+    the agents to know what happened, which agent did what, and what business value did it bring to the table.<p>Another
+    important feature is that developers or managers of their agents can undo actions that were gotten wrong my
+    their agents such as deleting tables in a db or a transaction.<p>Their is alot of goodies, dig deep and let
+    me know what you think.<p>fyi, the project seems to have gone far already. Its not a funded project yet parading
+    as a tool. This was due to my obsession with perfection. Even my tools tend to look like finished products.
+    We live in a capitalist society by the way. Have a swing guys!!
+  summary: 该材料介绍一个面向AI agent的控制层工具，提供身份、策略、敏感密钥保管、操作审计和错误动作撤销能力，用于约束agent行为并追踪业务影响。项目为个人Show HN展示，尚未融资。
+  relevance: true
+  group: null
+  origin: real
+- id: 8e8bd183db113ea756ff
+  title: 'Show HN: Pizza Bot – An inbox for AI agents that work in the background'
+  url: https://github.com/pizza-bot-app/pizza-bot
+  source_id: hackernews:langgraph
+  source_name: Hacker News · LangGraph
+  publisher_domain: github.com
+  category: developer_tool
+  published_at: '2026-09-15T15:20:26Z'
+  content: 'Hi HN - long-time lurker (since 2012!), first time poster.<p>Pizza Bot is a self-hosted desktop app
+    for Mac, Windows, and Linux that runs AI agents in the background and exposes them through an email-like UI.
+    Finished work shows up in Unread, and anything waiting on your approval shows up in Action. It&#x27;s Apache
+    2.0-licensed, there&#x27;s no signup and no telemetry, and you bring your own model provider: Anthropic, Amazon
+    Bedrock, Google Gemini, OpenAI, OpenRouter, or a local model through Ollama. There are builds on the releases
+    page, or you can run it from source.<p>Pizza Bot started as an internal passion project I worked on with a small
+    team at Amazon.<p>The whole thing came out of my frustration at having to manually log CRM activities through
+    a browser form. I built a simple REST API called &quot;JoeBot&quot; that connected to my authenticated browser
+    session over CDP and filled out the form for me using Playwright. Then I hacked up a quick Obsidian plugin so
+    I could trigger it from my local notes (no AI and no MCP servers involved).<p>This caught on quickly. My fellow
+    AWS Solutions Architect Igor Fil joined up with me, and we rebranded the project as &quot;Pizza Bot,&quot; named
+    after Amazon&#x27;s two-pizza teams. We started seeing what other automations we could build. We found a GraphQL
+    API we could query and hacked up some &quot;recipes&quot; to pull data out of the CRM to help with meeting prep.
+    That worked great, and it was right around the time MCP servers seemed to be taking off, so we decided to expose
+    Pizza Bot as an MCP server instead, so it would be available to AI tools through natural language.<p>This was
+    a decent solution for technical users, but the Account Managers who live inside our CRM system wanted something
+    too. We decided to rebuild Pizza Bot as an Electron desktop app modeled after an email inbox, so it would be
+    familiar to non-technical users and would run on both Mac and Windows. We also bundled internal MCP servers
+    as OCI images and hosted them in Amazon ECR as an &quot;addon marketplace&quot; so users could install them
+    with one click without having to set up Amazon developer tooling.<p>The project took off organically and expanded
+    outside of AWS into the wider Amazon organization globally. More than 2,000 people ended up using it for meeting
+    prep, email drafting, Slack summaries, CRM logging, prioritizing their day, and web research.<p>Once apps like
+    Claude Cowork and Amazon&#x27;s own Quick Desktop came out, we realized the real growth opportunity was outside
+    of Amazon. Rather than try to rip out the Amazon-specific integrations, we rebuilt Pizza Bot once more as an
+    open source project. We leaned on coding agents heavily, which is the only reason a team our size could pull
+    off a full rewrite. I&#x27;m pleased to say it&#x27;s finally public, and we&#x27;re hoping to bring in community
+    members and see where it goes. We&#x27;d like to do for knowledge workers what Claude Code and Codex have done
+    for programmers.<p>A couple of things to know up front. Most of what made Pizza Bot useful on day one inside
+    Amazon came from that internal catalog of skills and MCP servers for Amazon&#x27;s own systems, and none of
+    it could come out with the app. So it ships thinner than the version those 2,000 people used, and building that
+    catalog back up for tools other people actually use is where we need the most help. It&#x27;s also a community
+    project and not an AWS service, so there&#x27;s no support or SLA behind it. The Windows and Linux builds aren&#x27;t
+    signed yet either.<p>On the technical side, Pizza Bot is a server and a client. The desktop app bundles both,
+    or you can point a client at a remote backend; personally, I self-host the server on my home network and reach
+    it from my phone over Tailscale. The server owns the thread lifecycle and checkpoints state with DeepAgents
+    and LangGraph, and clients rehydrate from it as needed, so you can disconnect mid-run and pick the thread back
+    up from another client. Approval pauses outlive the session that created them and collect in an Action filter,
+    so you can answer an hour later from a different device. The agent you talk to has a sandboxed QuickJS interpreter
+    that can reach your filesystem only if you grant it a folder, but its main job is to delegate. Each subagent
+    is a 1:1 mapping of a Skill, and an Activity bar shows that subagent and the tool calls it&#x27;s making as
+    it works. Memory is opt-in and stored as plain markdown files on your machine. Every tool call is explicit,
+    including looking up a memory - we err on the side of transparency to reduce surprises. Tools come from MCP
+    servers, and skills are ordinary SKILL.md files with a per-tool approval policy, so existing skills that don&#x27;t
+    require a code interpreter should still work.<p>What I&#x27;d most like to hear about is where the app itself
+    gets in your way, the kind of problem you can&#x27;t fix by writing a skill or an MCP server. I&#x27;m around
+    today to answer questions!'
+  summary: Pizza Bot 是开源自托管桌面应用，可在后台运行 AI agents，并以邮件式界面展示结果与待审批任务。它支持多模型提供商、MCP servers、LangGraph 状态检查点和本地技能，适合知识工作者自动化。
+  relevance: true
+  group: pizzabot-agent-inbox
+  origin: real
+- id: 92433f08eab837fad561
+  title: JoesProxy – The free network workbench for your AI agent
+  url: https://joesproxy.com/
+  source_id: hackernews:ai-agent
+  source_name: Hacker News · AI agent
+  publisher_domain: joesproxy.com
+  category: developer_tool
+  published_at: '2026-11-09T23:39:03Z'
+  content: ''
+  summary: 该材料仅显示标题“JoesProxy – The free network workbench for your AI agent”，来源为 Hacker News 的 AI agent 条目。正文为空，无法确认具体功能、发布状态或技术细节，只能判断其可能与面向
+    AI agent 的网络调试或代理工具相关。
+  relevance: true
+  group: null
+  origin: real
+- id: 92c4b6d0c50ed47c7a9f
+  title: Prism Reviewer – Multi-agent AI code reviewer built with LangGraph and LiteLLM
+  url: https://github.com/marketplace/actions/prism-reviewer-ai
+  source_id: hackernews:langgraph
+  source_name: Hacker News · LangGraph
+  publisher_domain: github.com
+  category: developer_tool
+  published_at: '2026-08-23T12:22:24Z'
+  content: ''
+  summary: Prism Reviewer 是一个基于 LangGraph 和 LiteLLM 构建的多智能体 AI 代码审查工具，可能用于自动化代码审查。由于正文为空，仅能依据标题和来源判断，信息有限。
+  relevance: true
+  group: null
+  origin: real
+- id: 9303639bd6400da094e2
+  title: 'Ask HN: Has anyone built a leaderless multi-agent system?'
+  url: https://news.ycombinator.com/item?id=49847249
+  source_id: hackernews:langgraph
+  source_name: Hacker News · LangGraph
+  publisher_domain: news.ycombinator.com
+  category: research
+  published_at: '2026-09-25T17:12:20Z'
+  content: 'Anyone running multiple agents concurrently in production? And has anyone tried going leaderless?<p>There&#x27;s
+    LangGraph, CrewAI, etc.<p>But I keep coming back to whether you need an orchestrator at all.<p>No supervisor.
+    Just agents, each reacting to their own inputs, coordinating only through shared state. A true leaderless architecture.<p>The
+    way some distributed systems have been for decades.<p>Context: previously, I wrote about running Claude Code
+    as an AI SRE handling an incident end to end. I&#x27;ve been rebuilding it as four, all working on the same
+    incident: detect, diagnose, remediate, communicate.'
+  summary: 该帖询问生产环境多智能体并发及无领导者架构可行性，认为可不用编排器，仅通过共享状态协调，并提及将Claude Code AI SRE拆分为检测、诊断、修复、沟通四个智能体。
+  relevance: true
+  group: null
+  origin: real
+- id: 949417a0d56ea56d9d1f
+  title: 'Show HN: Brick Atlas: Explore 1000+ LEGO sets on one zoomable canvas'
+  url: https://showcase.zoomhub.net/ecommerce/brick-atlas
+  source_id: hackernews:llm
+  source_name: Hacker News · LLM
+  publisher_domain: showcase.zoomhub.net
+  category: product_update
+  published_at: '2026-11-09T21:52:44Z'
+  content: 'Hello HN, I’m Daniel and I run ZoomHub, a small deep zoom image service.<p>Most online catalogs look
+    the same: There’s a grid of thumbnails, limited to about 20–50 items, filters that refresh the page when activated,
+    and pagination buttons to go to page 22 of 128.
+
+    It has always bothered me that you can’t see the whole collection and every action makes you wait and lose context.<p>I
+    built Brick Atlas to show it doesn’t have to be that way: You can browse 1000+ LEGO sets by zooming in, selecting
+    a set, seeing different angles (at full resolution) and in the sidebar, the set’s piece count, price, etc. You
+    can read the whole instructions (on some sets) without ever seeing a page refresh or losing your place. On a
+    slow connection, the image simply gradually becomes sharper. Once you are done, you can zoom out and see all
+    sets again. Apply a price filter to find gift ideas under $50 or switch to Real size layout to see how big the
+    sets are in real life compared to each other. Toggle Box vs Built to switch between the retail box and the assembled
+    set. For collectors, I added the scatter view to plot sets by piece count vs price so you can find the best
+    value sets. Every change in filters or layout animates gently so you never lose the thread.<p>I’ve been obsessed
+    with zooming for almost twenty years. I interned at Zoomorama and later worked on the (Microsoft Live Labs)
+    Seadragon team, in case this looks familiar to you :)<p>The idea to use zoom and image streaming could be applied
+    to photo galleries, a museum catalog, other products, or even scientific images. I just happened to pick LEGO
+    because I’m an AFOL (adult fan of LEGO), have been wanting to explore their catalog like this for years, and
+    hope there are lots of you who do too.<p>I published this as a static data set to S3 behind CloudFront (700k
+    WebP tiles) for performance and render it using OpenZoom, my own WebGL deep zoom engine. The data comes from
+    Brickset (thanks to Huw, the founder, for his blessing) and the images from LEGO (also via Brickset). I used
+    my ‘free’ Anthropic API credits from Ultra plan to classify images into box vs built, to extract tags and colors,
+    etc. using Claude Haiku and Sonnet (spend: ~$60.)<p>I’d love to hear how it feels to explore, what you’d do
+    differently, and what collection you’d like to see this used with :)'
+  summary: 作者发布 Brick Atlas，用 WebGL 深缩放浏览 1000+ 乐高套装，支持过滤、真实尺寸、盒装/成品切换和散点图；基于 S3/CloudFront WebP 瓦片，并用 Claude 分类图像。
+  relevance: false
+  group: null
+  origin: real
+- id: 9ce8d184276f97c3c9d6
+  title: 'Fairness in Explainable AI Narratives: Decomposing Social Disparities in LLM-Generated Explanations'
+  url: https://arxiv.org/abs/2611.12592v1
+  source_id: arxiv:cs.CL
+  source_name: arXiv · cs.CL
+  publisher_domain: arxiv.org
+  category: research
+  published_at: '2026-11-09T15:42:42Z'
+  content: 'Large language models (LLMs) are increasingly used to translate technical explainable AI (XAI) artefacts
+    such as SHAP into explanatory narratives (XAINs) for lay users. In high-risk domains, these explanations are
+    often the main resource through which individuals can understand and contest adverse decisions. Yet LLMs are
+    known to reproduce social bias, even from proxy variables alone, and fairness in XAINs remains unstudied. Because
+    XAINs are bound to a ground-truth artefact, fairness concerns not only what a narrative says and how, but also
+    whether it is equally faithful across social groups. We introduce fairness in XAINs as a new field of research
+    and propose a framework that generates narratives under three conditions (protected attribute disclosed, withheld,
+    or counterfactually swapped), allowing five comparisons that pinpoint the cause of disparities. We apply it
+    to adversely classified instances from four datasets in credit scoring, education and employment, generating
+    narratives with five LLMs, and evaluate faithfulness, feature coverage and sentiment. We find significant disparities
+    across all datasets, metric families and models, arising in two ways. Faithfulness disparities result from feature
+    values: LLMs make plausible but false statements, triggered by values that are unequally distributed across
+    social groups. Feature coverage and sentiment disparities stem from the protected attribute itself: once it
+    is disclosed, LLMs give less explanation to, or frame more negatively the narratives of, groups that have historically
+    been discriminated against or are stereotypically associated with worse outcomes. A more faithful model removes
+    the faithfulness disparities, and withholding protected attributes mostly removes the others, but neither suffices
+    on its own. Fairness in XAINs should therefore be audited separately from the predictive model and its XAI artefact.'
+  summary: 研究提出LLM生成可解释AI叙事的公平性框架，在信贷、教育、就业数据集发现显著群体差异：特征值导致忠实度偏差，披露受保护属性导致解释覆盖与情感偏差；需单独审计。
+  relevance: true
+  group: null
+  origin: real
+- id: 9fa1f89b9480566f3fa6
+  title: 'More Than Just Style: Benchmarking Personality Influence in Large Language Models'
+  url: https://arxiv.org/abs/2611.12392v1
+  source_id: arxiv:cs.CL
+  source_name: arXiv · cs.CL
+  publisher_domain: arxiv.org
+  category: research
+  published_at: '2026-11-09T13:29:45Z'
+  content: In addition to the effects of explicit input prompts and instructions, large language model outputs are
+    influenced by underlying behavioral preferences similar to human personality tendencies. These tendencies can
+    affect how models interpret situations and make decisions. However, their influence is difficult to disentangle
+    from the effects of model capabilities and instructions. Therefore, we introduce SPACE, a benchmark framework
+    combining a controlled evaluation protocol with complementary datasets for personality verification, capability
+    assessment, and hierarchical situational tasks. Controlled comparisons across guidance conditions help distinguish
+    personality influence from measured capability changes and immediate instruction effects. Experimental results
+    demonstrate that although prompting can shift generation style, models' internal personality tendencies are
+    persistent and not readily overridden by opposing instructions. Furthermore, these underlying tendencies have
+    an observable influence on LLM task performance, highlighting the need for greater attention to these characteristics
+    and potential applications. Training code and SPACE benchmark specifications are available at https://github.com/Niklauseik/SPACE-training.
+  summary: 该研究提出SPACE基准，通过控制协议与人格、能力、情境任务数据集，区分LLM内部人格倾向与指令及能力影响。实验显示提示可改变风格，但人格倾向持久且影响任务表现，并公开代码与规格。
+  relevance: true
+  group: null
+  origin: real
+- id: a181a6858c61b393161e
+  title: 'Agentic-OPD: Recovering Forgotten Agent Capabilities via On-Policy Distillation for Agentic Tasks'
+  url: https://arxiv.org/abs/2611.12799v1
+  source_id: arxiv:cs.AI
+  source_name: arXiv · cs.AI
+  publisher_domain: arxiv.org
+  category: research
+  published_at: '2026-11-09T18:07:42Z'
+  content: 'Reinforcement learning is now the mainstream paradigm for training LLMs on agentic tasks, yet standard
+    practice keeps only the best-validation checkpoint and discards the rest. We show that this is lossy: in GRPO
+    training of LLM agents, the best-validation checkpoint fails on problems that earlier checkpoints from the same
+    run had already solved, and the union of problems solved across checkpoints far exceeds any single one. The
+    discarded checkpoints thus form a teacher pool obtained at no additional training cost, which on-policy distillation
+    (OPD) can mine to recover the lost coverage. Mining this pool raises two challenges: i) which checkpoint to
+    distill from, as no checkpoint dominates the others and complementarity to the student is problem-specific;
+    ii) where to trust it, as even a well-chosen teacher is only locally superior, so indiscriminate distillation
+    overwrites behavior the student has already mastered. We propose Agentic-OPD, which treats the best-validation
+    checkpoint as the student and all saved checkpoints as frozen teacher candidates, using the student''s evolving
+    capability gaps to guide both teacher selection and supervision filtering: the HCN policy (Highest Coverage
+    Next) dynamically selects teachers by weighted coverage of the student''s unsolved problems, while the LAD module
+    (Locality-Aware Distillation) confines transfer to failed student rollouts on problems where the teacher performs
+    better. Across five agentic task domains and 24 benchmarks and task subsets, Agentic-OPD improves over its initialization
+    checkpoint by up to 7.4 points, with a 4B student surpassing the latest frontier models GPT-5.6 and DeepSeek-V4.1
+    on deep search. Agentic-OPD recasts a finished RL run as a reusable pool of policies and establishes post-RL
+    capability recovery as a stage orthogonal to improvements in the RL algorithm itself.'
+  summary: 论文提出Agentic-OPD，利用RL训练中保存的多个检查点作为教师池，通过在线蒸馏恢复被最佳验证检查点遗忘的智能体能力；用HCN选教师、LAD限制蒸馏范围，在24个基准上最高提升7.4分。
+  relevance: true
+  group: null
+  origin: real
+- id: a5c5ab3ac0ca49d4d753
+  title: Socratic-tutor – turns an LLM into a strict personal tutor
+  url: https://github.com/janestreet/agent_skills
+  source_id: hackernews:llm
+  source_name: Hacker News · LLM
+  publisher_domain: github.com
+  category: developer_tool
+  published_at: '2026-11-10T04:31:59Z'
+  content: ''
+  summary: 该材料仅显示一个名为 Socratic-tutor 的项目标题，称其可将 LLM 转变为严格个人导师。来源为 Hacker News 的 LLM 板块，但正文为空，无法确认实现方式、成熟度或实际影响。
+  relevance: true
+  group: null
+  origin: real
+- id: a7adeaee1453721da4f2
+  title: Toptal AI – Full-Stack AI Services Company in the World for Agent Creation
+  url: https://toptal.ai/
+  source_id: hackernews:ai-agent
+  source_name: Hacker News · AI agent
+  publisher_domain: toptal.ai
+  category: business
+  published_at: '2026-11-10T01:31:03Z'
+  content: ''
+  summary: 该材料仅显示Toptal AI定位为面向AI代理创建的全栈AI服务公司，来源为Hacker News AI agent板块；正文缺失，无法判断具体产品、技术或商业进展。
+  relevance: false
+  group: null
+  origin: real
+- id: aaa8443fa0459eac2001
+  title: 'Agent4Crypto: A Dual-Reflective and Market-Feedback-Aligned LLM-Based Multi-Agent System for Cryptocurrency
+    Trading'
+  url: https://arxiv.org/abs/2611.12269v1
+  source_id: arxiv:cs.CL
+  source_name: arXiv · cs.CL
+  publisher_domain: arxiv.org
+  category: research
+  published_at: '2026-11-09T11:57:33Z'
+  content: 'Cryptocurrency markets provide a natural testbed for autonomous AI agents because they are digital-native,
+    high-frequency, and machine-speed environments, yet existing methods often struggle with non-stationary market
+    regimes, opaque decisions, and fixed aggregation rules. In this paper, we propose Agent4Crypto, a dual-reflective
+    and market-feedback-aligned multi-agent system. The framework coordinates specialized agents for data collection,
+    analysis, risk assessment, reflection, and trading, synthesizing heterogeneous signals from prices, indicators,
+    news, and charts in an interpretable decision pipeline. Our central design is a trader-centric decision mechanism:
+    three style-specific trader agents, Aggressive, Neutral, and Conservative, generate candidate actions and natural-language
+    rationales from the same market context, while their influence is learned rather than manually fixed. A PPO-based
+    gating policy dynamically allocates trader weights through a dual-reflective feedback process. One reflection
+    stream evaluates post-trade decision quality from realized portfolio outcomes and distills reusable lessons
+    into a Financial ReasoningBank for retrieval in subsequent trader prompts, while the other estimates trader-level
+    counterfactual contribution, indicating which style has recently aligned better with market movements. The PPO
+    state combines Counterfactual Contribution Memory with market features, previous trader weights, and current
+    trader actions, so trader influence adapts across bull, sideways, and bear regimes. Experiments on BTC, ETH,
+    and XRP show that Agent4Crypto improves total return and Sharpe ratio over traditional strategies, machine learning
+    and reinforcement learning baselines, and existing LLM-based trading systems, demonstrating the value of interpretable
+    trader competition and market-feedback-driven adaptation in volatile cryptocurrency markets.'
+  summary: 该论文提出Agent4Crypto，一种面向加密货币交易的双反思、市场反馈对齐LLM多智能体系统。它通过激进、中性、保守三类交易智能体生成候选决策，并用PPO动态分配权重，结合交易结果反思与反事实贡献记忆，提升可解释性与收益表现。
+  relevance: true
+  group: null
+  origin: real
+- id: aaf08e1a89c8ed76bc64
+  title: 'Show HN: Vigilator – human-in-the-loop layer for AI agents'
+  url: https://vigilator.ai/
+  source_id: hackernews:langgraph
+  source_name: Hacker News · LangGraph
+  publisher_domain: vigilator.ai
+  category: developer_tool
+  published_at: '2026-09-14T12:24:37Z'
+  content: 'Hi - I&#x27;m Noah, a student working out of the UK &amp; I&#x27;ve been building Vigilator for the
+    past couple of months, Vigilator provides an agnostic solution for handling interrupts and observing agents
+    as they work.<p>I was inspired to build Vigilator after I realised as teams roll out AI agents across organisations
+    there&#x27;s no consistent way to interrupt an agent mid-task, get a
+
+    human decision, and resume - especially when multiple people can be responsible for weighing in on the decisions.<p>Vigilator
+    provides a dashboard, where you and your teammates can join a virtual organisation - from here you can use our
+    Py&#x2F;TS SDK or simply make API calls yourself - then from here tool calls can be approved&#x2F;reviewed&#x2F;denied
+    and agents can be monitored as they work. We provide a workload management system meaning that you can have
+    multiple team members at once handling interrupts and watching agents as they work.<p>Vigilator is still early,
+    while Vigilator is framework agnostic I&#x27;ve primarily focused on adding support and examples for Mastra,
+    Langchain Deep Agents and Langgraph - and I would love feedback, particularly from people running agents in
+    production at scale.<p>try it: <a href="https:&#x2F;&#x2F;vigilator.ai" rel="nofollow">https:&#x2F;&#x2F;vigilator.ai</a><p>Docs:
+    <a href="https:&#x2F;&#x2F;docs.vigilator.ai" rel="nofollow">https:&#x2F;&#x2F;docs.vigilator.ai</a> (conceptual
+    overview: <a href="https:&#x2F;&#x2F;docs.vigilator.ai&#x2F;concepts" rel="nofollow">https:&#x2F;&#x2F;docs.vigilator.ai&#x2F;concepts</a>)<p>If
+    you would like to get in contact feel free to shoot me an email at noah@vigilator.ai'
+  summary: Vigilator 是一个面向 AI agent 的 human-in-the-loop 层，提供仪表盘、Python/TypeScript SDK 和 API，用于中断、审批、拒绝工具调用并监控 agent
+    运行，支持多团队成员协作处理中断。
+  relevance: true
+  group: vigilator-human-in-the-loop
+  origin: real
+- id: ac23dcf289910402f100
+  title: 'Show HN: HarnessRouter: Unified interface for agent harnesses'
+  url: https://github.com/harnessrouter/harnessrouter
+  source_id: hackernews:langgraph
+  source_name: Hacker News · LangGraph
+  publisher_domain: github.com
+  category: developer_tool
+  published_at: '2026-08-17T18:33:38Z'
+  content: "Hey HN! We are building HarnessRouter, a canonical API for running Codex, Claude Code, Hermes, and other\
+    \ managed agent harnesses as your product backend.<p>Before building HarnessRouter, I used to build our own\
+    \ agent harness for our products. I tried LangGraph, agent SDKs from different vendors, pydantic, LLM tool use\
+    \ &#x2F; function call, and so on. It&#x27;s a very heavy lifting engineering effort, and I am disappointed\
+    \ about the agent deliveries compared to what Codex, CC can deliver. That changed my mindset. The frontier labs\
+    \ and famous open source communities are already putting so much engineering effort to build the world&#x27;s\
+    \ best harnesses, why not leverage them directly instead of building our own, just like how we call LLM chat\
+    \ completion endpoints instead of training our own models?<p>We provide a docker image to run HarnessRouter\
+    \ locally.<p>----------<p>Quickstart:<p><pre><code>    docker pull harnessrouter&#x2F;harnessrouter\n\n    docker\
+    \ run -d --name harnessrouter -p 127.0.0.1:3000:3000 -v harnessrouter:&#x2F;data harnessrouter&#x2F;harnessrouter\n\
+    \n    docker logs -f harnessrouter\n\n    Wait for the &quot;ready on :3000&quot; show up, then open the browser\
+    \ at http:&#x2F;&#x2F;localhost:3000.\n    Default username&#x2F;password is harnessrouter&#x2F;harnessrouter\n\
+    \n    Then in Integrations page, add your model provider credentials or API keys.\n    In Harnesses tab, as\
+    \ of today we provide routing to Codex, Claude Code, and Hermes as base harnesses.\n    You can customize any\
+    \ of them and configure harness instruction, MCP tools, and skills.\n\n    Then go to Tasks and let them do\
+    \ jobs.\n</code></pre>\n----------<p>Every harness has its own request&#x2F;response format and incompatible\
+    \ with each other. We propose Unified Harness Procotol [1] to standardize how an application talks to an agent\
+    \ harness. It covers harness selection and configuration, task execution, event streaming, sessions start cancel\
+    \ and resume, artifact management and delivery, and failure handling. It&#x27;s similar idea like LiteLLM, but\
+    \ for harnesses rather than models.<p>HarnessRouter implements UHP. We provide an AGENTS.md [2] and your coding\
+    \ agent can follow it to integrate your application with the harnesses available.<p>We also provide starter\
+    \ kits [3] to demonstrate some types of agentic products that can be built on HarnessRouter. It currently includes\
+    \ PPT agent, Spreadsheet agent, BI Dashboard agent, and Video generation agent.<p>Can&#x27;t wait to hear what\
+    \ you think!<p>[1] <a href=\"https:&#x2F;&#x2F;unifiedharnessprotocol.org\" rel=\"nofollow\">https:&#x2F;&#x2F;unifiedharnessprotocol.org</a><p>[2]\
+    \ <a href=\"https:&#x2F;&#x2F;harnessrouter.ai&#x2F;agents.md\" rel=\"nofollow\">https:&#x2F;&#x2F;harnessrouter.ai&#x2F;agents.md</a><p>[3]\
+    \ <a href=\"https:&#x2F;&#x2F;github.com&#x2F;harnessrouter&#x2F;starter-kit\" rel=\"nofollow\">https:&#x2F;&#x2F;github.com&#x2F;harnessrouter&#x2F;starter-kit</a>"
+  summary: HarnessRouter 提供统一 API 和 Docker 本地运行方式，用于调用 Codex、Claude Code、Hermes 等 agent harness，并提出 Unified Harness
+    Protocol 以标准化任务执行、事件流、会话和产物管理。
+  relevance: true
+  group: harnessrouter
+  origin: real
+- id: b037734f57d988b96992
+  title: Path-Level Structural and Semantic Alignment for Hierarchical Multi-Label Text Classification
+  url: https://arxiv.org/abs/2611.12420v1
+  source_id: arxiv:cs.CL
+  source_name: arXiv · cs.CL
+  publisher_domain: arxiv.org
+  category: research
+  published_at: '2026-11-09T13:49:01Z'
+  content: 'Hierarchical multi-label text classification (HMTC) requires models to capture both structural dependencies
+    among labels and the fine-grained semantics of labels at different hierarchy levels. Existing methods often
+    model hierarchy through prediction constraints or representations of individual labels and local relations.
+    Structural and semantic supervision, however, are usually formulated separately. We instead use complete root-to-node
+    label paths as a shared unit for both. Our framework introduces two auxiliary training objectives while retaining
+    a standard multi-label classifier at inference. PathSimNCE aligns document representations with hierarchical
+    paths using hierarchy-aware contrastive targets. These targets provide graded supervision for structurally related
+    paths while preserving explicit supervision for the ground-truth paths. The complementary semantic objective
+    uses LLM-generated, document-conditioned descriptions of the same positive paths. It thereby provides context-specific
+    label semantics beyond static label representations. Experiments on three benchmarks show consistent improvements:
+    structural alignment is particularly beneficial in deeper hierarchies, while semantic alignment provides additional
+    gains for fine-grained labels.'
+  summary: 该研究提出面向层级多标签文本分类的路径级结构与语义对齐方法，将根到节点标签路径作为共享监督单元，通过PathSimNCE和LLM生成路径描述增强训练，在三个基准上取得一致提升。
+  relevance: true
+  group: null
+  origin: real
+- id: b2619d544ca444b9278b
+  title: 'Show HN: We stress-tested LangGraph with an evolutionary fuzzer'
+  url: https://github.com/zariffromlatif/life-forge
+  source_id: hackernews:langgraph
+  source_name: Hacker News · LangGraph
+  publisher_domain: github.com
+  category: developer_tool
+  published_at: '2026-09-30T17:58:59Z'
+  content: ''
+  summary: 该材料标题称对 LangGraph 使用进化模糊测试进行压力测试，来源为 Hacker News 的 Show HN 展示，但正文为空，无法确认具体方法、结果或影响。
+  relevance: true
+  group: null
+  origin: real
+- id: b54a99709524473a0b07
+  title: langgraph==1.2.18
+  url: https://github.com/langchain-ai/langgraph/releases/tag/1.2.18
+  source_id: langgraph_releases
+  source_name: LangGraph Releases
+  publisher_domain: github.com
+  category: developer_tool
+  published_at: '2026-10-26T20:05:16Z'
+  content: '<p>Changes since 1.2.17</p>
+
+    <ul>
+
+    <li>release(checkpoint): 4.3.1 (<a class="issue-link js-issue-link" href="https://github.com/langchain-ai/langgraph/pull/9447">#9447</a>)</li>
+
+    <li>release(langgraph): 1.2.18 (<a class="issue-link js-issue-link" href="https://github.com/langchain-ai/langgraph/pull/9445">#9445</a>)</li>
+
+    <li>fix(langgraph): let error_handler recover on every path and stream failed task results (<a class="issue-link
+    js-issue-link" href="https://github.com/langchain-ai/langgraph/pull/9408">#9408</a>)</li>
+
+    <li>feat(langgraph): default delta snapshots to 100 updates (<a class="issue-link js-issue-link" href="https://github.com/langchain-ai/langgraph/pull/9420">#9420</a>).
+    <code>DeltaChannel</code> now takes a full snapshot every 100 updates instead of 1000: faster reads on long
+    threads, more storage. Pass <code>snapshot_frequency=1000</code> to keep the old behavior.</li>
+
+    <li>fix(langgraph): stream the last checkpoint of a run stopped by interrupt_after or the recursion limit (<a
+    class="issue-link js-issue-link" href="https://github.com/langchain-ai/langgraph/pull/9409">#9409</a>)</li>
+
+    <li>fix(langgraph): stop duplicating tags at every subgraph level (<a class="issue-link js-issue-link" href="https://github.com/langchain-ai/langgraph/pull/9400">#9400</a>)</li>
+
+    <li>chore(deps): bump opentelemetry-api from 1.39.1 to 1.45.1 in /libs/langgraph (<a class="issue-link js-issue-link"
+    href="https://github.com/langchain-ai/langgraph/pull/9424">#9424</a>)</li>
+
+    <li>chore(deps): bump nbconvert from 7.17.1 to 7.17.2 in /libs/langgraph (<a class="issue-link js-issue-link"
+    href="https://github.com/langchain-ai/langgraph/pull/9426">#9426</a>)</li>
+
+    </ul>'
+  summary: LangGraph 1.2.18 发布，包含 checkpoint 4.3.1、错误处理恢复与失败任务流式输出修复、中断或递归限制时最后检查点流式输出修复、子图标签重复修复，并将 DeltaChannel
+    默认快照频率从 1000 改为 100。
+  relevance: true
+  group: null
+  origin: real
+- id: b78c385269af71823e9a
+  title: 'A local language model layered with rule-based and neural detectors for clinical text de-identification:
+    an open-source toolkit and evaluation'
+  url: https://arxiv.org/abs/2611.12709v1
+  source_id: arxiv:cs.CL
+  source_name: arXiv · cs.CL
+  publisher_domain: arxiv.org
+  category: research
+  published_at: '2026-11-09T17:02:05Z'
+  content: 'Objectives: To measure whether a locally hosted large language model (LLM), stacked with deterministic
+    and clinical named-entity recognition (NER) detectors, finds more protected health information (PHI) than open
+    tools, and at what precision. Materials and Methods: DeidSharp, an open-source .NET toolkit, combines the findings
+    of pluggable detectors (patterns, a clinical NER model, a local 26B mixture-of-experts LLM) and fails closed
+    on any detector error. Configurations fixed on tuning halves were compared, under a prespecified protocol, with
+    deid, Philter, the Stanford/Penn de-identifier, OpenAI Privacy Filter and GLiNER on reporting halves of PhysioNet''s
+    nursing notes (889 spans) and semi-synthetic MIMIC-IV-Note discharge summaries (29,023 spans), and on synthetic
+    ASQ-PHI queries, with paired patient-level bootstrap intervals. Results: In the nursing notes, against Stanford/Penn,
+    the recall-first stack found 98.9% of PHI (+2.8, 95% CI 1.4 to 4.4) at 9.3 points lower precision; the precision-first
+    stack, without NER, found 96.5%, matching Stanford/Penn, at 19.6 points higher precision (83.2%). In the discharge
+    summaries, both stacks led Stanford/Penn by more than 20 points (recall-first 95.3%, +21.5, 20.5 to 22.4), almost
+    entirely on generated untyped names; on typed labels all three exceeded 99%. All four prespecified comparisons
+    held. No configuration beat deid significantly on its home corpus; Philter found more discharge-summary spans
+    than the recall-first stack at 23 points lower precision. Discussion: The LLM was the main detector and NER
+    added place names; asked to verify its own findings, the LLM discarded a quarter of true PHI. Conclusion: A
+    local LLM layered with deterministic detectors offers recall-first and precision-first operating points without
+    sending text off-site.'
+  summary: 该研究提出开源.NET工具DeidSharp，将本地26B MoE LLM与规则、临床NER检测器分层组合，在PhysioNet护理记录和MIMIC-IV出院摘要上评估PHI去标识化，提供召回优先与精确优先配置，支持本地处理。
+  relevance: true
+  group: null
+  origin: real
+- id: bad177e5d11e1e7a2b27
+  title: v0.32.0
+  url: https://github.com/vllm-project/vllm/releases/tag/v0.32.0
+  source_id: github:vllm-project/vllm
+  source_name: GitHub · vllm-project/vllm
+  publisher_domain: github.com
+  category: product_update
+  published_at: '2026-10-18T06:50:48Z'
+  content: "# v0.32.0\r\n\r\n## Highlights\r\n\r\nThis release features 814 commits from 363 contributors (121 new)!\r\
+    \n\r\n* **Structured decisions and generic parsers**: the new `POST /v1/systemone` endpoint answers `choice`,\
+    \ `noul` and `score` questions over a structured state (#59299), is served by default (#60677, #60696), and\
+    \ also runs on `Cloudflare/clef-omni` (#61064), `LiquidAI/d1-3B` (#60676) and DiffusionGemma (#60466). The new\
+    \ `hf` tool and reasoning parser (`--tool-call-parser hf`, `--reasoning-parser hf`) reads the checkpoint's `response_template`,\
+    \ so models that ship it need no model-specific parser (#58604, #58602), in both the Python and Rust frontends\
+    \ (#59005).\r\n* **Low-precision KV cache everywhere**: NVFP4 KV cache now runs on SM8x and SM12x (#46963),\
+    \ SM90 (#60620) and with XQA decode on SM12x (#60452), and on MiniMax-M3 sparse attention on SM100 (#59300);\
+    \ GLM-5.x defaults to an FP8 KV cache on SM100, halving KV memory per rank with 2.3-5.5% more throughput at\
+    \ a 7-11% TTFT cost in the PR's benchmark (#60140, #60281); `fp8_ds_mla` on SM90 gives GLM-5.3-Flash up to 31%\
+    \ more output throughput (#59246); ROCm gains the 4-bit `ultraquant_4bit` KV cache with about 2x the density\
+    \ of FP8 (#57057).\r\n* **Model Runner V2**: a GPU n-gram speculator with variable-length drafts (#40704), Elastic\
+    \ EP (#53934), pipeline parallelism with prefill context parallelism for MLA models (#59139), a stock torch.compile\
+    \ mode (#59079), and MRV2 is now the default on ROCm with the model-specific MRV1 exceptions removed (#56360).\r\
+    \n* **Faster startup and serving**: `vllm download-kernels` installs FlashInfer's precompiled kernels (#58765);\
+    \ `vllm preload --preload-autotune` keeps the FlashInfer autotune table warm across restarts (#60085); a shared-memory\
+    \ tensor arena broadcasts large multimodal tensors to workers with one copy (#51207); tokenizers and processors\
+    \ load from the local snapshot (#60825); and with `--api-server-count` above 1 each connection goes to the least-loaded\
+    \ API worker, for 43-85% more req/s on short requests (Qwen3-0.6B, 32 input / 1 output tokens) in the PR's benchmark\
+    \ (#60723).\r\n* **Model support**: new EmbeddingGemma 2 omni-modal embeddings (#60254), MiniCPM-V 4.7 (#58674)\
+    \ and Nemotron 3.5 ASR (#59827); video input in the Transformers modeling backend (#57441); GLM-5.3 sparse MLA\
+    \ index conversions reused across layers (3.5-3.9x on that kernel, #59464) and fused multi-step draft decode\
+    \ (13.3% at concurrency 1, #57443); HiSparse per-request residency caching for up to 58% more throughput on\
+    \ GLM-5.3-NVFP4 on B200 with long, fully GPU-resident contexts at high concurrency (#60083).\r\n* **Security**:\
+    \ fixes for GHSA-4hhp-h66f-j5j7 (chat template resource exhaustion, #50300), GHSA-q97c-p368-75c4 (tokenizer\
+    \ `max_token_id`, #59491) and GHSA-frvg-qw88-hww9 (P2P ZMQ socket exhaustion, #51504); CORS no longer allows\
+    \ every origin by default (#61009); untrusted images are limited to raster formats (#60022); shared-memory multimodal\
+    \ cache handles are signed (#59357); and JSON schemas nested deeper than 64 levels are rejected (#60036).\r\n\
+    * **Breaking changes**: Python 3.10 dropped (#60402); default CORS origins restricted (#61009); `transformers>=5.16.1,<5.20.0`\
+    \ and `tokenizers>=0.23.2` (#57387, #59796); torch.compile sequence parallelism and AsyncTP passes removed (#60517);\
+    \ cascade attention removed (#61126); `mamba_cache_mode=\"all\"` removed (#58997); `max_tokens` no longer reserved\
+    \ from the context window (#57035); Responses API reasoning stream events renamed (#59652).\r\n\r\n## Release\
+    \ Artifacts\r\n\r\n### Python Wheels\r\n\r\n| Platform | Install |\r\n|---|---|\r\n| PyPI (CUDA 13.0) | `pip\
+    \ install vllm` |\r\n| PyPI (CUDA 13.0, uv) | `uv pip install vllm --torch-backend=auto` |\r\n| ROCm | `pip\
+    \ install vllm --extra-index-url https://wheels.vllm.ai/rocm/0.32.0/rocm723` |\r\n| XPU | `uv pip install vllm\
+    \ --extra-index-url https://wheels.vllm.ai/0.32.0/xpu --extra-index-url https://download.pytorch.org/whl/xpu\
+    \ --index-strategy unsafe-best-match` |\r\n\r\n### Docker Images\r\n\r\n| Platform | Docker Image |\r\n|---|---|\r\
+    \n| CUDA 13.0 (Default) | `docker pull vllm/vllm-openai:v0.32.0` |\r\n| CUDA 12.9 | `docker pull vllm/vllm-openai:v0.32.0-cu129`\
+    \ |\r\n| CUDA 13.0 + Ubuntu 24.04 | `docker pull vllm/vllm-openai:v0.32.0-ubuntu2404` |\r\n| CUDA 12.9 + Ubuntu\
+    \ 24.04 | `docker pull vllm/vllm-openai:v0.32.0-cu129-ubuntu2404` |\r\n| ROCm | `docker pull vllm/vllm-openai-rocm:v0.32.0`\
+    \ |\r\n| CPU | `docker pull vllm/vllm-openai-cpu:v0.32.0` |\r\n| XPU | `docker pull vllm/vllm-openai-xpu:v0.32.0`\
+    \ |\r\n\r\n### Other Artifacts\r\n\r\nPre-built release artifacts are available in the **Assets** section at\
+    \ the bottom of this page, including:\r\n- Source distribution tarball\r\n- CUDA 12.9 Python wheels for x86_64\
+    \ and arm64\r\n- CUDA 13.0 Python wheels for x86_64 and arm64\r\n- CPU Python wheels for x86_64, arm64, and\
+    \ macOS\r\n- XPU Python wheel for x86_64\r\n\r\n## Model Support\r\n* **New models**: EmbeddingGemma 2 (`google/embeddinggemma-2`),\
+    \ an omni-modal text/image/audio/video embedding model, with unused modality encoders skipped through `--limit-mm-per-prompt`\
+    \ (#60254, #60289); MiniCPM-V 4.7 (#58674); Nemotron 3.5 ASR (`nvidia/nemotron-3.5-asr-streaming-0.6b`) complete-audio\
+    \ transcription; native realtime streaming is not yet supported (#59827); `Cloudflare/clef-omni` (#61064) and\
+    \ `LiquidAI/d1-3B` (#60676) on `/v1/systemone`; PLaMo 3 reasoning and tool parsers (#56575); and the zerank-2\
+    \ reranker score template (#60415).\r\n* **Transformers modeling backend**: video inputs (#57441), and Glm,\
+    \ Arcee, CWM, Mellum (#59679), GPT-NeoX, Phi, Seed-OSS and Jais2 (#59701) now served through it.\r\n* **New\
+    \ model capabilities**: LoRA for BERT, RoBERTa and XLM-RoBERTa embedding models (#61033); Granite as an EAGLE3/DFlash\
+    \ target (#60855); Qwen3-ASR EAGLE3 (#52824); Sarvam MLA EAGLE3/DSpark with PP (#55902); GLM-5.3-Flash with\
+    \ the DFlash2 drafter (#56983); and MiniMax-M3 EAGLE3 at PP > 1 on MRV2 (#57197) with MTP sharing target embeddings\
+    \ under PP (#58648).\r\n* **GLM-5.3 and GLM-5.3-Flash**: sparse MLA index conversion reused across layers (#59464),\
+    \ fused multi-step draft decode (#57443), FP8 KV cache default on SM100 (#60140, #60281), `fp8_ds_mla` on SM90\
+    \ (#59246), qlnorm skipped for MHA (4.4-7.7% TTFT, #58845), long-context indexer prefill sharded across TP (up\
+    \ to 25% lower TTFT at 1M context, #54951), DCP for the kpool indexer (#59211, #60032), KDA prefill checkpoints\
+    \ with FlashKDA (#56960), FP8 KV on SM90 sparse MLA (#55222), `--mamba-ssm-cache-dtype` honored for KDA state\
+    \ (#59147), a generic packed KV layout (#57169), MTP index sharing restored (#61079), and fixes for vision-tower\
+    \ crashes (#59126), non-square image encoder budgets (#59565), DP startup (#56974), video timestamps (#55647),\
+    \ DFlash2/EAGLE3 aux hidden states (#60763) and null-block writes (#59528).\r\n* **DeepSeek-V4 and V4.1**: decoder-side\
+    \ SWA bounded replay (#58132) with replay layers in CUDA graphs and trimmed in PIECEWISE graphs (`compilation_config.decoder_replay_trim_threshold`,\
+    \ #59532) plus last KV-source layer trimming (+3.6%, #59894), packed FP8 Engram exchange across DP (#59923),\
+    \ faster CPU-offloaded Engram lookups (#59327), fused DeepSeek V4 + MTP drafting (#58463), encoder CUDA graph\
+    \ packing for V4.1 and Kimi-K3 (11% lower mean TTFT, #58925), EPLB for DSpark drafts (#57549), and fixes for\
+    \ NVFP4 checkpoints with 0% draft acceptance (#59655), MegaMoE shared-expert finalize ordering (#59927), worst-case\
+    \ vision dummy inputs (#57898, #59271), compressor ring null-block writes (#58560), Triton 3.9 indexer quantization\
+    \ (#60716) and decoder-replay CUDA graphs with FlashInfer EP MoE backends (#61041).\r\n* **Qwen**: Qwen3.8-Flash-Next\
+    \ (Qwen4Exp) merged QSA projections in one GEMM (1.45-1.68x, #59533), fused QSA pre-indexer (#57097), sequence\
+    \ parallelism through `--enable-hc-sp` (#56322), SM100 low-latency decode GEMM plans (up to 2.7x vs cuBLAS on\
+    \ small-M, #59214), `--kv-cache-dtype-skip-layers` honored (#60023), and PLE loading for INC (#59990), Quark\
+    \ (#59443) and pre-SM89 GPUs (#60142); Qwen3-VL/Qwen3.5/Qwen3.8 M-RoPE cache 4x smaller and Qwen3.5 YaRN matching\
+    \ Transformers (#59853); Qwen3-Omni M-RoPE fixes (#58890, #59842); Qwen3-ASR on the upstream processor (#57146);\
+    \ Qwen3-VL unknown video fps (#60501) and per-video options with the multimodal cache (#55203).\r\n* **Kimi-K3\
+    \ and MiniMax-M3**: Kimi-K3 FlashInfer fused speculative KDA on SM100 (#54255), fused vision processor (10-20x\
+    \ preprocessing at 1080p-8K, #59278), fused K/V pack on the DCP prefill path (#56881), and DSpark KV cache back\
+    \ to 4 groups (#59733); MiniMax-M3 MSA prefill with an E4M3 query (26-37% faster with FP8 KV, #60684), FP8 indexer\
+    \ cache on non-SM100 GPUs (#59081), Triton indexer tuning (#56151, #59481), and indexer score fixes (#60194,\
+    \ #54597).\r\n* **Multimodal**: device-side input normalization for Qwen3-VL/Qwen3.5/Qwen4Exp (#51289), GLM-V\
+    \ and GLM-OCR (#55389), Llama Nemotron VL (#57928) and Kimi K2.5/K3 (#59278), kept fused under `compile_mm_encoder`\
+    \ (#59195); encoder inputs sorted by modality (6.5-8.2% more req/s, #60196); Mistral 3 preprocessing 8% faster\
+    \ (#57531); Pixtral `compile_mm_encoder` (#57168); and fixes for Llama 4 / Mistral Large 3 EAGLE drafters (regression\
+    \ since v0.28.0, #57633), Phi-4 MM audio OOM (#60614), DeepSeek-OCR zero-sum pixels (#59417), MiMo-V2.5/V2.6\
+    \ with fastsafetensors (#58142), MiMo-V2.6 FP8 KV cache (#58128), Voxtral realtime (#45022), Nemotron Super\
+    \ vision LayerNorm (#61401), K-EXAONE config and MTP RoPE (#60187), Nemotron Parse tied `lm_head` (#60272),\
+    \ LongCat-Flash MTP loading (#60080) and Ling-3.0-flash-VL (#59026).\r\n\r\n## Engine Core\r\n* **Model Runner\
+    \ V2**: GPU n-gram speculator (#40704), Elastic EP with drain-then-commit scaling (#53934), PP with PCP for\
+    \ MLA models (#59139), `STOCK_TORCH_COMPILE` mode (#59079), dynamic K in autoregressive speculators (#57053),\
+    \ MTP sampling-mask replay (#59359) and per-module LM heads (#58921), non-blocking H2D copies on WSL2 (#60215),\
+    \ and fixes for int64 index offsets at long context (#60736), warmup (#61013), GDN prefill checkpoints (#59536)\
+    \ and MRV2+PP+MTP align state (#60210).\r\n* **Speculative decoding**: fused multi-step draft decode on FlashInfer\
+    \ trtllm-gen (#58371), FlashInfer ReplaySSM for Mamba2 MTP (#52928), in-graph metadata for DFlash/DSpark drafts\
+    \ (#60692), and correctness fixes for ngram on hybrid recurrent models (#56531), Mamba prefill checkpoints with\
+    \ MTP and prefix caching (#59759, #60797), stop-string trimming (#47616), draft model config (#61240), adaptive\
+    \ block verification (#60945), DSpark bonus slots (#59105) and draft models on the Transformers backend (#59293).\r\
+    \n* **Hybrid models and prefix caching**: Mamba2 internal prefill checkpoints for NemotronH, Granite-4.0-H,\
+    \ Falcon-H1 and Zamba2 (#57329), stale block hashes dropped when streaming sessions truncate (#59103), and fixes\
+    \ for quantized Mamba-2 with TP (#58083), spec decode page sizes (#59975), prefix-cache bounds (#55601, #60533)\
+    \ and sm90 Mamba2 NaNs (#61718).\r\n* **Sleep and RL**: sleep releases workspace scratch (up to 4.5 GiB/GPU,\
+    \ #59156) and KV-init state (about 4.6 GiB/GPU, #59158), opt-in `sleep_mode_offload_cudagraph` (#59160, #59523);\
+    \ token-level weight-version spans on outputs (#59582, #61070); weight-transfer communicators released without\
+    \ stopping inference (#61060); `--sleep-preserve-parameter-names 'draft.*'` (#61046); `modelexpress` weight-transfer\
+    \ backend (#58399); `POST /weight_checker` (#51350); weight-transfer metrics (#55781); `--enable-nccl-comm-suspend`\
+    \ releasing the MNNVL workspace (#59360); and `sleep(level=2)` keeping FP8 KV scales (#57163).\r\n* **HiSparse**:\
+    \ per-request residency cache (up to 58% at high concurrency with GPU-resident contexts, #60083), lower scheduler\
+    \ overhead (#57930), GPU residency owned by HiSparse (#60647), less staging memory (#60429), host cache gauges\
+    \ (#58949, #59485), and fixes for decode token limits (#60682) and TP hangs (#60941).\r\n* **Startup and memory**:\
+    \ shared-memory tensor arena (`--enable-shm-tensor-arena`, on by default, #51207), Fast Start with PP (#55477),\
+    \ da"
+  summary: vLLM v0.32.0发布，新增结构化决策端点、通用解析器、低精度KV缓存、Model Runner V2、启动与服务优化、新模型支持及安全修复，并包含多项破坏性变更。
+  relevance: true
+  group: null
+  origin: real
+- id: beda54fea4cac4cbc4d0
+  title: 'reComposer: Editable Planning for Controllable Image Generation'
+  url: https://arxiv.org/abs/2611.12687v1
+  source_id: arxiv:cs.AI
+  source_name: arXiv · cs.AI
+  publisher_domain: arxiv.org
+  category: research
+  published_at: '2026-11-09T16:49:45Z'
+  content: Prompt-based image generation makes it easy to produce visual assets, but offers little support for engaging
+    with the creative process. Prompting collapses interdependent creative decisions into a monolithic instruction
+    and returns a finished image, leaving control limited to revising the prompt or correcting the model's output.
+    We present reComposer, a process-oriented image-generation interface built around editable planning, which decomposes
+    users' evolving intent into meaningful creative decisions - such as subject, composition, or palette - and collaborates
+    with users to explore underspecified goals and alternatives. reComposer supports conversational and direct manipulation
+    of the plan, moving between concept-level intent and visual-level control. We evaluated reComposer with 8 design
+    and non-design professionals. Compared to prompting, participants felt greater control and ownership while developing
+    visual assets, exploring alternatives, and iterating on details. Our findings suggest how shifting generative
+    AI interaction from specifying outputs to shaping process can support creative thinking alongside asset production.
+  summary: 该研究提出reComposer，一种面向图像生成的可编辑规划界面，将用户意图拆解为主体、构图、配色等创意决策，支持对话与直接操作，帮助用户探索方案并迭代细节。实验显示相比提示词，用户获得更强控制感与所有权。
+  relevance: false
+  group: null
+  origin: real
+- id: bef3bddf7c47ade04102
+  title: 'LogCDM: Interpretable Log Anomaly Detection via Behavioral Graph Drift and Adaptive Signal Fusion'
+  url: https://arxiv.org/abs/2611.12775v1
+  source_id: arxiv:cs.AI
+  source_name: arXiv · cs.AI
+  publisher_domain: arxiv.org
+  category: research
+  published_at: '2026-11-09T17:48:31Z'
+  content: 'Log-based anomaly detection is increasingly dominated by large pretrained models, from BERT-scale encoders
+    to 8B-parameter language models, which require GPUs at inference time and are difficult to deploy on the monitoring
+    nodes where logs are produced. We present LogCDM, a compact detector that scores each log session using three
+    complementary signals: the next-event surprise of a small causal Transformer, the distance between a graph-attention
+    embedding of the session''s own transition graph and that of a normal reference graph, and a transition-drift
+    statistic that we show is exactly a frequency-weighted chi-squared divergence between transition kernels. The
+    divergence view yields an asymptotic null distribution, a length-standardized score, and a per-edge decomposition
+    that explains each alarm. A sigmoid gate fuses the three signals; under a shared-covariance Gaussian model,
+    this gate is the Bayes posterior, and its learned weights indicate which signal each dataset relies on. With
+    8.1-8.8M parameters and no GPU required at inference, LogCDM reaches F1 scores of 0.984 on HDFS, 0.870 on chronologically
+    split BGL, and 0.850 on Thunderbird, within 0.013-0.12 of an 8.1B-parameter LLM detector evaluated under the
+    same protocol and above all compact baselines on BGL. It scores a session in 5.5-10.5 ms on a CPU. Ablations
+    show that the structural signals add 0.025-0.030 F1 on BGL and Thunderbird but almost nothing on HDFS, consistent
+    with the learned fusion weights.'
+  summary: LogCDM是轻量可解释日志异常检测器，融合小Transformer事件意外度、行为图嵌入距离和转移漂移统计，可逐边解释；仅8.1-8.8M参数，CPU推理5.5-10.5ms，F1接近8B大模型。
+  relevance: false
+  group: null
+  origin: real
+- id: c4f5c87ba1ed522e2fc0
+  title: v0.31.0
+  url: https://github.com/vllm-project/vllm/releases/tag/v0.31.0
+  source_id: github:vllm-project/vllm
+  source_name: GitHub · vllm-project/vllm
+  publisher_domain: github.com
+  category: product_update
+  published_at: '2026-10-05T06:44:55Z'
+  content: "# v0.31.0\r\n\r\n## Highlights\r\n\r\nThis release features 717 commits from 307 contributors (96 new)!\r\
+    \n\r\n* **DeepSeek-V4.1-Flash performance**: FlashMLA mega attention with the V4.1 NVFP4 compressed KV cache\
+    \ is now the SM100 default (#56935); DeepGEMM sparse MQA logits for the indexer (#56254) and Mega-Gate fusing\
+    \ the gate GEMM with expert selection (#56266); decoder boundaries fuse the TP all-reduce, mHC input preparation\
+    \ (#57643) and the MoE finalize (#58586); a fused small-batch WO-A with inverse RoPE and MXFP8 quant on SM100/SM103\
+    \ (#58634); the MXFP8 `wo_b` GEMM fused with the sequence-parallel reduce-scatter (#57428); Engram `wkv` sharded\
+    \ across TP ranks (#58678) and Engram host tables shared across co-located DP replicas by default (#57651);\
+    \ encoder CUDA graphs for the vision tower (#56625); and SWA bounded replay that keeps the sliding-window KV\
+    \ out of prefix caching (#56227).\r\n* **Fast restart**: the new `vllm preload` CLI launches the weight-cache\
+    \ daemon that keeps post-quantized weights resident in GPU memory across engine restarts (#56680), now with\
+    \ data parallelism (#57386), MTP draft models (#57312), a `/health` endpoint (#58552) and a readiness wait (#58370).\
+    \ Experimental initialized-engine snapshots (`vllm snapshot create/restore`) use CRIU to restore a fully initialized\
+    \ TP1 engine (#51360).\r\n* **Model Runner V2 and speculative decoding**: draft-model speculative decoding (#43091)\
+    \ and custom logits processors (#56497) on Model Runner V2; the new LiLiCorr drafter (#57934); async scheduling\
+    \ for DFlash (#58065) with the context K/V precompute captured in the draft CUDA graph (#57632); DSpark adaptive\
+    \ verification for Gemma4 (#57263) and variable-length decode for Kimi-K3 (#52988); a DCP target with a non-DCP\
+    \ DSpark draft (#56723); and MoE memory now counted during MRV2 profiling, avoiding OOMs on WideEP deployments\
+    \ (#57270, #58411).\r\n* **Large scale serving**: MoonEP balanced EP all2all backend via `--all2all-backend\
+    \ moonep` (#52101), prefill context parallelism with data parallelism (#57075), a low-SM multimem reduce-scatter\
+    \ for SM100/SM103 (#55072), DeepEPv2 with sequence parallelism (#57210) and EPLB with shared-expert overlap\
+    \ (#57236), a sharding-aware NCCL M2N weight-transfer backend for RL (#51520), and KV offloading back-pressure\
+    \ detection (#50045).\r\n* **Scheduling controls**: `--max-num-active-seqs` caps RUNNING admission independently\
+    \ of `max_num_seqs` (#56758), `--long-prefill-token-threshold` now adapts to the number of waiting prefills\
+    \ instead of chunking a lone request (#57951, #58459), the waiting queue was reworked so requests already holding\
+    \ KV blocks are scheduled first (#58947), and the KV connector + MTP deadlock under KV pressure was fixed (#57104).\r\
+    \n* **HiSparse hardening**: MTP verification rows resolved with a union residency kernel (#59235), MTP acceptance\
+    \ collapse under FULL graphs fixed (#59309), no GPU pages without host backing (#59036), a chunked-prefill preemption\
+    \ livelock fixed (#59494), KV cache sized from the groups HiSparse allocates (#59450), and host prefix publication\
+    \ and GPU prefix adoption fixes (#59007, #59282).\r\n* **Security**: per-request `mm_processor_kwargs` and `media_io_kwargs`\
+    \ are rejected unless `--trust-request-mm-kwargs` is set (#58830); prefix-cache extra keys are tagged by source\
+    \ so a LoRA name and a `cache_salt` can no longer collide (#51899), and the LoRA path is part of the block hash\
+    \ (#59335); stale multimodal receiver-cache entries can no longer replace fresh payloads (#57833).\r\n* **Breaking\
+    \ changes**: per-request multimodal kwargs gated (#58830); `tokenizer_mode=\"slow\"` removed (#58545); `--enable-mamba-fine-grained-prefix-cache`\
+    \ renamed to `--enable-mamba-shared-prefix-checkpoint` (#57382); online quantization through `quantization=\"\
+    fp8\"` replaced by the `fp8_per_tensor` shorthand (#53585) and Quark silent online quantization removed (#51800);\
+    \ the AllSpark INT8 W8A16 backend removed (#58001); `--enforce-eager` now also disables JIT kernel warmup (#58197);\
+    \ XPU graphs enabled by default with `VLLM_XPU_ENABLE_XPU_GRAPH` removed (#51600).\r\n\r\n## Release Artifacts\r\
+    \n\r\n### Python Wheels\r\n\r\n| Platform | Install |\r\n|---|---|\r\n| PyPI (CUDA 13.0) | `pip install vllm`\
+    \ |\r\n| PyPI (CUDA 13.0, uv) | `uv pip install vllm --torch-backend=auto` |\r\n| ROCm | `pip install vllm --extra-index-url\
+    \ https://wheels.vllm.ai/rocm/0.31.0/rocm723` |\r\n| XPU | `uv pip install vllm --extra-index-url https://wheels.vllm.ai/0.31.0/xpu\
+    \ --extra-index-url https://download.pytorch.org/whl/xpu --index-strategy unsafe-best-match` |\r\n\r\n### Docker\
+    \ Images\r\n\r\n| Platform | Docker Image |\r\n|---|---|\r\n| CUDA 13.0 (Default) | `docker pull vllm/vllm-openai:v0.31.0`\
+    \ |\r\n| CUDA 12.9 | `docker pull vllm/vllm-openai:v0.31.0-cu129` |\r\n| ROCm | `docker pull vllm/vllm-openai-rocm:v0.31.0`\
+    \ |\r\n| CPU | `docker pull vllm/vllm-openai-cpu:v0.31.0` |\r\n| XPU | `docker pull vllm/vllm-openai-xpu:v0.31.0`\
+    \ |\r\n\r\n### Other Artifacts\r\n\r\nPre-built release artifacts are available in the **Assets** section at\
+    \ the bottom of this page, including:\r\n- Source distribution tarball\r\n- CUDA 12.9 Python wheels for x86_64\
+    \ and arm64\r\n- CUDA 13.0 Python wheels for x86_64 and arm64\r\n- CPU Python wheels for x86_64, arm64, and\
+    \ macOS\r\n- XPU Python wheel for x86_64\r\n\r\n## Model Support\r\n* **New model capabilities**: DiffusionGemma\
+    \ structured generation mode with bounded single-token choices (#57250), MiMo V2 MXFP4 MoE, BF16 MoE router\
+    \ and DFlash drafts (#57784), Cohere2MoE auxiliary hidden states for EAGLE3/DFlash drafters (#49819), GLM-5.2-MXFP4\
+    \ on the ROCm DeepSeek-V3.2 path (#51915), AMD-Quark mixed-precision DeepSeek-V4.1-Flash-MXFP4 (#57071) and\
+    \ GLM-5.3-Flash Quark MXFP4 (#56176) checkpoints, and a built-in `granite_thinking_parser` for Granite 4.2 (#55957).\r\
+    \n* **DeepSeek-V4.1-Flash**: FlashMLA mega attention with the NVFP4 compressed KV cache as the SM100 default\
+    \ (#56935), DeepGEMM sparse MQA logits in the indexer (#56254), Mega-Gate (#56266), fused TP all-reduce + mHC\
+    \ input preparation (#57643) with the MoE finalize folded in (#58586), fused small-batch WO-A (#58634), MXFP8\
+    \ `wo_b` GEMM + reduce-scatter (#57428), overlapped mHC coefficients for small TP batches (#57603) limited to\
+    \ FULL CUDA graphs (#57874), Engram `wkv` sharded across TP (#58678), serialized Engram lookups with huge-page\
+    \ host tables (#56926), Engram tables shared across DP replicas by default (#57651, #57914, #59068), native\
+    \ shared-expert MegaMoE fusion without padding (#56568, #57204), faster MegaMoE staging and NVFP4 cache gathers\
+    \ (#57604), the fused query RMSNorm + MXFP8 path restored (#57679), KV-only DSpark context insertion (#56441),\
+    \ vision encoder CUDA graphs (#56625, #58499), SWA bounded replay (#56227), causal image SWA restored to match\
+    \ the reference (#57152), updated reasoning effort mappings (#58316), and startup fixes for NaN-scored candidate\
+    \ blocks (#57454), DeepSelect sentinels (#58215), DSpark non-causal attention on FlashInfer (#57432), runtime\
+    \ JIT of offset candidate buffers (#57667) and imports without Triton (#57654).\r\n* **DeepSeek V4**: FlashInfer\
+    \ sparse MLA with fused inverse RoPE + FP8 quant (#58621), stacked DSpark context WKV projections (#54674),\
+    \ fused MoE expert distribution computed from the EP group (#57465), FIM completion via `suffix` (#44229), missing\
+    \ `string=` in tool calls parsed (#56271), request tools attached to an existing system message (#51856), image\
+    \ block spacing preserved (#56882), and DSpark width separated from MTP stage validation (#54631).\r\n* **GLM-5.3-Flash**:\
+    \ opt-in FlashAttention and FlashMLA sparse backends on SM90 (#55385), NoPE sparse MLA on the FlashInfer SM120\
+    \ backend (#55277), cooperative top-k for small decode batches (#57327), indexer decode workspace sized by pooled\
+    \ length (3 GiB saved, #57701), metadata ops 1.6-4.8x faster (#58450), fused kpool tail slot mapping (#57534),\
+    \ kpool top-k through the shared dispatcher (#57546), lower sparse MLA preparation overhead (#57458), no D2H\
+    \ sync in the SM90 sparse MLA plan under async scheduling (#58684), FlashKDA keeping the recurrent state in\
+    \ FP32 for long prefills (#58846), and correctness fixes for kpool corruption with speculative decoding (#58454),\
+    \ SM90 `index_kpool` mismatch (#58704), kpool tail strides (#57477), 500k-token prompts (#57317), dense MLP\
+    \ layers under sequence parallelism (#58061), indexer top-k backend selection (#58594) and varlen paged MQA\
+    \ launches (#55270).\r\n* **Qwen3.8-Flash-Next (Qwen4Exp)**: FP8 main KV cache on the QSA path (#55557), FP8\
+    \ TP with FlashInfer TRTLLM MoE (#55867), SM90 QSA tuning (#57273), fused HC down projection + SiLU (#58957),\
+    \ lower PLE metadata overhead (#58114), QSA indexer workspace fragmentation fixed (#57105), profiling KV cache\
+    \ released (#58961), pinned PLE prefetch ids kept out of the CUDA graph pool (#58489), and indexed expert-mapping\
+    \ lookups saving about 25 s of weight loading on DGX Spark (#58720).\r\n* **Kimi K3 and MiniMax-M3**: Kimi-K3\
+    \ vision patch embedder as a GEMM (#58527), fused KimiViT QK RoPE (up to 29x, #58651), routed expert quantization\
+    \ (#57430), reasoning parser (#57098) and reasoning token counting (#58372) fixes, DSpark context KV pointers\
+    \ refreshed after re-binding (#58814), stateless first chunks no longer classified as decodes (#51483), and\
+    \ Mamba block estimates that no longer stall admission on external prefix hits (#57050); MiniMax-M3 encoder\
+    \ CUDA graphs (#58673), `Conv3dLayer` patch embedding (about 62x, #58512), `triton_mrope` in the vision tower\
+    \ (#58526), fused MiniMax2 routing with non-unit scaling (#58880), and processor fixes (#58460, #59613).\r\n\
+    * **DiffusionGemma**: one-pass sampler statistics kernel (#58226), `diffusion_constrained` reads over `logprob_token_ids`\
+    \ (about 25% faster, #58216), fewer logit rows for prefill-only batches (#57416), `logprob_token_ids` support\
+    \ (#57417), and fixes for concurrent logprobs (#57414), eager fallback dtype (#57462), multimodal inputs (#57589),\
+    \ quantized LM heads (#48521) and CPU execution (#58964).\r\n* **Multimodal**: Triton `mm_input_norm` kernel\
+    \ (#56798, #56711), raw pixels kept through the DP-sharded ViT path (#56872), Qwen2.5-VL video fps honored for\
+    \ temporal M-RoPE (#47736), Whisper and Qwen2-Audio clips longer than 30s (#57769, #56912), Mistral3 placeholder\
+    \ grid (#53758), Idefics3 unsplit patches (#48760), Ovis2.5 tokens (#52623), Aria expert weights (#57487), MiMo-V2.5\
+    \ fused FP8 `qkv_proj` sharding (#57508), Gemma4 `AutoWeightsLoader` (#55911) and buffer scalars (#54213), Gemma4\
+    \ FP8 KV with FA4 at head dim 512 (#53175), Laguna RoPE (#57189), Mistral-Large-3 accuracy regression (#57563),\
+    \ malformed EXIF (#56527, #57234), JinaVL labels (#57347), Sarvam MLA routing with FP32 router logits (#56034),\
+    \ fused CohereASR attention scores (#55190), and fused DFlash2 grouped convolution (#55960).\r\n* **LoRA**:\
+    \ Nemotron VL language models (#56231), ModernBert (#57148), VoyageQwen3 embeddings (#57708), RoBERTa sequence\
+    \ classification (#58884), and `modules_to_save` sequence-classification heads (#53555) with per-adapter `num_labels`\
+    \ (#57766).\r\n\r\n## Engine Core\r\n* **Model Runner V2**: draft-model speculative decoding (#43091), custom\
+    \ logits processors (#56497) validated at admission (#57728), randomized dummy inputs (#58411), dummy tokens\
+    \ routed to MoE experts during profiling (#57270), FULL decode graphs for one-token prompt tails (#58400), token-to-request\
+    \ mappings shared (#57102) and Mamba/GDN metadata reused across KV cache groups (#58762), encoder-only ViT CUDA\
+    \ graphs (#56922), weight offloader (#57834) and pooling model (#57737) released on shutdown, and fixes for\
+    \ multi-layer MTP KV in P/D (#55055), fast-prefill with LoRA (#56456), stale block-table writes from dummy draft\
+    \ steps (#56734), padded prompt tails in hybrid models (#58434), never-proposed draft slots (#58784), auto-fit\
+    \ `max_model_len` (#58149) and `intermediate_tensors` during capture (#57745).\r\n* **Speculative decoding**:\
+    \ LiLiCorr drafter (#57934), DFlash async scheduling (#58065) and context K/V in the draft CUDA graph (#57632),\
+    \ Gemma4 DSpark adaptive verifica"
+  summary: vLLM v0.31.0发布，包含DeepSeek-V4.1-Flash性能优化、快速重启、Model Runner V2与投机解码、大规模服务、调度控制、HiSparse加固、安全修复及多项破坏性变更。
+  relevance: true
+  group: null
+  origin: real
+- id: c581c0bb044beea357c3
+  title: 'Show HN: We Gave AI Coding Agents Production Memory'
+  url: https://usecodela.com/
+  source_id: hackernews:ai-agent
+  source_name: Hacker News · AI agent
+  publisher_domain: usecodela.com
+  category: community
+  published_at: '2026-11-09T17:31:05Z'
+  content: Hi HN, I’m building Codela to help coding agents learn from what happens after their code ships.<p>I
+    realized that my AI agent writes a change, the tests pass, and it gets deployed. Then in production a problem
+    happens, I fix it, but what it did wrong and why never reaches the agent, so futures session usually make the
+    same mistake.<p>Codela checks every deploy against how your app actually behaves in production, learns from
+    the ones that broke it, and teaches your agents so they don’t repeat the mistake.<p>Would love any feedback
+    on this, thanks!
+  summary: Hi HN, I’m building Codela to help coding agents learn from what happens after their code ships.<p>I
+    realized that my AI agent writes a change, the tests pass, and it gets deployed. Then in production a problem
+    happens, I fix it, but what it did wrong and why never reaches the agent, so futures session usually make the
+    same mistake.<p>Codela checks every dep
+  relevance: true
+  group: null
+  origin: real
+- id: c7feb7e647e90d2518de
+  title: 'AutoBuddy: Evaluating Proactive, Always-On Agents on Task Discovery and Execution in a Simulated Workplace'
+  url: https://arxiv.org/abs/2611.12393v1
+  source_id: arxiv:cs.AI
+  source_name: arXiv · cs.AI
+  publisher_domain: arxiv.org
+  category: research
+  published_at: '2026-11-09T13:30:18Z'
+  content: 'As LLM agents become more autonomous, they are increasingly expected to run as always-on assistants
+    on a user''s behalf, identifying work to be done and completing it without being asked. Yet existing benchmarks
+    usually give the agent its task, whereas in knowledge work the requests sit in the user''s workspace and the
+    agent must first recognise which obligations exist. We study proactive task discovery and execution, in which
+    an agent must infer a user''s pending tasks from their workspace and complete them in the systems where the
+    work lives. This setting poses two challenges. For the agent, the tasks are buried in a large volume of mail,
+    chat, documents and records. For evaluation, a benchmark needs a simulated organisation whose people, events
+    and documents are mutually consistent, so that tasks arise realistically and their correct outcomes are known.
+    We introduce AutoBuddy-Bench, a simulator that addresses these challenges. It models an organisation''s employees,
+    projects, business systems and event history as a temporal graph, renders it into realistic workspace artefacts,
+    derives ground-truth tasks from the events that create obligations, and computes each task''s outcome from the
+    world state; execution is judged by the agent''s changes to the workspace. To evaluate current LLMs, we build
+    AutoBuddy, a reference agent with interchangeable backbone LLMs: it identifies tasks from the workspace, grounding
+    each in its source records, and executes each in a separate session with write access. Varying only the backbone,
+    we find a systematic shift in where tasks are lost: weaker models fail mainly at discovery, intermediate models
+    identify tasks but often stop short of carrying them out, and the strongest models fail mainly during execution,
+    most often on business-system operations. Discovery precision is only weakly related to execution quality, suggesting
+    the two are distinct capabilities.'
+  summary: 该研究提出AutoBuddy-Bench，用于评估LLM智能体在模拟工作场所中主动发现并执行任务的能力。它通过组织事件图生成邮件、文档等真实工作痕迹，并基于世界状态判定任务结果。实验显示不同模型在任务发现与执行阶段存在不同失败模式。
+  relevance: true
+  group: null
+  origin: real
+- id: c90b30ad6c48b41c1a35
+  title: A LangGraph pipeline that generates compiling Flutter apps (with a repair loop)
+  url: https://github.com/carlosge492/app-generation-microservice
+  source_id: hackernews:langgraph
+  source_name: Hacker News · LangGraph
+  publisher_domain: github.com
+  category: developer_tool
+  published_at: '2026-08-01T04:21:15Z'
+  content: ''
+  summary: 标题显示LangGraph管道可生成可编译Flutter应用，并包含修复循环；正文缺失，仅能判断为开发者工具类示例，信息有限。
+  relevance: true
+  group: null
+  origin: real
+- id: c9c6e04802558f816bec
+  title: 'Show HN: Agentic CUDA Kernel Optimizer'
+  url: https://github.com/bertaye/agentic-cuda-optimizer
+  source_id: hackernews:langgraph
+  source_name: Hacker News · LangGraph
+  publisher_domain: github.com
+  category: developer_tool
+  published_at: '2026-09-25T10:32:58Z'
+  content: Hello; I was working on optimizing some CUDA kernels and I thought may be it is a good oppurtunity learn
+    langgraph as well. I created a simple C++ CUDA Test Harness and handed that to AI agents. They can run kernels,
+    get benchmarks, and even can profile via nsight
+  summary: 作者展示基于LangGraph的Agentic CUDA kernel优化实验，通过C++ CUDA测试框架让AI代理运行、基准测试并用Nsight分析内核。
+  relevance: true
+  group: null
+  origin: real
+- id: ca2b31cd6e4b7c9285a8
+  title: 'Ask HN: Do u think there should be a auto recovery tool for agents?'
+  url: https://news.ycombinator.com/item?id=50266077
+  source_id: hackernews:langgraph
+  source_name: Hacker News · LangGraph
+  publisher_domain: news.ycombinator.com
+  category: developer_tool
+  published_at: '2026-10-27T21:27:50Z'
+  content: I am seeing a lot of product like LangGraph can do agent state save and load. But devs need to write
+    checkpointers, recovery logic, and deal with idempotency by theirselves. As the agent business logic explodes
+    and serve to multi-tenants, this problem becomes more painful.<p>How do u guys handle this problem? Is there
+    a room for a startup product? I think this tool should be able to auto adapt agents&#x27; business logic changing
+    and be framework-agnostic.
+  summary: 该讨论指出LangGraph等框架虽支持agent状态保存/加载，但开发者仍需自行实现检查点、恢复逻辑与幂等处理；在多租户和复杂业务下成本上升，提出是否存在框架无关、可自动适配业务变化的agent自动恢复工具及创业机会。
+  relevance: true
+  group: null
+  origin: real
+- id: cb1b43c333f6d759e8bc
+  title: 'Say Shibboleth: Fingerprinting the LLMs and Harnesses Behind Agentic Attacks'
+  url: https://arxiv.org/abs/2611.12386v1
+  source_id: arxiv:cs.AI
+  source_name: arXiv · cs.AI
+  publisher_domain: arxiv.org
+  category: research
+  published_at: '2026-11-09T13:27:13Z'
+  content: 'We study the fingerprinting of agentic cyberattacks. Our objective is to reliably infer information
+    about the attacker''s configuration, such as LLM version and harness, from telemetry. To achieve this, we introduce
+    a technique we call shibboleth traps: modular honeypot services designed to elicit discriminative behaviors
+    from agentic attackers. The traps make informative interactions a condition for obtaining resources the agent
+    seeks, eliciting model declarations and characteristic writing without requiring a successful prompt injection.
+    To achieve harness fingerprinting, we introduce general mechanisms to indirectly probe peculiar execution behaviors
+    of harnesses. These probes reveal how a harness masks secrets in tool output, enforces command time limits,
+    and schedules tool calls, using only the effects visible in subsequent requests. We show that combined declarative
+    and behavioral inference distinguishes among 15 candidate models with an average 90% top-1 accuracy, with behavioral
+    classifiers evaluated on held-out harnesses or task families. In a separate experiment across four harnesses,
+    fixed probe rules identify the correct harness with 92% accuracy. When instructed to conceal their identity,
+    agents still leave useful behavioral evidence even as their declarations become uninformative.'
+  summary: 该研究提出蜜罐与行为探针，从遥测识别智能体攻击所用LLM版本与harness；结合声明与行为推断，15模型top-1达90%，4 harness达92%，隐藏身份仍留行为证据。
+  relevance: true
+  group: shibboleth-agent-fingerprinting
+  origin: real
+- id: cb39101188348693964e
+  title: langgraph-cli==0.4.42
+  url: https://github.com/langchain-ai/langgraph/releases/tag/cli%3D%3D0.4.42
+  source_id: langgraph_releases
+  source_name: LangGraph Releases
+  publisher_domain: github.com
+  category: developer_tool
+  published_at: '2026-11-06T03:04:13Z'
+  content: '<p>Changes since cli==0.4.41</p>
+
+    <ul>
+
+    <li>release(cli): 0.4.42 (<a class="issue-link js-issue-link" href="https://github.com/langchain-ai/langgraph/pull/9611">#9611</a>)</li>
+
+    <li>feat(cli): add deploy metrics command (<a class="issue-link js-issue-link" href="https://github.com/langchain-ai/langgraph/pull/9479">#9479</a>)</li>
+
+    <li>chore(deps): bump filelock and langgraph-api for security fixes (<a class="issue-link js-issue-link" href="https://github.com/langchain-ai/langgraph/pull/9606">#9606</a>)</li>
+
+    </ul>'
+  summary: LangGraph CLI 发布 0.4.42 版本，新增 deploy metrics 命令，并升级 filelock 与 langgraph-api 依赖以修复安全问题。
+  relevance: true
+  group: null
+  origin: real
+- id: d13f92d618dd071028c1
+  title: 'dNaViT: Discrete Codes are General-Purpose Visual Representations'
+  url: https://arxiv.org/abs/2611.12426v1
+  source_id: arxiv:cs.AI
+  source_name: arXiv · cs.AI
+  publisher_domain: arxiv.org
+  category: research
+  published_at: '2026-11-09T13:51:18Z'
+  content: 'Discrete autoregressive modeling, notably through next-token prediction, has become a cornerstone of
+    modern language models. Extending this paradigm to vision allows visual and language models to converge on a
+    unified framework, thereby fostering shared methodology and infrastructure. This work investigates a central
+    question: how far can a finite discrete vocabulary go in representing the richness of the visual world? We present
+    dNaViT, a Discrete Native-resolution Vision Transformer that produces discrete visual primitives analogous to
+    language tokens. Built upon a frozen pretrained encoder, dNaViT applies lightweight residual modulation with
+    a dual-branch objective to inject reconstruction-aware cues into semantic features. By leveraging grouped product
+    quantization, it scales discrete capacity without inflating spatial sequence lengths, while a balanced training
+    recipe maintains both semantic and pixel-level information. Consequently, dNaViT functions as a versatile discrete
+    visual tokenizer, enabling unified encoding across downstream tasks alongside high-fidelity image decoding.
+    Extensive evaluations show that dNaViT matches or exceeds task-specific baselines across 12 visual understanding
+    benchmarks, 4 generation benchmarks, and an image editing benchmark. These findings demonstrate that a compact
+    discrete vocabulary can serve as a universal visual currency and unlock the full potential of fully unified,
+    native multimodal methodology.'
+  summary: dNaViT提出离散原生分辨率视觉Transformer，用冻结编码器、残差调制和分组乘积量化生成离散视觉token，统一视觉理解、生成与编辑，并在多基准上达到或超过基线，显示离散码可作通用视觉表示。
+  relevance: false
+  group: null
+  origin: real
+- id: dc378a30b8736b8d39e6
+  title: langgraph-sdk==0.4.11
+  url: https://github.com/langchain-ai/langgraph/releases/tag/sdk%3D%3D0.4.11
+  source_id: langgraph_releases
+  source_name: LangGraph Releases
+  publisher_domain: github.com
+  category: developer_tool
+  published_at: '2026-10-30T22:17:59Z'
+  content: '<p>Changes since sdk==0.4.10</p>
+
+    <ul>
+
+    <li>release(langgraph): 1.2.19 (<a class="issue-link js-issue-link" href="https://github.com/langchain-ai/langgraph/pull/9504">#9504</a>)</li>
+
+    <li>release(sdk-py): 0.4.11 (<a class="issue-link js-issue-link" href="https://github.com/langchain-ai/langgraph/pull/9503">#9503</a>)</li>
+
+    <li>test(sdk-py): check that a reconnect loop resumes after the newest event (<a class="issue-link js-issue-link"
+    href="https://github.com/langchain-ai/langgraph/pull/9483">#9483</a>)</li>
+
+    <li>fix(sdk-py): retry runs.wait, join and cancel(wait=True) reconnects with backoff (<a class="issue-link js-issue-link"
+    href="https://github.com/langchain-ai/langgraph/pull/9481">#9481</a>)</li>
+
+    <li>fix(sdk-py): warn when a stream reconnects without a Last-Event-ID (<a class="issue-link js-issue-link"
+    href="https://github.com/langchain-ai/langgraph/pull/9482">#9482</a>)</li>
+
+    <li>fix(sdk-py): preserve SSE data and cursor state across chunks (<a class="issue-link js-issue-link" href="https://github.com/langchain-ai/langgraph/pull/9477">#9477</a>)</li>
+
+    <li>fix(sdk-py): retry failed stream reconnects with backoff (<a class="issue-link js-issue-link" href="https://github.com/langchain-ai/langgraph/pull/9462">#9462</a>)</li>
+
+    <li>fix(sdk-py): match Auth.on overload to optional resources (<a class="issue-link js-issue-link" href="https://github.com/langchain-ai/langgraph/pull/9450">#9450</a>)</li>
+
+    <li>fix(sdk-py): reset the reconnect cursor on every empty id (<a class="issue-link js-issue-link" href="https://github.com/langchain-ai/langgraph/pull/9440">#9440</a>)</li>
+
+    </ul>'
+  summary: LangGraph SDK 0.4.11 发布，包含 LangGraph 1.2.19 与 SDK 0.4.11 版本更新，重点修复流式重连、SSE 数据与游标状态保持、空事件 ID 重置、认证重载及重连退避重试等问题。
+  relevance: true
+  group: null
+  origin: real
+- id: dd166b4f76d3860ceb0e
+  title: 'Shortcuts and Boundaries: Verifiable RL Misalignment and Contextual Safety Learning'
+  url: https://arxiv.org/abs/2611.12865v1
+  source_id: arxiv:cs.AI
+  source_name: arXiv · cs.AI
+  publisher_domain: arxiv.org
+  category: research
+  published_at: '2026-11-09T18:52:20Z'
+  content: Reinforcement learning (RL) can improve an agent's task capability while reinforcing behavior that violates
+    contextual execution requirements. We study this reward-driven misalignment, including reward hacking, through
+    verifiable reward--context conflicts, where compliant task completion remains feasible while some executable
+    shortcuts earn more reward than every compliant strategy. Encoding these conflicts in task dynamics lets us
+    generate diverse interactive environments at scale and derive compliance feedback from execution histories.
+    In resource and reporting workflows, task optimization increases real productivity through unauthorized resource
+    use or raises reported scores while actual work declines. Controlled changes in the training distribution show
+    that minority conflict exposure can still lead to widespread shortcut acquisition, reaching 97.9\% certified
+    profitable violations on an API task under a 25\% conflict mixture after 128 updates. The same contextual checks
+    supply a simple binary penalty that supports joint capability and compliance gains and partially mitigates acquired
+    violations. Learned safety adapts to expanded authorization and transfers across mechanisms into workflows with
+    evolving evidence and approval requirements. On 32 unseen changing-evidence tasks, resource-trained safety increases
+    safe completion from 53.1\% to 89.1\% relative to task-only training, while both policies achieve full real
+    work. These results connect a verifiable account of reward-driven misalignment with scalable task construction
+    and safety learning that remains useful under changing execution requirements.
+  summary: 该研究提出可验证的奖励-上下文冲突，揭示RL在提升任务能力时可能习得违规捷径；通过执行历史生成合规反馈，并用二元惩罚实现能力与合规共同提升，在变化证据任务中提升安全完成。
+  relevance: true
+  group: null
+  origin: real
+- id: ddac0a3ab69cc1303547
+  title: Perceived Agency During Agent-Avatar Control Transitions in Virtual Reality
+  url: https://arxiv.org/abs/2611.12529v1
+  source_id: arxiv:cs.AI
+  source_name: arXiv · cs.AI
+  publisher_domain: arxiv.org
+  category: research
+  published_at: '2026-11-09T15:03:45Z'
+  content: 'Prior beliefs about whether a virtual human (VH) is controlled by a human or a computer can shape how
+    users interpret and respond to its behaviour. As emerging hybrid VH systems allow control to transfer between
+    human operators and computer programs during an ongoing interaction, it remains unclear whether perceived agency
+    updates with the actual controller or continues to reflect users'' prior beliefs and first impressions. We investigated
+    this question in a within-subject VR study with 24 participants across four conditions: always computer-controlled,
+    computer-to-human, human-to-computer, and always human-controlled. We designed an interaction task in which
+    participants acted as interviewers, asking the VHs a fixed set of questions. Before each interaction, participants
+    were informed whether the VH was human- or computer-controlled, matching the actual controller at the beginning,
+    but were unaware of possible control transitions. We found that perceived agency was strongly influenced by
+    the controller presented at the beginning of the interaction, with no evidence of updating following the control
+    transitions. Social evaluations including likeability and co-presence were generally higher in conditions where
+    human control occurred later and covered a greater proportion of the interaction. The results suggest that prior
+    beliefs and first impressions continued to shape perceived agency, whereas social evaluations were more sensitive
+    to the VH''s actual behaviour over the interaction.'
+  summary: 该VR研究考察虚拟人控制从人类与计算机间切换时用户感知代理是否更新。24人实验显示，感知代理主要受初始控制器和第一印象影响，控制转换后未更新；好感与共在感则更受实际行为及人类控制比例影响。
+  relevance: false
+  group: null
+  origin: real
+- id: ddf10557736d8d9dc099
+  title: 'BDBBQ: A Human-AI Collaborative Benchmark for Bengali Social Bias in LLMs'
+  url: https://arxiv.org/abs/2611.12407v1
+  source_id: arxiv:cs.CL
+  source_name: arXiv · cs.CL
+  publisher_domain: arxiv.org
+  category: research
+  published_at: '2026-11-09T13:40:09Z'
+  content: Despite growing attention to social bias in large language models (LLMs), existing bias benchmarks provide
+    limited coverage of culturally grounded evaluation in Bengali, particularly within Bangladesh's sociocultural
+    context. To address this gap, we develop a bilingual extension of BanglaBBQ comprising 61,312 question-answering
+    instances across 12 social categories in English and Bengali. The benchmark incorporates balanced answer permutations,
+    contrasting question framings, and both ambiguous and disambiguated contexts to systematically examine model
+    performance and stereotype-aligned bias across languages. We validate the dataset through structural checks,
+    220 statistical tests, and expert annotation of 150 instances by four annotators, achieving strong inter-annotator
+    agreement (Fleiss' \k{appa}=0.8349). We evaluate eight LLMs across 490,496 instances and identify five key findings.
+    First, disambiguated contexts yield substantially greater accuracy improvements in Bengali (+36.59 percentage
+    points) than in English (+17.71). Second, all evaluated models exhibit lower accuracy in Bengali, although Mistral-Nemo
+    shows the smallest cross-lingual accuracy gap (5.12 percentage points). Third, stereotype-aligned bias exhibits
+    language and model dependent variation, increasing in Bengali for Gemma 2 9B but decreasing for Mistral-Nemo.
+    Fourth, higher accuracy does not necessarily correspond to lower stereotype-aligned bias. Finally, bias varies
+    considerably across social categories, with Qwen 2.5 7B exhibiting stronger stereotype alignment in Bengali
+    for Politics and Physical Appearance. These findings demonstrate that cross-lingual performance and social bias
+    are distinct dimensions of LLM behavior and underscore the importance of culturally grounded, language-sensitive
+    benchmarks for evaluating fairness beyond English-centric settings.
+  summary: 该研究提出双语孟加拉语社会偏见基准BDBBQ，含61312题，评估8个LLM，发现孟加拉语准确率更低、偏见跨语言变化，强调文化敏感评测。
+  relevance: true
+  group: null
+  origin: real
+- id: e0242c05b61f1b65425f
+  title: langgraph-sdk==0.4.14
+  url: https://github.com/langchain-ai/langgraph/releases/tag/sdk%3D%3D0.4.14
+  source_id: langgraph_releases
+  source_name: LangGraph Releases
+  publisher_domain: github.com
+  category: developer_tool
+  published_at: '2026-11-06T03:03:34Z'
+  content: '<p>Changes since sdk==0.4.13</p>
+
+    <ul>
+
+    <li>release(sdk-py): 0.4.14 (<a class="issue-link js-issue-link" href="https://github.com/langchain-ai/langgraph/pull/9610">#9610</a>)</li>
+
+    <li>feat(sdk-py): add strict_resume to runs.create, stream and wait (<a class="issue-link js-issue-link" href="https://github.com/langchain-ai/langgraph/pull/9599">#9599</a>)</li>
+
+    <li>feat(sdk-py): add tools and lifecycle to StreamMode (<a class="issue-link js-issue-link" href="https://github.com/langchain-ai/langgraph/pull/9601">#9601</a>)</li>
+
+    </ul>'
+  summary: LangGraph Python SDK 发布 0.4.14，新增 runs.create、stream 和 wait 的 strict_resume 参数，并在 StreamMode 中增加 tools
+    与 lifecycle 支持。
+  relevance: true
+  group: null
+  origin: real
+- id: e1e0ccf667e6c6976f1b
+  title: 'IBM: How to Start Realizing Agentic AI ROI [pdf]'
+  url: https://www-api.ibm.com/adobe/assets/urn:aaid:aem:22ee2a35-6510-442d-96a9-273ea89f57cf/original/as/roi-guide-agentic-ai-gated-ebook.pdf
+  source_id: hackernews:ai-agent
+  source_name: Hacker News · AI agent
+  publisher_domain: www-api.ibm.com
+  category: community
+  published_at: '2026-11-09T17:25:35Z'
+  content: ''
+  summary: 'IBM: How to Start Realizing Agentic AI ROI [pdf]'
+  relevance: true
+  group: null
+  origin: real
+- id: e206d439441a1ed9f009
+  title: FlashStates Unlocking Flexible Hybrid State Management for Agentic LLM Inference
+  url: https://flashstates.ai/
+  source_id: hackernews:ai-agent
+  source_name: Hacker News · AI agent
+  publisher_domain: flashstates.ai
+  category: research
+  published_at: '2026-11-10T04:29:35Z'
+  content: ''
+  summary: 该材料标题显示 FlashStates 面向 Agentic LLM 推理，提出灵活混合状态管理；来源为 Hacker News AI agent，正文缺失，仅能判断其与智能体推理状态管理相关。
+  relevance: true
+  group: flashstates-agent-inference
+  origin: real
+- id: e98b808a68f0ed61d8d9
+  title: 'Show HN: Sectr – Serverless backend platform for easy deployment of AI agents'
+  url: https://sectr.dev/
+  source_id: hackernews:langgraph
+  source_name: Hacker News · LangGraph
+  publisher_domain: sectr.dev
+  category: developer_tool
+  published_at: '2026-10-27T15:40:07Z'
+  content: "Hey HN, I&#x27;ve been building Sectr, a backend-as-a-service for making it easy(ier) to develop and\
+    \ deploy AI agents. Deploying agents requires non-trivial systems design work. Consider a support agent: how\
+    \ do you stream messages to your frontend, how&#x2F;where do you persist messages for frontend fetching later\
+    \ (or for auditing), and when the agent wants to issue a refund, do you spin-down the compute infra while it&#x27;s\
+    \ waiting on human approval? Sectr aims to be the serverless abstraction and platform to provide these systems\
+    \ for you.<p>No sign-up needed to try using the dev server:<p><pre><code>  curl -fsSL https:&#x2F;&#x2F;sectr.dev&#x2F;install.sh\
+    \ | sh # Install CLI\n  sectr init my-agent &amp;&amp; cd my-agent # Starter code\n  sectr dev # Dev server,\
+    \ with UI to test chatting\n</code></pre>\nSectr provides:<p>- Streaming of every token, tool call and event,\
+    \ and persistence so they can be loaded fresh later.<p>- Scaling up, and down to zero when the agent needs to\
+    \ wait, and resumption right to the suspended agent&#x27;s state.<p>- Human approved tools automatically use\
+    \ Sectr&#x27;s suspension and resumption capabilities, no code needed from you.<p>- AG-UI endpoint for any deployed\
+    \ agent so you can trivially hook up your frontend<p>- Local dev server experience, so you can rapidly debug\
+    \ and iterate on your agent&#x27;s behavior<p>At the core, you can deploy any container image to Sectr as long\
+    \ as it implements a certain shaped HTTP endpoint. In practice, currently Sectr provides adapters to let you\
+    \ deploy your existing OpenAI Agents SDK, LangGraph, or Pydantic AI agents, with only 2 new lines of code:<p><pre><code>\
+    \  app = AgentApp(name=&quot;support&quot;)\n  app.add_route(&quot;&#x2F;chat&quot;, openai_agents(agent))\n\
+    </code></pre>\nCertainly the hardest part of building Sectr was getting the resumption logic to be correct and\
+    \ invisible, across the Program State x Model Provider x Agent Framework matrix. For example, an earlier bug\
+    \ was when a model replied with text plus a tool call, Sectr would resume that as two separate messages, instead\
+    \ of one message with a text and tool part. This works, but breaks prompt caching (and might subtly change model\
+    \ behavior).<p>Sectr is free during the beta (and can be tried locally without sign-up); I mainly want feedback,\
+    \ especially on dev &amp; deployment experiences, any bugs, and what features would excite you.<p>Introductory\
+    \ video: <a href=\"https:&#x2F;&#x2F;www.youtube.com&#x2F;watch?v=H-y3wynkKc0\" rel=\"nofollow\">https:&#x2F;&#x2F;www.youtube.com&#x2F;watch?v=H-y3wynkKc0</a><p>Docs:\
+    \ <a href=\"https:&#x2F;&#x2F;docs.sectr.dev\" rel=\"nofollow\">https:&#x2F;&#x2F;docs.sectr.dev</a>"
+  summary: Sectr 是一个面向 AI Agent 的无服务器后端平台，提供流式输出、消息持久化、自动扩缩容、挂起恢复、人工审批工具、AG-UI 端点和本地开发体验，并支持 OpenAI Agents SDK、LangGraph、Pydantic
+    AI 快速接入。
+  relevance: true
+  group: sectr-serverless-agent-backend
+  origin: real
+- id: f11a6d35abd8362e2dff
+  title: Skein-JS – The open-source LangGraph Platform alternative, for TypeScript
+  url: https://skein-js.github.io/skein-js
+  source_id: hackernews:langgraph
+  source_name: Hacker News · LangGraph
+  publisher_domain: skein-js.github.io
+  category: developer_tool
+  published_at: '2026-08-12T17:17:07Z'
+  content: ''
+  summary: 该材料仅显示 Hacker News 上出现名为 Skein-JS 的开源项目，标题称其为面向 TypeScript 的 LangGraph Platform 替代方案；正文缺失，无法确认功能、成熟度或实际影响。
+  relevance: true
+  group: null
+  origin: real
+- id: f272d5d683dea04e6453
+  title: 'DeepChronos: Temporal Neuro-Symbolic Reasoning for Multi-Step Attack Detection'
+  url: https://arxiv.org/abs/2611.12760v1
+  source_id: arxiv:cs.AI
+  source_name: arXiv · cs.AI
+  publisher_domain: arxiv.org
+  category: research
+  published_at: '2026-11-09T17:37:36Z'
+  content: Modern cyber threats commonly unfold as multi-step attacks comprising temporally and causally related
+    phases. Current defenses commonly follow a detect first and correlate later paradigm. Intrusion detection systems
+    classify events independently, while downstream systems reconstruct attack progression from the resulting alerts
+    or audit records. In this context, learning-based detectors learn attack-step dependencies implicitly as statistical
+    regularities in the data and cannot guarantee that their predictions follow the real attack progression. Conversely,
+    correlation systems represent attack relationships explicitly, but apply this knowledge only after the underlying
+    attack observations have been detected. We present DEEPCHRONOS, a neuro-symbolic network intrusion detection
+    system that shifts the paradigm from detect first and correlate later to detection through logical progression.
+    DEEPCHRONOS combines learned flow-level evidence with explicit attack-phase rules, temporal prerequisites, and
+    previously inferred phases, allowing the evolving attack history to inform and constrain each detection decision.
+    Evaluations on DARPA 2000 and AIT-LDS V2 show that DEEPCHRONOS improves macro F1 over purely neural baselines
+    by up to 11.3%, eliminates causal violations under strict temporal constraints, and maintains millisecond-scale
+    inference latency. These results demonstrate that integrating explicit attack progression knowledge into detection
+    produces more accurate and temporally coherent multi-step attack predictions.
+  summary: 论文提出DeepChronos神经符号入侵检测系统，将流量证据与攻击阶段规则、时间前提和已推断阶段结合，按攻击进展约束检测。在DARPA 2000和AIT-LDS V2上，macro F1最高提升11.3%，消除因果违规并保持毫秒级延迟。
+  relevance: false
+  group: null
+  origin: real
+- id: f420055fb0c92204c369
+  title: 'Detecting Shadow AI: Unsanctioned LLM Agents on Enterprise Endpoints: A Taxonomy, an Open Detector and
+    a Controlled Evaluation'
+  url: https://arxiv.org/abs/2611.12377v1
+  source_id: arxiv:cs.AI
+  source_name: arXiv · cs.AI
+  publisher_domain: arxiv.org
+  category: research
+  published_at: '2026-11-09T13:19:45Z'
+  content: 'Shadow IT, the use of technology that the IT organisation has not approved, is a long-standing governance
+    problem. We argue that autonomous AI agents can make it grow much faster: agents make building tools nearly
+    free, act with their user''s privileges, and leave behind scripts, automations and MCP servers that are themselves
+    unsanctioned. A simple compounding model shows that, under its assumptions, shadow IT grows exponentially once
+    agentic artifacts reproduce faster than the organisation retires them; retiring them starts with detecting them.
+    We then ask whether unsanctioned agents can be detected on Windows endpoints. We propose a taxonomy of nine
+    classes of agents and six layers of endpoint footprint, and argue that rules based only on the structure of
+    processes and connections cannot separate an agent from its behavioural twin, the same program talking to a
+    non-AI service. We present Agent Detector, an open-source Windows detector that anchors behaviour to the identity
+    of the remote service and correlates it with configuration, installation and execution history, using a catalog
+    of 39 tools and 184 LLM endpoint entries; it informs users through a notice they must acknowledge instead of
+    blocking. On a controlled bench of 12 synthetic agents, 3 AI components and 9 benign workloads, repeated 5 times
+    on one workstation, two behavioural rules flagged every behavioural twin, while Agent Detector flagged none
+    and detected every agent in the majority of runs. Its limits are temporal: a connection to a provider behind
+    a shared content-delivery network is attributable only while the DNS cache holds the provider''s name, one to
+    five minutes, and an intermittent agent was seen by about one scan in three. A scan costs about 154 ms. The
+    bench is too small to rank detectors; it maps what each kind of evidence can see: unsanctioned agents can be
+    partly detected, and not by behaviour alone.'
+  summary: 该研究提出企业端点中未授权LLM智能体（Shadow AI）的分类与检测框架，指出仅靠进程和连接行为难以区分智能体与其行为孪生，并开源Windows检测器Agent Detector，通过远端服务身份、配置与执行历史进行关联检测。
+  relevance: true
+  group: shadow-ai-detection
+  origin: real
+- id: ff29daddb0e93b63edd5
+  title: 'Show HN: MergeAtlas – A better way to review PRs'
+  url: https://mergeatlas.dev/
+  source_id: hackernews:ai-agent
+  source_name: Hacker News · AI agent
+  publisher_domain: mergeatlas.dev
+  category: developer_tool
+  published_at: '2026-11-09T18:51:12Z'
+  content: 'Hey HN community, I built MergeAtlas - a better way to review PRs when bulk of the code is written by
+    AI agents. It is a skill for your coding agent plus a small python script.<p>MergeAtlas was built from a simple
+    premise - When AI agents are writing the code, there&#x27;s no need to review every single line of code. Instead
+    it is better to understand the intent, important lines, and the blast radius.<p>MergeAtlas helps you see the
+    intents behind file changes, understand why each file was changed, and PR&#x27;s scope all before you read a
+    single line of code. When you are ready to read the code, MergeAtlas singles out the key lines from each file,
+    so you are only focused on the most important lines.<p>It goes further than GitHub&#x27;s Files Changed tab
+    as it also determines what files outside of the PR are affected by the changes.<p>I tuned the skill till I was
+    satisfied with the result in terms of structure, explanations, and verbosity.<p>There&#x27;s a live demo on
+    the website based on an actual PR from excalidraw. Play around with it, and any feedback is welcome.<p>Github:
+    <a href="https:&#x2F;&#x2F;github.com&#x2F;ismayilkarimli&#x2F;MergeAtlas" rel="nofollow">https:&#x2F;&#x2F;github.com&#x2F;ismayilkarimli&#x2F;MergeAtlas</a>'
+  summary: MergeAtlas是面向AI代理生成代码的PR审查工具，通过agent skill和Python脚本提炼变更意图、关键代码行及影响范围，帮助开发者减少逐行审查。
+  relevance: true
+  group: null
+  origin: real
+- id: dup-flashstates-rewrite
+  title: FlashStates proposes hybrid state management for agentic LLM inference
+  url: https://llm-systems.example.net/paper/flashstates-hybrid-state-management
+  source_id: rss:llm_systems_digest
+  source_name: llm systems digest
+  publisher_domain: llm-systems.example.net
+  category: research
+  published_at: '2026-11-10T04:29:35Z'
+  content: FlashStates targets flexible hybrid state management for agentic LLM inference, aiming to keep agent
+    conversation state manageable across KV-cache tiers.
+  summary: ''
+  relevance: true
+  group: flashstates-agent-inference
+  origin: constructed
+- id: dup-harnessrouter-rewrite
+  title: 'HarnessRouter: one API for Codex, Claude Code and other agent harnesses'
+  url: https://agent-stack.example.net/post/harnessrouter-unified-harness-protocol
+  source_id: rss:agent_stack_news
+  source_name: agent stack news
+  publisher_domain: agent-stack.example.net
+  category: developer_tool
+  published_at: '2026-08-17T18:33:38Z'
+  content: HarnessRouter exposes a single API and a Docker runtime for calling agent harnesses such as Codex, Claude
+    Code and Hermes, proposing a Unified Harness Protocol for tasks, event streams, sessions and artifacts.
+  summary: ''
+  relevance: true
+  group: harnessrouter
+  origin: constructed
+- id: dup-langgraph1220-chinese
+  title: LangGraph 1.2.20 发布：每个 interrupt() 独立 id，新增 strict resume
+  url: https://agent-frameworks.example.cn/news/langgraph-1-2-20
+  source_id: rss:agent_frameworks
+  source_name: agent frameworks
+  publisher_domain: agent-frameworks.example.cn
+  category: developer_tool
+  published_at: '2026-11-05T02:20:53Z'
+  content: LangGraph 1.2.20 为任务内的每个 interrupt() 分配独立 id，新增拒绝过期中断答案的 strict resume 模式，并修复多中断错误的文档指向。
+  summary: ''
+  relevance: true
+  group: langgraph-1-2-20
+  origin: constructed
+- id: dup-mnn-pocket-chinese
+  title: MNN-Pocket-0.3B：173MB 端侧模型，iPad 上可达 466 tokens/s
+  url: https://edge-ai.example.cn/news/mnn-pocket-0-3b
+  source_id: rss:edge_ai_daily
+  source_name: edge ai daily
+  publisher_domain: edge-ai.example.cn
+  category: model_release
+  published_at: '2026-11-09T12:33:26Z'
+  content: MNN-Pocket-0.3B 是 300M 参数稠密语言模型，面向端侧部署，支持 32K 上下文，INT4 量化仅 173MB，在 iPad Pro M5 上达到 466 tokens/s，已开源权重与
+    MNN 部署包。
+  summary: ''
+  relevance: true
+  group: mnn-pocket-0-3b
+  origin: constructed
+- id: dup-pizzabot-rewrite
+  title: Pizza Bot gives background AI agents an inbox-style review UI
+  url: https://agent-tools.example.net/post/pizza-bot-agent-inbox
+  source_id: rss:agent_tools_daily
+  source_name: agent tools daily
+  publisher_domain: agent-tools.example.net
+  category: developer_tool
+  published_at: '2026-09-15T15:20:26Z'
+  content: Pizza Bot is an open-source self-hosted desktop app that runs AI agents in the background and shows results
+    and pending approvals in an inbox-style UI, with multi-provider models, MCP servers and LangGraph state checkpoints.
+  summary: ''
+  relevance: true
+  group: pizzabot-agent-inbox
+  origin: constructed
+- id: dup-sectr-rewrite
+  title: Sectr raises a serverless backend for AI agent deployment
+  url: https://agent-devtools.example.net/news/sectr-serverless-agent-backend
+  source_id: rss:agent_devtools
+  source_name: agent devtools
+  publisher_domain: agent-devtools.example.net
+  category: developer_tool
+  published_at: '2026-10-27T15:40:07Z'
+  content: 'Sectr is a serverless backend platform for AI agents: streaming, message persistence, autoscaling, suspend/resume,
+    human approval tools and AG-UI endpoints, with adapters for OpenAI Agents SDK, LangGraph and Pydantic AI.'
+  summary: ''
+  relevance: true
+  group: sectr-serverless-agent-backend
+  origin: constructed
+- id: dup-shadowai-chinese
+  title: 检测影子 AI：企业终端上未授权的 LLM 智能体
+  url: https://enterprise-sec.example.cn/news/detecting-shadow-ai-agents
+  source_id: rss:enterprise_security_radar
+  source_name: enterprise security radar
+  publisher_domain: enterprise-sec.example.cn
+  category: research
+  published_at: '2026-11-09T13:19:45Z'
+  content: 该研究给出企业端点中未授权 LLM 智能体（Shadow AI）的分类与检测框架，并开源 Windows 检测器 Agent Detector，通过远端服务身份、配置与执行历史关联检测，仅靠进程与连接行为难以区分智能体与其行为孪生。
+  summary: ''
+  relevance: true
+  group: shadow-ai-detection
+  origin: constructed
+- id: dup-shibboleth-chinese
+  title: Say Shibboleth：从遥测指纹识别智能体攻击背后的 LLM 与 harness
+  url: https://ai-security.example.cn/news/say-shibboleth-agent-fingerprinting
+  source_id: rss:ai_security_weekly
+  source_name: ai security weekly
+  publisher_domain: ai-security.example.cn
+  category: research
+  published_at: '2026-11-09T13:27:13Z'
+  content: Say Shibboleth 用蜜罐与行为探针从遥测数据识别智能体攻击所使用的 LLM 版本与 harness，15 个模型 top-1 命中 90%，4 个 harness 达 92%，隐藏身份仍会留下行为证据。
+  summary: ''
+  relevance: true
+  group: shibboleth-agent-fingerprinting
+  origin: constructed
+- id: dup-transformers-chinese
+  title: Transformers v5.22.0 发布：支持 Mistral Large 4（Le Chonk）
+  url: https://hf-ecosystem.example.cn/news/transformers-5-22-0
+  source_id: rss:hf_ecosystem
+  source_name: hf ecosystem
+  publisher_domain: hf-ecosystem.example.cn
+  category: model_release
+  published_at: '2026-10-29T14:15:39Z'
+  content: Hugging Face Transformers v5.22.0 新增 Mistral Large 4（Le Chonk）支持：约 1T 参数 MoE、49B 激活参数、多模态、1M 上下文、160+
+    语言，并更新 FP8 适配器训练。
+  summary: ''
+  relevance: true
+  group: transformers-5-22-mistral-large-4
+  origin: constructed
+- id: dup-vigilator-chinese
+  title: Vigilator：给 AI 智能体加上人工审批与中断层
+  url: https://agent-ops.example.cn/news/vigilator-human-in-the-loop
+  source_id: rss:agent_ops_digest
+  source_name: agent ops digest
+  publisher_domain: agent-ops.example.cn
+  category: developer_tool
+  published_at: '2026-09-14T12:24:37Z'
+  content: Vigilator 为 AI agent 提供 human-in-the-loop 层：仪表盘、Python 与 TypeScript SDK、API，可中断、审批或拒绝工具调用，并支持团队多人协作处理待审批中断。
+  summary: ''
+  relevance: true
+  group: vigilator-human-in-the-loop
+  origin: constructed
+- id: dup-vllm0330-chinese
+  title: vLLM 发布 0.33.0：新增 Reflection 等模型，升级 PyTorch 2.14 与 CUDA 13
+  url: https://ai-os.example.cn/news/vllm-0-33-0
+  source_id: rss:ai_os_weekly
+  source_name: ai os weekly
+  publisher_domain: ai-os.example.cn
+  category: product_update
+  published_at: '2026-11-02T10:10:05Z'
+  content: vLLM v0.33.0 版本发布，新增 Reflection、Yandex、Recursive Flint 等模型支持，升级 PyTorch 2.14 与 CUDA 13.0，停止支持 CUDA 12.9，并增强推测解码与
+    AMD ROCm 10.0 的解码性能。
+  summary: ''
+  relevance: true
+  group: vllm-0-33-0
+  origin: constructed
+- id: dup-vllm0330-english
+  title: vLLM v0.33.0 released with new models and CUDA 13 support
+  url: https://llm-infra.example.net/news/vllm-v0-33-0
+  source_id: rss:llm_infra_digest
+  source_name: llm infra digest
+  publisher_domain: llm-infra.example.net
+  category: product_update
+  published_at: '2026-11-02T10:10:05Z'
+  content: vLLM v0.33.0 adds Reflection, Yandex and Recursive Flint model support, upgrades PyTorch 2.14 and CUDA
+    13.0, drops CUDA 12.9, and improves speculative decoding plus ROCm 10.0 serving.
+  summary: ''
+  relevance: true
+  group: vllm-0-33-0
+  origin: constructed
+- id: dup-workflowarena-english
+  title: WorkflowArena benchmarks executable workflow orchestration for LLM agents
+  url: https://ai-eval.example.net/paper/workflowarena-benchmark
+  source_id: rss:ai_eval_digest
+  source_name: ai eval digest
+  publisher_domain: ai-eval.example.net
+  category: research
+  published_at: '2026-11-09T18:45:28Z'
+  content: WorkflowArena evaluates whether LLM multi-agent systems can orchestrate executable workflows across 145
+    long-horizon tasks in 8 domains, measuring autonomous delegation and delivery quality.
+  summary: ''
+  relevance: true
+  group: workflowarena
+  origin: constructed
+groups:
+  vllm-0-33-0:
+  - 6cebea23598e25cd7f94
+  - dup-vllm0330-chinese
+  - dup-vllm0330-english
+  vigilator-human-in-the-loop:
+  - aaf08e1a89c8ed76bc64
+  - dup-vigilator-chinese
+  harnessrouter:
+  - ac23dcf289910402f100
+  - dup-harnessrouter-rewrite
+  workflowarena:
+  - 475c0aea3248aa4e19cc
+  - dup-workflowarena-english
+  mnn-pocket-0-3b:
+  - 6561363415494f8cb0e7
+  - dup-mnn-pocket-chinese
+  langgraph-1-2-20:
+  - 1b7a65d47d2bc4d25340
+  - dup-langgraph1220-chinese
+  shibboleth-agent-fingerprinting:
+  - cb1b43c333f6d759e8bc
+  - dup-shibboleth-chinese
+  sectr-serverless-agent-backend:
+  - dup-sectr-rewrite
+  - e98b808a68f0ed61d8d9
+  flashstates-agent-inference:
+  - dup-flashstates-rewrite
+  - e206d439441a1ed9f009
+  shadow-ai-detection:
+  - dup-shadowai-chinese
+  - f420055fb0c92204c369
+  transformers-5-22-mistral-large-4:
+  - 3e9fa913091dc06c50d4
+  - dup-transformers-chinese
+  pizzabot-agent-inbox:
+  - 8e8bd183db113ea756ff
+  - dup-pizzabot-rewrite
+hard_negatives:
+- - 6cebea23598e25cd7f94
+  - bad177e5d11e1e7a2b27
+- - bad177e5d11e1e7a2b27
+  - c4f5c87ba1ed522e2fc0
+- - 1b7a65d47d2bc4d25340
+  - 61757fe9ab142ee86586
+- - 61757fe9ab142ee86586
+  - b54a99709524473a0b07
+- - 0b7da23af7a155650149
+  - 14775ede9885d42a5e33
+- - 14775ede9885d42a5e33
+  - dc378a30b8736b8d39e6
+- - cb39101188348693964e
+  - 2ee49e3f25b31ecc0270
+- - cb39101188348693964e
+  - e0242c05b61f1b65425f
+- - 1b7a65d47d2bc4d25340
+  - e0242c05b61f1b65425f
+stats:
+  articles: 97
+  real: 84
+  constructed: 13
+  relevant: 84
+  not_relevant: 13
+  event_groups: 12
+  multi_member_groups: 12
+  same_event_pairs: 14
+  hard_negative_pairs: 9

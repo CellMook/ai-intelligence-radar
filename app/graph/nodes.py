@@ -523,13 +523,31 @@ def _tokens(text: str) -> set[str]:
     return {token for token in WORD_RE.findall(text.lower()) if len(token) > 1}
 
 
-def _title_clusters(parsed: list[Article], threshold: float = 0.78) -> list[list[Article]]:
+# A release number inside a title is a hard signal, not another token: measured on real
+# data, "langgraph-sdk==0.4.13" vs "...0.4.12" score 0.95 by title similarity and 0.85-0.95
+# by embedding, yet they are different events. Two titles that both carry a release number
+# and disagree about it are therefore never merged by the title pass.
+VERSION_RE = re.compile(r"\d+(?:[._-]\d+)+")
+
+
+def _version_signature(title: str) -> set[str]:
+    return set(VERSION_RE.findall(title.lower()))
+
+
+def _title_clusters(parsed: list[Article], threshold: float | None = None) -> list[list[Article]]:
+    """Group articles by title similarity. `threshold` defaults to TITLE_CLUSTER_THRESHOLD."""
+    if threshold is None:
+        threshold = get_settings().title_cluster_threshold
     clusters: list[list[Article]] = []
     cluster_tokens: list[set[str]] = []
+    cluster_versions: list[set[str]] = []
     for article in parsed:
         current_tokens = _tokens(article.title)
+        article_versions = _version_signature(article.title)
         best_index, best_score = -1, 0.0
         for index, existing_tokens in enumerate(cluster_tokens):
+            if article_versions and cluster_versions[index] and article_versions != cluster_versions[index]:
+                continue
             union = current_tokens | existing_tokens
             jaccard = len(current_tokens & existing_tokens) / len(union) if union else 0.0
             ratio = SequenceMatcher(None, article.title.lower(), clusters[index][0].title.lower()).ratio()
@@ -539,9 +557,11 @@ def _title_clusters(parsed: list[Article], threshold: float = 0.78) -> list[list
         if best_index >= 0 and best_score >= threshold:
             clusters[best_index].append(article)
             cluster_tokens[best_index] |= current_tokens
+            cluster_versions[best_index] |= article_versions
         else:
             clusters.append([article])
             cluster_tokens.append(set(current_tokens))
+            cluster_versions.append(set(article_versions))
     return clusters
 
 
@@ -646,7 +666,7 @@ def _assemble_events(
 
 def cluster_articles(
     articles: list[dict[str, Any]],
-    threshold: float = 0.78,
+    threshold: float | None = None,
     known_events: list[dict[str, Any]] | None = None,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str, Any]]:
     """Title-similarity clustering plus stored-event linking (semantic pass lives in cluster_node)."""
@@ -795,15 +815,14 @@ async def _semantic_link(
     adjacent release versions of one project score 0.85-0.95, so a purely
     similarity-based high band would merge distinct releases.
     """
-    centroids = [centroid([vectors[article.id] for article in group if article.id in vectors]) for group in clusters]
-    candidates = _greedy_pairs(_all_pairs_above(centroids, settings.semantic_review_threshold))
-    auto_links = [(left, right) for left, right, score in candidates if score >= settings.semantic_auto_threshold]
-    review_candidates = [pair for pair in candidates if pair[2] < settings.semantic_auto_threshold]
-    info["auto_linked"] = len(auto_links)
+    info["history_auto_linked"] = 0
+    info["clusters_before_merge"] = len(clusters)
 
+    # --- history pass (single round): link this run's clusters to events already stored ---
     history_vectors = await asyncio.to_thread(database.get_event_vectors, settings.embedding_model, settings.event_link_days)
+    first_centroids = [centroid([vectors[article.id] for article in group if article.id in vectors]) for group in clusters]
     history_scores: list[tuple[int, int, float]] = []
-    for cluster_index, vector in enumerate(centroids):
+    for cluster_index, vector in enumerate(first_centroids):
         if not vector:
             continue
         best_index, best_score = -1, 0.0
@@ -817,48 +836,63 @@ async def _semantic_link(
         if best_index >= 0:
             history_scores.append((cluster_index, best_index, best_score))
     history_candidates = _greedy_pairs(history_scores)
-    history_auto = {
+    history_links: dict[int, str] = {
         cluster_index: known_events[known_index]["id"]
         for cluster_index, known_index, score in history_candidates
         if score >= settings.semantic_auto_threshold
     }
-    history_review = [(cluster_index, known_index, score) for cluster_index, known_index, score in history_candidates if score < settings.semantic_auto_threshold]
+    history_review = [(index, other, score) for index, other, score in history_candidates if score < settings.semantic_auto_threshold]
+    info["history_auto_linked"] = len(history_links)
 
-    questions: list[tuple[str, str]] = []
-    targets: list[tuple[str, int, int]] = []  # ("cluster"|"history", index, other index)
-    for left, right, _ in review_candidates[: settings.semantic_max_review_pairs]:
-        questions.append((_group_description(clusters[left]), _group_description(clusters[right])))
-        targets.append(("cluster", left, right))
-    for cluster_index, known_index, _ in history_review[: settings.semantic_max_review_pairs]:
-        questions.append((_group_description(clusters[cluster_index]), _event_description(known_events[known_index])))
-        targets.append(("history", cluster_index, known_index))
+    # --- within-run linking, up to SEMANTIC_LINK_MAX_ROUNDS rounds -----------------------
+    # One greedy match per pass means each cluster can take only one partner per round, so a
+    # three-source story needs a second pass to finish joining. Each round merges what it
+    # linked and recomputes centroids, and stops as soon as a round links nothing.
+    for round_index in range(max(1, settings.semantic_link_max_rounds)):
+        centroids = [centroid([vectors[article.id] for article in group if article.id in vectors]) for group in clusters]
+        candidates = _greedy_pairs(_all_pairs_above(centroids, settings.semantic_review_threshold))
+        auto_links = [(left, right) for left, right, score in candidates if score >= settings.semantic_auto_threshold]
+        review_candidates = [pair for pair in candidates if pair[2] < settings.semantic_auto_threshold]
+        info["auto_linked"] += len(auto_links)
 
-    info["reviewed_pairs"] = len(questions)
-    cluster_links = list(auto_links)
-    history_links: dict[int, str] = dict(history_auto)
-    if questions:
-        verdicts = await _verify_same_event(settings, questions, metrics, errors)
-        info["decisions"] = [
-            {"a": first[:70], "b": second[:70], "same": accepted}
-            for (first, second), accepted in list(zip(questions, verdicts, strict=True))[:12]
-        ]
-        for (kind, index, other), accepted in zip(targets, verdicts, strict=True):
-            if not accepted:
-                info["model_rejected"] += 1
-                continue
-            if kind == "cluster":
-                cluster_links.append((index, other))
-                max(clusters[index], key=lambda a: a.importance_score).reasons.append("llm_verified_link")
-                info["model_linked"] += 1
-            else:
-                history_links[index] = known_events[other]["id"]
-                max(clusters[index], key=lambda a: a.importance_score).reasons.append("llm_verified_history_link")
-                info["history_model_linked"] += 1
-    info["history_auto_linked"] = len(history_auto)
-    info["clusters_before_merge"] = len(clusters)
-    merged = _merge_groups(clusters, cluster_links)
-    info["clusters_after_merge"] = len(merged)
-    return merged, history_links
+        questions: list[tuple[str, str]] = []
+        targets: list[tuple[str, int, int]] = []  # ("cluster"|"history", index, other index)
+        if round_index == 0:
+            for cluster_index, known_index, _ in history_review[: settings.semantic_max_review_pairs]:
+                questions.append((_group_description(clusters[cluster_index]), _event_description(known_events[known_index])))
+                targets.append(("history", cluster_index, known_index))
+        for left, right, _ in review_candidates[: settings.semantic_max_review_pairs]:
+            questions.append((_group_description(clusters[left]), _group_description(clusters[right])))
+            targets.append(("cluster", left, right))
+        info["reviewed_pairs"] += len(questions)
+        info["rounds"] = round_index + 1
+
+        cluster_links = list(auto_links)
+        if questions:
+            verdicts = await _verify_same_event(settings, questions, metrics, errors)
+            info["decisions"].extend(
+                {"a": first[:70], "b": second[:70], "same": accepted}
+                for (first, second), accepted in zip(questions, verdicts, strict=True)
+            )
+            for (kind, index, other), accepted in zip(targets, verdicts, strict=True):
+                if not accepted:
+                    info["model_rejected"] += 1
+                    continue
+                if kind == "cluster":
+                    cluster_links.append((index, other))
+                    max(clusters[index], key=lambda a: a.importance_score).reasons.append("llm_verified_link")
+                    info["model_linked"] += 1
+                else:
+                    history_links[index] = known_events[other]["id"]
+                    max(clusters[index], key=lambda a: a.importance_score).reasons.append("llm_verified_history_link")
+                    info["history_model_linked"] += 1
+        if not cluster_links:
+            break
+        clusters = _merge_groups(clusters, cluster_links)
+
+    info["decisions"] = info["decisions"][:12]
+    info["clusters_after_merge"] = len(clusters)
+    return clusters, history_links
 
 
 def _all_pairs_above(centroids: list[list[float]], threshold: float) -> list[tuple[int, int, float]]:
@@ -894,7 +928,7 @@ async def cluster_node(state: RadarState) -> dict[str, Any]:
     errors = list(state.get("errors", []))
     parsed = [Article.model_validate(item) for item in state.get("articles", [])]
     parsed.sort(key=lambda a: a.importance_score, reverse=True)
-    clusters = _title_clusters(parsed)
+    clusters = _title_clusters(parsed, settings.title_cluster_threshold)
 
     metrics = _new_llm_metrics()
     info: dict[str, Any] = {
@@ -902,6 +936,7 @@ async def cluster_node(state: RadarState) -> dict[str, Any]:
         "clusters_after_title": len(clusters),
         "auto_linked": 0,
         "reviewed_pairs": 0,
+        "rounds": 0,
         "model_linked": 0,
         "model_rejected": 0,
         "history_auto_linked": 0,

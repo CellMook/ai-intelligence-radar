@@ -11,7 +11,7 @@ A local-first technology intelligence pipeline built with **LangGraph**, SQLite,
 - Rule-based relevance pre-filtering with word-boundary keyword matching.
 - Optional Qwen analysis through an OpenAI-compatible API; previously analyzed articles reuse stored results instead of re-calling the model (`REANALYZE_KNOWN_ARTICLES=false` by default).
 - Per-run LLM usage accounting: token totals, call/failure counts by purpose, and latency persisted with each run record.
-- Title-based event clustering, then an optional semantic pass: article embeddings (OpenAI-compatible `/v1/embeddings`, cached in SQLite) link clusters that the title pass keeps apart. Near-identical pairs link blind; everything in the review band below is decided by the model in one batched call, and any model failure leaves events unlinked.
+- Title-based event clustering (version-aware: two titles that disagree about a release number are never merged), then an optional semantic pass: article embeddings (OpenAI-compatible `/v1/embeddings`, cached in SQLite) link clusters that the title pass keeps apart, in up to `SEMANTIC_LINK_MAX_ROUNDS` rounds. Near-identical pairs link blind; everything in the review band below is decided by the model in one batched call per round, and any model failure leaves events unlinked.
 - Independent publisher-domain counting.
 - Cross-run event continuity: clusters link to a stored event either by shared article IDs (within `EVENT_LINK_DAYS`) or, when a story re-appears under a new URL, by embedding similarity to the stored event vector.
 - Basic SSRF guard for configured feed URLs (scheme allow-list plus public-address check before the request).
@@ -22,7 +22,8 @@ A local-first technology intelligence pipeline built with **LangGraph**, SQLite,
 - FastAPI endpoints for health, articles, events, briefs, and triggering a run.
 - Built-in fixed-interval scheduler (`airadar schedule`) with graceful SIGINT/SIGTERM shutdown.
 - Web dashboard served by the same FastAPI process at `/`: event timeline with evidence chains, daily brief history, per-run LLM usage, and operations (resume unfinished runs, retry sources in backoff, trigger a run). No build step and no CDN — Vue is vendored under `web/vendor/` (MIT).
-- Pytest coverage for URL normalization, filtering, clustering, the URL guard, brief rendering/storage, offline end-to-end graph runs, checkpoint resume after a mid-run crash, and source health backoff.
+- Pytest coverage for URL normalization, filtering, clustering, the URL guard, brief rendering/storage, offline end-to-end graph runs, checkpoint resume after a mid-run crash, source health backoff, and the evaluation harness (metric maths plus structural checks on the shipped dataset).
+- A measured quality baseline for filtering and clustering: `eval/labels.yaml` (hand-written judgements) → `eval/dataset.yaml` (97 articles: 84 real + 13 constructed cross-source copies) → `eval/report.md`. On that set the filter runs at precision 0.866 / recall 1.000 and pairwise event clustering at precision 1.000 / recall 1.000 with 0 labelled false merges; the same report shows what each threshold costs.
 
 ## Architecture
 
@@ -206,7 +207,7 @@ airadar schedule   # one run every SCHEDULE_INTERVAL_MINUTES; SIGINT/SIGTERM sto
 pytest -q
 ```
 
-69 个测试覆盖：URL 规范化与去重、关键词过滤（词边界）、SSRF 守卫、五种信源解析与配置错误隔离、嵌入语义链接与阈值判定、日报渲染与存储、每次运行的 LLM 用量统计、检查点断点续跑（含模拟崩溃后 collect 不重跑）、信源健康计数与退避、看板静态资源与相关接口（含转义优先的 Markdown 渲染器，装了 node 时直接执行）。
+87 个测试覆盖：URL 规范化与去重、关键词过滤（词边界）、SSRF 守卫、五种信源解析与配置错误隔离、嵌入语义链接与阈值判定（含多轮链接）、日报渲染与存储、每次运行的 LLM 用量统计、检查点断点续跑（含模拟崩溃后 collect 不重跑）、信源健康计数与退避、看板静态资源与相关接口（含转义优先的 Markdown 渲染器）、评测脚本的指标数学与评测集结构校验（装了 node 时看板检查直接执行）。
 
 看板还有一份可选的浏览器级渲染检查（jsdom 挂载真实 Vue 组件，打到运行中的服务，只发 GET）：
 
@@ -248,9 +249,71 @@ journalctl -u airadar.service -f
 - 单元带 `ProtectSystem=strict` + `ReadWritePaths=<repo>/data`，进程只能写数据目录。如果你的仓库路径不是 `/opt/ai-intelligence-radar`，`WorkingDirectory`、`EnvironmentFile`、`ExecStart`、`ReadWritePaths` 都要同步改。
 - 崩溃后的恢复：`sudo -u radar /opt/ai-intelligence-radar/.venv/bin/airadar resume`（每次运行都是检查点线程，未完成运行会留在 `runs` 表里）。
 
+## 10. 过滤与聚类质量评测（精确率 / 召回率）
+
+评测跑的是流水线**同一批函数**（`rule_relevance`、`_title_clusters`、`_semantic_link`），所以阈值是测量出来的，不是猜的。
+
+```bash
+.venv/bin/python scripts/build_eval_dataset.py         # labels.yaml + 当前库 -> eval/dataset.yaml
+.venv/bin/python scripts/evaluate.py --llm             # 阈值扫描 + 真实模型复核 -> eval/report.md
+.venv/bin/python scripts/evaluate.py --no-embedding    # 只看过滤与标题通道（完全离线，不连模型）
+```
+
+三个文件分工明确：
+
+| 文件 | 作用 |
+|---|---|
+| `eval/labels.yaml` | 唯一手写判定层：哪些不相关、同事件组、困难负例、构造副本。判定标准写在文件头 |
+| `eval/dataset.yaml` | 生成物：按 id 从数据库**原样复制**正文/URL/信源，再加构造副本；自包含，评测时不连库 |
+| `eval/report.md` | 测量输出（同名 `.json` 是原始数据，给回归对比用） |
+
+数据集：97 篇 = 84 篇真实快照 + 13 篇**构造的跨源副本**（同一事件换成别的发布方视角／中文标题，域名一律 `*.example.*`）。构造是必需的：现网快照里跨源重复为 0（日报显示「多源印证 0 个」），不构造就测不出召回。规模：12 个同事件组 → 14 个必须合并的对；9 个困难负例（相邻版本、兄弟包）明确禁止合并。
+
+### 关键词过滤（正类 = 人工判定应跟踪）
+
+| `MIN_RELEVANCE_SCORE` | 保留 | 精确率 | 召回率 | F1 |
+|---|---|---|---|---|
+| 0.20 **（生产）** | 97 | 0.866 | 1.000 | 0.928 |
+| 0.30 | 74 | 0.878 | 0.774 | 0.823 |
+| 0.50 | 58 | 0.966 | 0.667 | 0.789 |
+| 0.90 | 18 | 0.944 | 0.202 | 0.333 |
+
+结论：0.2 是 F1 峰值，收紧到 0.5 只换来 12 篇噪声减少却砍掉 28 篇相关文章 —— 过滤是**故意的召回优先闸门**，精度由后面的重要度排序与日报 Top-15 提供。留在闸门里的 13 篇噪声全是非 LLM 的 ML 论文（视觉、机器人、临床、HCI），加黑名单词是打地鼠，不做。
+
+### 事件聚类（成对判定：同事件组的两篇必须同簇）
+
+标题通道（阈值扫描，误合并对数）：0.60→0、0.78（生产）→0、0.95→0。修复前同一批数据在 0.78 下有 **16 对误合并**，其中 6 对正是困难负例（`langgraph-sdk==0.4.13` vs `0.4.12` 标题相似度 0.95）。
+
+语义通道（`SEMANTIC_REVIEW_THRESHOLD=0.65`，含真实模型复核）：
+
+| `SEMANTIC_AUTO_THRESHOLD` | 自动链接 | 询问模型 | 模型判定链接 | 簇数 | 精确率 | 召回率 | F1 |
+|---|---|---|---|---|---|---|---|
+| 0.80 | 17 | 14 | 0 | 77 | 0.519 | 1.000 | 0.683 |
+| 0.90 | 12 | 19 | 2 | 80 | 0.737 | 1.000 | 0.848 |
+| 0.95 | 4 | 28 | 7 | 83 | 0.933 | 1.000 | 0.966 |
+| 0.98 **（生产）** | 0 | 33 | 10 | 84 | **1.000** | **1.000** | **1.000** |
+
+读法：生产配置下 **14 个正确链接全部由模型复核判定，盲链接 0 个**；把自动阈值降到 0.80，召回照样 1.000，精确率却掉到 0.519（13 对误合并）——因为相邻版本的嵌入余弦就在 0.85–0.95 这一段。这就是 0.98 这个"高到几乎不自动链接"的值成立的原因。
+
+### 这轮评测暴露并修掉的三个真实问题
+
+| 问题（测得） | 修法 | 前 → 后 |
+|---|---|---|
+| 标题通道把相邻版本／兄弟包并成一个事件（16 对误合并，6 对是明确禁止的） | `_title_clusters` 比较标题里的版本号：两边都有版本号且不同 → 不合并（`VERSION_RE`） | 精确率 0.158 → 1.000，误合并 16 → 0 |
+| 三源事件接不全：贪心匹配每轮每侧只留一个伙伴，第三个来源连问题都没被问 | 语义链接改为最多 `SEMANTIC_LINK_MAX_ROUNDS=2` 轮，每轮合并后重算质心，无链接即停 | 召回 0.857 → 1.000（真实运行：现网快照没有跨源重复，11 个复核对里 9 个判否、2 个是跨运行接续判是，符合预期） |
+| `vLLM` 里的 `llm` 被词边界规则挡掉，3 篇 vLLM 报道过滤得分 0；关键词表没有中文术语 | `configs/sources.yaml` 补 `vllm`/`sglang`/`ollama`/`llama.cpp`/`multimodal`/`fine-tuning` 与中文术语 | 过滤召回 0.964 → 1.000，精确率不变 |
+
+### 这套数字的边界（务必先看）
+
+- 标签是我（agent）逐个判的，`labels.yaml` 里已标 `待人工复核`；换人复核后数字可能变。
+- 97 篇 / 14 个正对：这是**可回归的基线**，不是统计显著的质量保证；换语料或加信源后要重跑 `build_eval_dataset.py` + `evaluate.py`。
+- 构造副本的召回收益只在构造副本上可测（当前真实信源全是英文，中文关键词的真实收益无法验证）。
+- 评测覆盖的是"同一批文章内的合并"；跨运行的事件接续（`events` 表 + 事件向量）另有测试，但未在这份 P/R 里。
+- `--llm` 那一列不是逐位可复现的：复核判定来自本地模型，同一对材料两次跑可能给不同答案（去掉 `--llm` 后，过滤表与自动链接部分是可复现的）。回归对比看 `eval/report.md.json` 的 TP/FP/FN 计数，别盯单个判定。
+
 ## Known limitations before production
 
-1. Event clustering is two-stage: title-token similarity first, then embedding similarity plus model verification. Because the title pass runs first, near-identical titles of *different* releases (for example `langgraph-cli==0.4.42` vs `0.4.41`, similarity 0.95) can merge before the model ever sees the pair. Event vectors are stored as JSON and compared in Python, which is comfortable up to a few thousand events; beyond that move to a real vector index.
+1. Event clustering is two-stage: title-token similarity first, then embedding similarity plus model verification. The title pass is **version-aware**: two titles that both carry a release number and disagree about it are never merged, which removed all 16 measured false-merge pairs (6 of them labelled hard negatives, for example `langgraph-sdk==0.4.13` vs `0.4.12` at similarity 0.95). The rule is deliberately conservative — an article whose title names two different release numbers ("Claude 3.5 vs 3.7 compared") will not merge with either single-release story. Within-run semantic linking repeats at most `SEMANTIC_LINK_MAX_ROUNDS` rounds because greedy matching gives each cluster only one partner per round; a four-source story may still need more rounds. Event vectors are stored as JSON and compared in Python, which is comfortable up to a few thousand events; beyond that move to a real vector index.
 2. `publisher_domain` currently uses the article hostname; it does not yet resolve registrable domains (for example, `news.example.co.uk`) or publisher ownership groups. It is a first-pass independent-domain estimate, not a verified publisher identity.
 3. Cross-run event continuity links a new cluster to a stored event by article-ID overlap or, when a story re-appears under a new URL, by embedding similarity to the stored event vector. Runs are checkpointed per node, so a resume is **at-least-once at node granularity**: the node that was executing when the process died re-runs from its start (the analysis and vector caches make that re-run cheap). Human approval interrupts are not implemented yet.
 4. RSS feed URLs are checked before the request (scheme allow-list, DNS-resolved address must be public). Redirect targets are still not revalidated, so do not expose feed-URL submission to untrusted users until redirect revalidation lands.
@@ -259,6 +322,7 @@ journalctl -u airadar.service -f
 7. API authentication, authorization, and rate limiting are not included. Do not expose the API directly to the public internet.
 8. GitHub collection is unauthenticated by default (60 requests/hour per IP) and Reddit rejects many datacenter IP ranges, so those two classes may record isolation errors until `GITHUB_TOKEN` is set or the network changes. Collection stays correct in the meantime — the other sources still complete the run. Source health now makes this visible and stops the repeated timeouts from costing time (`airadar sources`).
 9. The dashboard inherits limitation 7: it has no login, and its buttons call the mutating endpoints (trigger a run, resume a run, reset a source). Bind it to localhost or a private network. It also loads at most 200 events and 300 articles per refresh and does not poll — press 刷新 to reload.
+10. The keyword filter is a measured recall-first gate: precision 0.866 / recall 1.000 at `MIN_RELEVANCE_SCORE=0.2`, and the residual noise is non-LLM ML papers from arXiv. Tightening the threshold is measurably worse overall (F1 0.928 → 0.789 at 0.5), so precision is expected to come from importance ranking and the brief's Top-15 cut rather than from the filter. The evaluation labels behind those numbers were written by an agent and are marked `待人工复核` in `eval/labels.yaml`.
 
 ## Optional settings
 
@@ -281,9 +345,11 @@ journalctl -u airadar.service -f
 | `GITHUB_TOKEN` | empty | Optional GitHub token; raises the API rate limit from 60 to 5000 requests/hour |
 | `EMBEDDING_ENABLED` | `false` | Enable the semantic linking pass (requires `EMBEDDING_MODEL`) |
 | `EMBEDDING_BASE_URL` / `EMBEDDING_MODEL` | Ollama / empty | Independent OpenAI-compatible embedding endpoint |
-| `SEMANTIC_AUTO_THRESHOLD` | `0.86` | At or above this cosine similarity clusters link without asking the model; measured duplicates on real data sit ≥0.99, so 0.98 is the recommended local value |
-| `SEMANTIC_REVIEW_THRESHOLD` | `0.60` | Below the auto threshold and above this one, the model decides whether two clusters are the same event |
-| `SEMANTIC_MAX_REVIEW_PAIRS` | `30` | Cap on verification questions per run (each side keeps only its best partner) |
+| `SEMANTIC_AUTO_THRESHOLD` | `0.98` | At or above this cosine similarity clusters link without asking the model; measured duplicates sit ≥0.99 while *adjacent releases* sit 0.85-0.95, so the auto band is intentionally almost never blind |
+| `SEMANTIC_REVIEW_THRESHOLD` | `0.65` | Below the auto threshold and above this one, the model decides whether two clusters are the same event |
+| `SEMANTIC_MAX_REVIEW_PAIRS` | `30` | Cap on verification questions per round (each side keeps only its best partner per round) |
+| `SEMANTIC_LINK_MAX_ROUNDS` | `2` | Linking rounds per run; needed because greedy matching gives each cluster one partner per round (measured: round 2 recovered the third source of a three-source event) |
+| `TITLE_CLUSTER_THRESHOLD` | `0.78` | Title-token/sequence similarity needed to merge in the title pass; release numbers are compared separately and block merges when they disagree |
 
 Calibrate the two thresholds on your own corpus rather than copying defaults:
 
@@ -298,9 +364,9 @@ It embeds stored articles and prints the similarity distribution plus the highes
 - Add per-host rate limiting and redirect-target revalidation to the RSS transport.
 - Add a registrable-domain resolver and publisher ownership mapping.
 - Move event vectors into a proper vector index (or sqlite-vec) once the corpus outgrows in-process cosine comparison.
-- Run the semantic pass before/alongside the title pass so version-distinct near-identical titles can be model-checked instead of merged blindly.
+- Extend the evaluation set beyond 97 articles and have a human confirm the labels in `eval/labels.yaml`; add cross-run continuity (stored events + event vectors) to the same pairwise measurement, which the current report does not cover.
+- Show the evaluation report and its threshold sweeps as a dashboard tab, so a threshold change is reviewed in the same place the pipeline is watched.
 - Add human approval interrupts (`interrupt_after`) on the expensive or irreversible nodes, now that checkpoints make a paused run resumable.
-- Add evaluation datasets plus precision/recall reports for filtering and clustering (source health counters are in place; ranking quality is not yet measured).
 - Add a read-only role or a simple token to the dashboard's mutating endpoints (trigger run, resume, source reset), since the API has no auth.
 - Poll or push dashboard updates (SSE) and paginate the timeline beyond the current 200-event window.
 

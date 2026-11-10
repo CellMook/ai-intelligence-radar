@@ -12,3 +12,6 @@ data/
 node_modules/
 package.json
 package-lock.json
+
+# evaluation: embedding cache (regenerable, keyed by model + text hash)
+eval/.vector_cache.json

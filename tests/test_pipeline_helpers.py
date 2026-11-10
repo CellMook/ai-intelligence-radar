@@ -70,6 +70,55 @@ def test_cluster_articles_counts_independent_domains_not_article_rows():
     assert all(item["event_id"] == events[0]["id"] for item in updated)
 
 
+def test_adjacent_releases_are_never_merged_by_the_title_pass():
+    """A release number is a hard signal: these titles score 0.95 by similarity, and the
+    eval set marks them as different events (adjacent versions of one package)."""
+    from difflib import SequenceMatcher
+
+    from app.graph.nodes import _title_clusters
+
+    titles = ["langgraph-sdk==0.4.13", "langgraph-sdk==0.4.12", "langgraph-sdk==0.4.11"]
+    assert SequenceMatcher(None, titles[0].lower(), titles[1].lower()).ratio() > 0.9
+    parsed = [_release(article_id, title) for article_id, title in enumerate(titles, start=1)]
+    clusters = _title_clusters(parsed, threshold=0.5)  # even a very low threshold must not merge them
+    assert [len(group) for group in clusters] == [1, 1, 1]
+
+
+def test_sibling_packages_with_different_versions_stay_separate():
+    from app.graph.nodes import _title_clusters
+
+    parsed = [_release(1, "langgraph-cli==0.4.42"), _release(2, "langgraph-sdk==0.4.14")]
+    assert len(_title_clusters(parsed, threshold=0.5)) == 2
+
+
+def test_same_version_different_wording_still_merges():
+    from app.graph.nodes import _title_clusters
+
+    parsed = [_release(1, "vLLM v0.33.0 released"), _release(2, "vLLM v0.33.0 released today")]
+    clusters = _title_clusters(parsed, threshold=0.78)
+    assert len(clusters) == 1 and len(clusters[0]) == 2
+
+
+def test_version_signature_only_counts_release_numbers():
+    from app.graph.nodes import _version_signature
+
+    assert _version_signature("vLLM v0.33.0 drops CUDA 12.9") == {"0.33.0", "12.9"}
+    assert _version_signature("GPT-4 vs GPT-5 benchmarks") == set()  # single numbers are not versions
+    assert _version_signature("no numbers here") == set()
+
+
+def _release(article_id: int, title: str) -> Article:
+    return Article(
+        id=str(article_id),
+        title=title,
+        url=f"https://example.com/release/{article_id}",
+        source_id="github:release",
+        source_name="GitHub releases",
+        publisher_domain="example.com",
+        importance_score=0.5,
+    )
+
+
 def test_normalize_url_rejects_unsupported_urls():
     import pytest
 
