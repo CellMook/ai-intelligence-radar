@@ -1,0 +1,50 @@
+from datetime import datetime, timezone
+from typing import Any
+
+from pydantic import BaseModel, Field
+
+
+def utc_now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+class Article(BaseModel):
+    id: str
+    title: str
+    url: str
+    source_id: str
+    source_name: str
+    publisher_domain: str = ""
+    content: str = ""
+    author: str | None = None
+    published_at: datetime | None = None
+    fetched_at: datetime = Field(default_factory=utc_now)
+    category: str = "general"
+    summary: str = ""
+    relevance_score: float = 0.0
+    importance_score: float = 0.0
+    reasons: list[str] = Field(default_factory=list)
+    event_id: str | None = None
+    metadata: dict[str, Any] = Field(default_factory=dict)
+
+
+class Event(BaseModel):
+    id: str
+    title: str
+    summary: str = ""
+    category: str = "general"
+    article_ids: list[str] = Field(default_factory=list)
+    source_count: int = 0
+    source_domains: list[str] = Field(default_factory=list)
+    importance_score: float = 0.0
+    first_seen: datetime = Field(default_factory=utc_now)
+    last_seen: datetime = Field(default_factory=utc_now)
+    reasons: list[str] = Field(default_factory=list)
+
+
+class AnalysisResult(BaseModel):
+    summary: str = ""
+    category: str = "general"
+    relevance_score: float = Field(default=0.5, ge=0, le=1)
+    importance_score: float = Field(default=0.5, ge=0, le=1)
+    reasons: list[str] = Field(default_factory=list)

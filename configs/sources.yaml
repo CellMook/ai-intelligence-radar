@@ -1,0 +1,51 @@
+# Edit or add feeds to match your interests. A source failure does not stop the run.
+rss:
+  - id: huggingface_blog
+    name: Hugging Face Blog
+    url: https://huggingface.co/blog/feed.xml
+    category: models_and_tools
+  - id: google_research
+    name: Google Research
+    url: https://blog.research.google/feeds/posts/default?alt=rss
+    category: research
+  - id: arxiv_cs_ai
+    name: arXiv cs.AI
+    url: https://export.arxiv.org/rss/cs.AI
+    category: research
+  - id: langgraph_releases
+    name: LangGraph Releases
+    url: https://github.com/langchain-ai/langgraph/releases.atom
+    category: developer_tools
+
+hackernews:
+  enabled: true
+  queries:
+    - AI agent
+    - LLM
+    - LangGraph
+  max_results_per_query: 20
+
+filters:
+  include_keywords:
+    - artificial intelligence
+    - generative ai
+    - large language model
+    - llm
+    - agent
+    - agentic
+    - langgraph
+    - langchain
+    - qwen
+    - deepseek
+    - openai
+    - anthropic
+    - hugging face
+    - inference
+    - reasoning model
+    - embedding
+    - retrieval augmented generation
+    - rag
+    - transformer
+  exclude_keywords:
+    - casino
+    - sports betting

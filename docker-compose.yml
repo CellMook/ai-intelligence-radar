@@ -1,0 +1,14 @@
+services:
+  radar:
+    build: .
+    container_name: ai-intelligence-radar
+    restart: unless-stopped
+    env_file:
+      - .env
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./data:/app/data
+      - ./configs:/app/configs:ro
