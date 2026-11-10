@@ -1,0 +1,219 @@
+/**
+ * Dashboard for the AI intelligence radar.
+ *
+ * No build step and no network dependencies: Vue is vendored under web/vendor
+ * (MIT, see LICENSE-vue.txt) and everything else here is plain ES module code.
+ * All values are rendered through Vue's escaping or through renderBriefHtml(),
+ * which escapes before applying a small markdown subset.
+ */
+
+import { renderBriefHtml } from "./markdown.js";
+
+const api = "/api/v1";
+
+async function getJson(path) {
+  const response = await fetch(path, { headers: { accept: "application/json" } });
+  if (!response.ok) throw new Error(`${path} → HTTP ${response.status}`);
+  return response.json();
+}
+
+async function postJson(path) {
+  const response = await fetch(path, { method: "POST", headers: { accept: "application/json" } });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(body.detail || `${path} → HTTP ${response.status}`);
+  return body;
+}
+
+const { createApp, ref, computed, onMounted, watch } = Vue;
+
+createApp({
+  setup() {
+    const tab = ref("events");
+    const busy = ref(false);
+    const action = ref("");
+    const actionMessage = ref("");
+    const loadError = ref("");
+
+    const events = ref([]);
+    const articles = ref([]);
+    const runs = ref([]);
+    const unfinished = ref([]);
+    const sourceHealth = ref([]);
+    const healthSummary = ref({ healthy: 0, degraded: 0, backoff: 0, due: 0, sources: 0 });
+    const briefs = ref([]);
+    const brief = ref(null);
+
+    const q = ref("");
+    const category = ref("");
+    const sortBy = ref("recent");
+    const selectedBrief = ref("");
+    const selectedRun = ref("");
+    const clock = ref(new Date().toISOString().slice(0, 16).replace("T", " ") + " UTC");
+
+    async function loadAll() {
+      busy.value = true;
+      loadError.value = "";
+      try {
+        const [eventPage, articlePage, runPage, unfinishedPage, sourcePage, briefIndex] = await Promise.all([
+          getJson(`${api}/events?limit=200&sort=recent`),
+          getJson(`${api}/articles?limit=300`),
+          getJson(`${api}/runs?limit=20`),
+          getJson(`${api}/runs/unfinished`),
+          getJson(`${api}/sources/health`),
+          getJson(`${api}/briefs?limit=30`),
+        ]);
+        events.value = eventPage.items || [];
+        articles.value = articlePage.items || [];
+        runs.value = runPage.items || [];
+        unfinished.value = Array.isArray(unfinishedPage) ? unfinishedPage : unfinishedPage.items || [];
+        sourceHealth.value = sourcePage.items || [];
+        healthSummary.value = sourcePage.summary || healthSummary.value;
+        briefs.value = briefIndex.items || [];
+        if (!selectedBrief.value && briefs.value.length) selectedBrief.value = briefs.value[0].brief_date;
+        if (!selectedRun.value && runs.value.length) selectedRun.value = runs.value[0].run_id;
+        await loadBrief(selectedBrief.value);
+        clock.value = new Date().toISOString().slice(0, 16).replace("T", " ") + " UTC";
+      } catch (error) {
+        loadError.value = error.message;
+      } finally {
+        busy.value = false;
+      }
+    }
+
+    async function loadBrief(date) {
+      if (!date) { brief.value = null; return; }
+      try {
+        brief.value = await getJson(`${api}/briefs/${encodeURIComponent(date)}`);
+      } catch (error) {
+        brief.value = briefs.value.length && date === briefs.value[0].brief_date ? await getJson(`${api}/briefs/latest`) : null;
+      }
+    }
+
+    async function runOnce() {
+      action.value = "run";
+      actionMessage.value = "";
+      try {
+        const result = await postJson(`${api}/runs`);
+        const stats = result.stats || {};
+        actionMessage.value = `运行 ${result.run_id} 完成：原始 ${stats.raw_articles ?? "-"} 条 · 事件 ${stats.events ?? "-"}`;
+        await loadAll();
+      } catch (error) {
+        actionMessage.value = `运行失败：${error.message}`;
+      } finally {
+        action.value = "";
+      }
+    }
+
+    async function resume(runId) {
+      if (!window.confirm(`恢复运行 ${runId}？将从检查点的下一个节点继续。`)) return;
+      action.value = `resume:${runId}`;
+      try {
+        const result = await postJson(`${api}/runs/${encodeURIComponent(runId)}/resume`);
+        actionMessage.value = result.resumed ? `运行 ${runId} 已恢复并完成` : `运行 ${runId} 已完成，无需恢复`;
+        await loadAll();
+      } catch (error) {
+        actionMessage.value = `恢复失败：${error.message}`;
+      } finally {
+        action.value = "";
+      }
+    }
+
+    async function resetSource(sourceId) {
+      try {
+        await postJson(`${api}/sources/reset?source_id=${encodeURIComponent(sourceId)}`);
+        actionMessage.value = `已清除 ${sourceId} 的失败计数，下一轮会重试`;
+        await loadAll();
+      } catch (error) {
+        actionMessage.value = `重置失败：${error.message}`;
+      }
+    }
+
+    const categories = computed(() => {
+      const counts = new Map();
+      for (const event of events.value) counts.set(event.category, (counts.get(event.category) || 0) + 1);
+      return [...counts.entries()]
+        .map(([name, count]) => ({ name, count }))
+        .sort((a, b) => b.count - a.count);
+    });
+
+    const visibleEvents = computed(() => {
+      const needle = q.value.trim().toLowerCase();
+      const filtered = events.value.filter((event) => {
+        if (category.value && event.category !== category.value) return false;
+        if (!needle) return true;
+        return `${event.title} ${event.summary}`.toLowerCase().includes(needle);
+      });
+      return filtered.sort((a, b) =>
+        sortBy.value === "importance"
+          ? b.importance_score - a.importance_score
+          : String(b.last_seen).localeCompare(String(a.last_seen))
+      );
+    });
+
+    const groupedEvents = computed(() => {
+      const groups = [];
+      const index = new Map();
+      for (const event of visibleEvents.value) {
+        const day = String(event.last_seen || "").slice(0, 10) || "未知日期";
+        if (!index.has(day)) {
+          index.set(day, { day, items: [] });
+          groups.push(index.get(day));
+        }
+        index.get(day).items.push(event);
+      }
+      return groups;
+    });
+
+    const articlesByEvent = computed(() => {
+      const map = {};
+      for (const article of articles.value) {
+        if (!article.event_id) continue;
+        (map[article.event_id] ||= []).push(article);
+      }
+      return map;
+    });
+
+    const runsWithLlm = computed(() =>
+      runs.value
+        .filter((run) => run.stats && run.stats.llm)
+        .map((run) => ({ run_id: run.run_id, finished_at: run.finished_at, llm: run.stats.llm, stats: run.stats }))
+    );
+
+    const totals = computed(() => {
+      const sum = { calls: 0, failures: 0, total_tokens: 0, prompt_tokens: 0, completion_tokens: 0, latency_seconds_total: 0, latency_seconds_max: 0, reused: 0, analyzed_now: 0 };
+      for (const run of runsWithLlm.value) {
+        sum.calls += run.llm.calls;
+        sum.failures += run.llm.failures;
+        sum.total_tokens += run.llm.total_tokens;
+        sum.prompt_tokens += run.llm.prompt_tokens;
+        sum.completion_tokens += run.llm.completion_tokens;
+        sum.latency_seconds_total += run.llm.latency_seconds_total;
+        sum.latency_seconds_max = Math.max(sum.latency_seconds_max, run.llm.latency_seconds_max);
+        sum.reused += run.stats.analysis_reused || 0;
+        sum.analyzed_now += run.stats.articles_analyzed_now || 0;
+      }
+      return sum;
+    });
+
+    const maxTokens = computed(() => Math.max(1, ...runsWithLlm.value.map((run) => run.llm.total_tokens)));
+    const pct = (value) => Math.round((value / maxTokens.value) * 100);
+    const selectedRunDetail = computed(() => runsWithLlm.value.find((run) => run.run_id === selectedRun.value)?.llm || null);
+    const briefHtml = computed(() => renderBriefHtml(brief.value?.markdown));
+
+    const backoffSources = computed(() => sourceHealth.value.filter((row) => row.status === "backoff"));
+    const statusClass = (status) => ({ healthy: "ok", degraded: "warn", backoff: "warn", due: "dim" })[status] || "dim";
+
+    watch(selectedBrief, (date) => loadBrief(date));
+    onMounted(loadAll);
+
+    return {
+      vueVersion: Vue.version,
+      tab, busy, action, actionMessage, loadError, clock,
+      events, articles, runs, unfinished, sourceHealth, healthSummary, briefs, brief,
+      q, category, sortBy, selectedBrief, selectedRun,
+      loadAll, runOnce, resume, resetSource, loadBrief,
+      categories, visibleEvents, groupedEvents, articlesByEvent, runsWithLlm, totals, pct,
+      selectedRunDetail, briefHtml, backoffSources, statusClass,
+    };
+  },
+}).mount("#app");

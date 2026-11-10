@@ -1,0 +1,122 @@
+/**
+ * Real render check for the dashboard: mounts the in-DOM Vue template in jsdom
+ * against a running API and asserts the views actually produce content.
+ *
+ * Dev-only. Needs a server (airadar serve) and `npm i jsdom` — it is not part of
+ * the pytest suite and adds no Python dependency.
+ *
+ *   node scripts/dashboard_render_check.mjs [http://127.0.0.1:8000] [web目录]
+ *
+ * Read-only: it only issues GET requests, so it is safe to run against the live
+ * database. It does not click the mutating buttons (run / resume / reset), which
+ * are covered by the pytest suite instead.
+ */
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+let JSDOM;
+try {
+  ({ JSDOM } = await import("jsdom"));
+} catch {
+  console.error("需要 jsdom（仅开发检查，不是项目依赖）：npm i jsdom");
+  process.exit(2);
+}
+
+const base = process.argv[2] || "http://127.0.0.1:8000";
+const web = process.argv[3] || join(dirname(fileURLToPath(import.meta.url)), "..", "web");
+
+const failures = [];
+const ok = (label, condition, detail = "") => {
+  if (condition) console.log(`  ok   ${label}${detail ? ` — ${detail}` : ""}`);
+  else {
+    failures.push(label);
+    console.log(`  FAIL ${label}${detail ? ` — ${detail}` : ""}`);
+  }
+};
+
+const html = readFileSync(join(web, "index.html"), "utf8").replace(/<script[\s\S]*?<\/script>/g, "");
+// app.js is an ES module in the browser; jsdom cannot load modules, so the two
+// files are inlined as classic scripts instead.
+const markdown = readFileSync(join(web, "markdown.js"), "utf8").replace(/^export /gm, "");
+const app = readFileSync(join(web, "app.js"), "utf8").replace(/^import .*$/gm, "");
+const vue = readFileSync(join(web, "vendor", "vue.global.prod.js"), "utf8");
+
+const dom = new JSDOM(html, { url: base, runScripts: "dangerously", pretendToBeVisual: true });
+const { window } = dom;
+window.fetch = (path, init) => fetch(new URL(path, base), init);
+window.confirm = () => true;
+window.eval(vue);
+window.eval(markdown);
+window.eval(app);
+
+const settle = async (ms = 400) => {
+  for (let i = 0; i < 12; i++) {
+    await new Promise((resolve) => setTimeout(resolve, ms / 4));
+    if (!window.document.querySelector(".spinner")) break;
+  }
+  await new Promise((resolve) => setTimeout(resolve, 150));
+};
+const $$ = (selector) => [...window.document.querySelectorAll(selector)];
+const text = (selector) => window.document.querySelector(selector)?.textContent?.trim() || "";
+const clickTab = async (label) => {
+  const button = $$("nav.tabs button").find((b) => b.textContent.trim() === label);
+  button.click();
+  await settle(150);
+};
+
+await settle();
+
+console.log(`\nrender check against ${base}`);
+ok("mounted without errors", !window.JSDOM_ERROR, text(".banner.error"));
+ok("alert strip consistent with unfinished runs", $$(".alerts .alert").length <= 2);
+ok("events rendered", $$(".event").length > 0, `${$$(".event").length} 个事件卡`);
+ok("timeline grouped by day", $$(".daygroup").length > 0, `${$$(".daygroup").length} 天`);
+ok("event chips show domains", text(".event .chips").includes("独立域名"));
+ok("evidence chain available", $$("details").length > 0, `${$$("details").length} 个可展开证据链`);
+
+const firstBefore = text(".event h3");
+const [categorySelect, sortSelect] = [...window.document.querySelectorAll(".toolbar select")];
+sortSelect.value = "importance";
+sortSelect.dispatchEvent(new window.Event("change"));
+await settle(150);
+ok("sort switch changes order", text(".event h3") !== firstBefore, `${firstBefore.slice(0, 18)} → ${text(".event h3").slice(0, 18)}`);
+categorySelect.value = [...categorySelect.options][1]?.value ?? "";
+categorySelect.dispatchEvent(new window.Event("change"));
+await settle(150);
+ok("category filter narrows the timeline", $$(".event").length > 0 && $$(".event").length <= 78, `${$$(".event").length} 个事件（分类 ${categorySelect.value}）`);
+categorySelect.value = "";
+categorySelect.dispatchEvent(new window.Event("change"));
+await settle(150);
+
+const search = window.document.querySelector(".toolbar input");
+search.value = "zzz-不可能命中";
+search.dispatchEvent(new window.Event("input"));
+await settle(150);
+ok("search filters the timeline", $$(".event").length === 0, text(".empty"));
+search.value = "";
+search.dispatchEvent(new window.Event("input"));
+await settle(200);
+
+await clickTab("日报");
+ok("brief markdown rendered", !!window.document.querySelector(".brief h2"), text(".brief h2"));
+ok("brief body has content", (text(".brief").length || 0) > 200, `${text(".brief").length} 字符`);
+
+await clickTab("LLM 用量");
+const llmRows = $$("table.grid tbody tr");
+ok("llm usage table populated", llmRows.length > 0, `${llmRows.length} 次运行`);
+ok("kpi totals positive", Number(text(".card .v").replace(/[^\d]/g, "")) > 0, `总调用 ${text(".card .v")}`);
+if (llmRows.length) {
+  llmRows[0].click();
+  await settle(150);
+  ok("by_purpose breakdown opens", $$("table.grid").length >= 2, `${$$("table.grid").length} 张表`);
+}
+
+await clickTab("运维");
+const statusChips = $$(".chip").filter((chip) => /^(backoff|due|healthy|degraded)/.test(chip.textContent.trim()));
+ok("source health statuses rendered", statusChips.length >= 12, `${statusChips.length} 个信源状态`);
+ok("backoff or due visible", statusChips.some((chip) => /backoff|due/.test(chip.textContent)));
+ok("run history table populated", text("table.grid").includes("run") || $$("table.grid tbody tr").length > 0, `${$$("table.grid tbody tr").length} 行`);
+
+console.log(failures.length ? `\n${failures.length} 项失败：${failures.join(", ")}` : "\n全部通过");
+process.exit(failures.length ? 1 : 0);

@@ -1,0 +1,149 @@
+/* Dashboard styling. No framework, no webfonts: everything renders offline. */
+
+:root {
+  --bg: #0f1216;
+  --panel: #171c23;
+  --panel-2: #1e242d;
+  --line: #2a323d;
+  --text: #e8edf3;
+  --muted: #93a1b1;
+  --accent: #5cc8a8;
+  --warn: #e0a458;
+  --bad: #e2685f;
+  --radius: 10px;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 15px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue",
+    "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+}
+
+[v-cloak] { display: none; }
+
+#app { max-width: 1120px; margin: 0 auto; padding: 20px 18px 60px; }
+
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.9em; }
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.86em; }
+.muted { color: var(--muted); font-size: 0.88em; }
+.bad { color: var(--bad); }
+.note { margin: 4px 0 12px; }
+
+/* top bar */
+.topbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.brand { display: flex; align-items: center; gap: 14px; }
+.brand h1 { margin: 0; font-size: 20px; letter-spacing: 0.02em; }
+.brand .sub { margin: 2px 0 0; color: var(--muted); font-size: 12px; }
+.logo { font-size: 26px; }
+.actions { display: flex; align-items: center; gap: 10px; }
+
+button {
+  font: inherit;
+  background: var(--panel-2);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 7px 12px;
+  cursor: pointer;
+}
+button:hover:not(:disabled) { border-color: var(--accent); }
+button:disabled { opacity: 0.55; cursor: progress; }
+button.ghost { background: transparent; }
+button.link { background: none; border: 0; color: var(--accent); padding: 0 4px; }
+
+.spinner {
+  width: 14px; height: 14px; border-radius: 50%;
+  border: 2px solid var(--line); border-top-color: var(--accent);
+  animation: spin 0.8s linear infinite; display: inline-block;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* alerts */
+.banner, .alert { border-radius: var(--radius); padding: 10px 14px; margin: 14px 0; border: 1px solid var(--line); }
+.banner.error { border-color: var(--bad); color: var(--bad); }
+.alerts .alert { margin: 8px 0; }
+.alert.warn { border-left: 3px solid var(--warn); background: rgba(224, 164, 88, 0.08); }
+.alert.info { border-left: 3px solid var(--accent); background: rgba(92, 200, 168, 0.08); }
+
+/* tabs */
+.tabs { display: flex; gap: 8px; margin: 18px 0 14px; flex-wrap: wrap; }
+.tabs button { background: transparent; }
+.tabs button.on { background: var(--panel-2); border-color: var(--accent); color: var(--text); }
+
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; }
+.panel h3 { margin: 22px 0 8px; font-size: 15px; }
+.panel h3:first-child { margin-top: 0; }
+
+.toolbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; }
+input, select {
+  font: inherit; background: var(--panel-2); color: var(--text);
+  border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px;
+}
+input { min-width: 240px; }
+input:focus, select:focus { outline: none; border-color: var(--accent); }
+
+.empty { color: var(--muted); padding: 26px 6px; text-align: center; }
+
+/* timeline */
+.daygroup { margin-bottom: 22px; }
+.day { font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin: 0 0 10px; }
+.event {
+  background: var(--panel-2); border: 1px solid var(--line);
+  border-radius: var(--radius); padding: 12px 14px; margin-bottom: 10px;
+}
+.ev-head { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
+.ev-head h3 { margin: 0; font-size: 15px; }
+.summary { margin: 6px 0 10px; color: #cbd5e1; }
+details { margin-top: 8px; }
+summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+.links, .reasons { padding-left: 18px; margin: 8px 0; }
+.links li, .reasons li { margin: 4px 0; font-size: 13px; }
+.reasons li { color: var(--muted); }
+
+.chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.chip {
+  font-size: 11px; padding: 2px 8px; border-radius: 999px;
+  border: 1px solid var(--line); color: var(--muted); white-space: nowrap;
+}
+.chip.ok { border-color: rgba(92, 200, 168, 0.5); color: var(--accent); }
+.chip.hot { border-color: rgba(226, 104, 95, 0.5); color: var(--bad); }
+.chip.warn { border-color: rgba(224, 164, 88, 0.55); color: var(--warn); }
+.chip.cat { border-color: rgba(147, 161, 177, 0.4); }
+
+.bar { height: 5px; background: var(--line); border-radius: 999px; overflow: hidden; }
+.bar i { display: block; height: 100%; background: var(--accent); }
+
+/* brief */
+.brief { background: var(--panel-2); border: 1px solid var(--line); border-radius: var(--radius); padding: 6px 20px 16px; }
+.brief h2, .brief h3, .brief h4 { margin: 18px 0 8px; font-size: 16px; }
+.brief p, .brief li { color: #cbd5e1; }
+.brief ul { padding-left: 20px; }
+
+/* kpi cards */
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.card { background: var(--panel-2); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; display: flex; flex-direction: column; gap: 2px; }
+.card .k { color: var(--muted); font-size: 12px; }
+.card .v { font-size: 22px; font-variant-numeric: tabular-nums; }
+
+/* tables */
+table.grid { width: 100%; border-collapse: collapse; font-size: 13px; }
+table.grid th, table.grid td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+table.grid th { color: var(--muted); font-weight: 500; font-size: 12px; }
+table.grid tbody tr:hover { background: rgba(255, 255, 255, 0.03); }
+table.grid tr.sel { outline: 1px solid var(--accent); }
+table.grid td.wide, table.grid th.wide { width: 22%; min-width: 120px; }
+table.grid td.err { color: var(--muted); font-size: 12px; max-width: 240px; }
+.detail { margin-top: 18px; }
+
+.foot { margin-top: 26px; text-align: center; }
+
+@media (max-width: 720px) {
+  .ev-head { flex-direction: column; }
+  table.grid { display: block; overflow-x: auto; white-space: nowrap; }
+}

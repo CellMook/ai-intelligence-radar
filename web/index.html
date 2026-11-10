@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>AI 情报雷达 · 看板</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ctext y='26' font-size='26'%3E%F0%9F%93%A1%3C/text%3E%3C/svg%3E" />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <div id="app" v-cloak>
+      <header class="topbar">
+        <div class="brand">
+          <span class="logo">📡</span>
+          <div>
+            <h1>AI 情报雷达</h1>
+            <p class="sub">本地技术情报流水线 · 数据时间 {{ clock }}</p>
+          </div>
+        </div>
+        <div class="actions">
+          <span v-if="busy" class="spinner" title="加载中"></span>
+          <button class="ghost" @click="loadAll()" :disabled="busy">刷新</button>
+        </div>
+      </header>
+
+      <div v-if="loadError" class="banner error">加载失败：{{ loadError }}</div>
+
+      <div class="alerts" v-if="unfinished.length || backoffSources.length">
+        <div v-if="unfinished.length" class="alert warn">
+          {{ unfinished.length }} 个运行未正常结束（可从断点恢复）
+          <button class="link" @click="tab = 'ops'">去处理</button>
+        </div>
+        <div v-if="backoffSources.length" class="alert info">
+          {{ backoffSources.length }} 个信源处于退避（连续失败 {{ backoffSources[0].consecutive_failures }} 次）
+          <button class="link" @click="tab = 'ops'">查看信源健康</button>
+        </div>
+      </div>
+
+      <nav class="tabs">
+        <button :class="{ on: tab === 'events' }" @click="tab = 'events'">事件时间线</button>
+        <button :class="{ on: tab === 'brief' }" @click="tab = 'brief'">日报</button>
+        <button :class="{ on: tab === 'llm' }" @click="tab = 'llm'">LLM 用量</button>
+        <button :class="{ on: tab === 'ops' }" @click="tab = 'ops'">运维</button>
+      </nav>
+
+      <!-- 事件时间线 -->
+      <section v-if="tab === 'events'" class="panel">
+        <div class="toolbar">
+          <input v-model="q" placeholder="搜索标题或摘要…" />
+          <select v-model="category">
+            <option value="">全部分类</option>
+            <option v-for="c in categories" :key="c.name" :value="c.name">{{ c.name }}（{{ c.count }}）</option>
+          </select>
+          <select v-model="sortBy">
+            <option value="recent">按最近出现</option>
+            <option value="importance">按重要性</option>
+          </select>
+          <span class="muted">{{ visibleEvents.length }} / {{ events.length }} 个事件</span>
+        </div>
+
+        <div v-if="!visibleEvents.length" class="empty">没有匹配的事件。跑一次 <code>airadar run</code> 后再看。</div>
+
+        <div v-for="group in groupedEvents" :key="group.day" class="daygroup">
+          <h2 class="day">{{ group.day }} <span class="muted">· {{ group.items.length }} 个事件</span></h2>
+          <article v-for="ev in group.items" :key="ev.id" class="event">
+            <div class="ev-head">
+              <h3>{{ ev.title || '（无标题）' }}</h3>
+              <div class="chips">
+                <span class="chip cat">{{ ev.category }}</span>
+                <span class="chip" :class="ev.source_count > 1 ? 'ok' : 'dim'">
+                  独立域名 {{ (ev.source_domains || []).length }}
+                </span>
+                <span class="chip" :class="ev.importance_score >= 0.7 ? 'hot' : 'dim'">
+                  重要性 {{ ev.importance_score.toFixed(2) }}
+                </span>
+              </div>
+            </div>
+            <p class="summary">{{ ev.summary }}</p>
+            <div class="bar" :title="'重要性 ' + ev.importance_score">
+              <i :style="{ width: Math.max(3, ev.importance_score * 100) + '%' }"></i>
+            </div>
+            <details v-if="articlesByEvent[ev.id] || (ev.reasons || []).length">
+              <summary>
+                证据链 · {{ (articlesByEvent[ev.id] || []).length }} 篇文章
+                <span class="muted" v-if="(ev.source_domains || []).length">· {{ (ev.source_domains || []).join(' / ') }}</span>
+              </summary>
+              <ul class="links">
+                <li v-for="a in articlesByEvent[ev.id] || []" :key="a.id">
+                  <a :href="a.url" target="_blank" rel="noopener noreferrer">{{ a.title }}</a>
+                  <span class="muted">{{ a.source_name || a.source_id }} · {{ (a.published_at || '').slice(0, 16) }}</span>
+                </li>
+              </ul>
+              <ul class="reasons" v-if="(ev.reasons || []).length">
+                <li v-for="r in ev.reasons" :key="r">{{ r }}</li>
+              </ul>
+            </details>
+          </article>
+        </div>
+      </section>
+
+      <!-- 日报 -->
+      <section v-if="tab === 'brief'" class="panel">
+        <div class="toolbar">
+          <select v-model="selectedBrief">
+            <option v-for="b in briefs" :key="b.brief_date" :value="b.brief_date">{{ b.brief_date }}（{{ b.event_count }} 个事件）</option>
+          </select>
+          <span class="muted" v-if="brief">生成于 {{ brief.generated_at }} · 窗口 {{ brief.window_hours }} 小时</span>
+        </div>
+        <div v-if="!briefs.length" class="empty">还没有日报。日报在每次运行的 brief 节点生成。</div>
+        <div v-else-if="brief" class="brief" v-html="briefHtml"></div>
+      </section>
+
+      <!-- LLM 用量 -->
+      <section v-if="tab === 'llm'" class="panel">
+        <div class="cards">
+          <div class="card"><span class="k">总调用</span><span class="v">{{ totals.calls }}</span><span class="muted">{{ totals.failures }} 次失败</span></div>
+          <div class="card"><span class="k">总 token</span><span class="v">{{ totals.total_tokens }}</span><span class="muted">prompt {{ totals.prompt_tokens }} / completion {{ totals.completion_tokens }}</span></div>
+          <div class="card"><span class="k">模型总耗时</span><span class="v">{{ totals.latency_seconds_total.toFixed(1) }}s</span><span class="muted">单次最长 {{ totals.latency_seconds_max.toFixed(1) }}s</span></div>
+          <div class="card"><span class="k">复用分析</span><span class="v">{{ totals.reused }}</span><span class="muted">本轮新分析 {{ totals.analyzed_now }}</span></div>
+        </div>
+        <p class="muted note">统计口径来自每次运行的 <code>stats.llm</code>（含嵌入与验证调用）；下表为最近 {{ runs.length }} 次运行。</p>
+        <table class="grid">
+          <thead>
+            <tr><th>运行</th><th>结束时间</th><th>调用</th><th>失败</th><th>token</th><th class="wide">占比</th><th>模型耗时</th><th>最长</th></tr>
+          </thead>
+          <tbody>
+            <tr v-for="r in runsWithLlm" :key="r.run_id" :class="{ sel: selectedRun === r.run_id }" @click="selectedRun = r.run_id">
+              <td class="mono">{{ r.run_id }}</td>
+              <td>{{ (r.finished_at || '').slice(0, 16) || '未结束' }}</td>
+              <td>{{ r.llm.calls }}</td>
+              <td :class="{ bad: r.llm.failures }">{{ r.llm.failures }}</td>
+              <td>{{ r.llm.total_tokens }}</td>
+              <td class="wide"><div class="bar"><i :style="{ width: pct(r.llm.total_tokens) + '%' }"></i></div></td>
+              <td>{{ r.llm.latency_seconds_total.toFixed(1) }}s</td>
+              <td>{{ r.llm.latency_seconds_max.toFixed(1) }}s</td>
+            </tr>
+          </tbody>
+        </table>
+        <div v-if="selectedRunDetail" class="detail">
+          <h3>运行 {{ selectedRun }} 的调用构成</h3>
+          <table class="grid">
+            <thead><tr><th>用途</th><th>调用</th><th>失败</th><th>token</th><th>耗时</th></tr></thead>
+            <tbody>
+              <tr v-for="(v, k) in selectedRunDetail.by_purpose" :key="k">
+                <td>{{ k }}</td><td>{{ v.calls }}</td><td :class="{ bad: v.failures }">{{ v.failures }}</td><td>{{ v.total_tokens }}</td><td>{{ v.latency_seconds_total.toFixed(1) }}s</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 运维 -->
+      <section v-if="tab === 'ops'" class="panel">
+        <div class="toolbar">
+          <button @click="runOnce()" :disabled="action">{{ action === 'run' ? '运行中…（采集+分析，可能几十秒）' : '立即运行一次' }}</button>
+          <span class="muted">{{ actionMessage }}</span>
+        </div>
+
+        <h3>未完成的运行（可恢复）</h3>
+        <div v-if="!unfinished.length" class="empty">没有未完成的运行。</div>
+        <table class="grid" v-else>
+          <thead><tr><th>运行</th><th>开始时间</th><th>状态</th><th></th></tr></thead>
+          <tbody>
+            <tr v-for="r in unfinished" :key="r.run_id">
+              <td class="mono">{{ r.run_id }}</td>
+              <td>{{ (r.started_at || '').slice(0, 19) }}</td>
+              <td>{{ r.status }}</td>
+              <td><button class="ghost" @click="resume(r.run_id)" :disabled="action">{{ action === 'resume:' + r.run_id ? '恢复中…' : '从断点恢复' }}</button></td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h3>信源健康</h3>
+        <p class="muted note">连续失败 {{ healthSummary.backoff }} 个信源已退避；退避中的信源在下一轮不会发起请求，也不会累积计数。</p>
+        <table class="grid">
+          <thead><tr><th>信源</th><th>类型</th><th>成功</th><th>失败</th><th>连续</th><th>平均延迟</th><th>状态</th><th>最后错误</th><th></th></tr></thead>
+          <tbody>
+            <tr v-for="s in sourceHealth" :key="s.source_id">
+              <td class="mono">{{ s.source_id }}</td>
+              <td>{{ s.source_type }}</td>
+              <td>{{ s.successes }}</td>
+              <td>{{ s.failures }}</td>
+              <td :class="{ bad: s.consecutive_failures }">{{ s.consecutive_failures }}</td>
+              <td>{{ s.avg_latency_ms == null ? '-' : Math.round(s.avg_latency_ms) + 'ms' }}</td>
+              <td><span class="chip" :class="statusClass(s.status)">{{ s.status }}<template v-if="s.retry_in_seconds"> · {{ Math.ceil(s.retry_in_seconds / 60) }} 分钟</template></span></td>
+              <td class="err">{{ (s.last_error || '').slice(0, 40) }}</td>
+              <td><button class="ghost" @click="resetSource(s.source_id)" :disabled="action">立即重试</button></td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h3>最近运行</h3>
+        <table class="grid">
+          <thead><tr><th>运行</th><th>结束时间</th><th>状态</th><th>原始</th><th>过滤后</th><th>事件</th><th>错误</th></tr></thead>
+          <tbody>
+            <tr v-for="r in runs" :key="r.run_id">
+              <td class="mono">{{ r.run_id }}</td>
+              <td>{{ (r.finished_at || '').slice(0, 16) || '未结束' }}</td>
+              <td><span class="chip" :class="r.status === 'running' ? 'warn' : r.status === 'completed' ? 'ok' : 'dim'">{{ r.status }}</span></td>
+              <td>{{ r.stats.raw_articles == null ? '-' : r.stats.raw_articles }}</td>
+              <td>{{ r.stats.filtered_articles == null ? '-' : r.stats.filtered_articles }}</td>
+              <td>{{ r.stats.events == null ? '-' : r.stats.events }}</td>
+              <td :class="{ bad: r.errors.length }">{{ r.errors.length }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <footer class="foot">
+        <span class="muted">时间均为 UTC · 接口 <a href="/docs">/docs</a> · Vue {{ vueVersion }}（本地内置，无外部依赖）</span>
+      </footer>
+    </div>
+
+    <script src="/vendor/vue.global.prod.js"></script>
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>

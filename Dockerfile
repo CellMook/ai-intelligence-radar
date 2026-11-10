@@ -7,6 +7,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 COPY pyproject.toml README.md ./
 COPY app ./app
 COPY configs ./configs
+COPY web ./web
 RUN pip install --no-cache-dir .
 
 RUN mkdir -p /app/data

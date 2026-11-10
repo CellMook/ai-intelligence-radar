@@ -356,12 +356,15 @@ class Database:
             ).fetchall()
         return [json.loads(row["payload"]) for row in rows]
 
-    def list_events(self, limit: int = 50) -> list[dict[str, Any]]:
+    def list_events(self, limit: int = 50, sort: str = "importance") -> list[dict[str, Any]]:
+        order = {
+            "importance": "importance_score DESC, last_seen DESC",
+            "recent": "last_seen DESC, importance_score DESC",
+        }
+        if sort not in order:
+            raise ValueError(f"unknown event sort: {sort!r}")
         with self.connection() as conn:
-            rows = conn.execute(
-                "SELECT payload FROM events ORDER BY importance_score DESC, last_seen DESC LIMIT ?",
-                (limit,),
-            ).fetchall()
+            rows = conn.execute(f"SELECT payload FROM events ORDER BY {order[sort]} LIMIT ?", (limit,)).fetchall()
         return [json.loads(row["payload"]) for row in rows]
 
     def list_runs(self, limit: int = 20) -> list[dict[str, Any]]:
@@ -411,6 +414,19 @@ class Database:
                 VALUES (?, ?, ?, ?, ?, ?)""",
                 conn_args,
             )
+
+    def get_brief(self, brief_date: str) -> dict[str, Any] | None:
+        with self.connection() as conn:
+            row = conn.execute(
+                """SELECT brief_date, generated_at, window_hours, event_count, markdown, payload
+                   FROM briefs WHERE brief_date = ?""",
+                (brief_date,),
+            ).fetchone()
+        if row is None:
+            return None
+        record = dict(row)
+        record["payload"] = json.loads(record.pop("payload"))
+        return record
 
     def get_latest_brief(self) -> dict[str, Any] | None:
         with self.connection() as conn:

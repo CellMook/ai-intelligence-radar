@@ -8,6 +8,7 @@ class Settings(BaseSettings):
     app_name: str = "AI Intelligence Radar"
     database_url: str = "sqlite:///./data/radar.db"
     sources_config: str = "configs/sources.yaml"
+    dashboard_dir: str = "web"
     request_timeout: float = 20.0
     max_concurrency: int = 4
     llm_concurrency: int = 1
@@ -58,6 +59,17 @@ class Settings(BaseSettings):
         path = Path(self.sources_config)
         if path.is_absolute():
             return path
+        return Path(__file__).resolve().parent.parent / path
+
+    @property
+    def dashboard_path(self) -> Path:
+        """Static dashboard directory; checked against CWD first so containers work."""
+        path = Path(self.dashboard_dir)
+        if path.is_absolute():
+            return path
+        working_copy = Path.cwd() / path
+        if working_copy.is_dir():
+            return working_copy
         return Path(__file__).resolve().parent.parent / path
 
 

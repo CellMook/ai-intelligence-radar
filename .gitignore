@@ -7,3 +7,8 @@ __pycache__/
 data/
 *.db
 .DS_Store
+
+# dev-only: jsdom for scripts/dashboard_render_check.mjs
+node_modules/
+package.json
+package-lock.json

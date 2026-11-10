@@ -21,6 +21,7 @@ A local-first technology intelligence pipeline built with **LangGraph**, SQLite,
 - SQLite persistence for articles, events, runs, and briefs.
 - FastAPI endpoints for health, articles, events, briefs, and triggering a run.
 - Built-in fixed-interval scheduler (`airadar schedule`) with graceful SIGINT/SIGTERM shutdown.
+- Web dashboard served by the same FastAPI process at `/`: event timeline with evidence chains, daily brief history, per-run LLM usage, and operations (resume unfinished runs, retry sources in backoff, trigger a run). No build step and no CDN — Vue is vendored under `web/vendor/` (MIT).
 - Pytest coverage for URL normalization, filtering, clustering, the URL guard, brief rendering/storage, offline end-to-end graph runs, checkpoint resume after a mid-run crash, and source health backoff.
 
 ## Architecture
@@ -159,15 +160,31 @@ Open `http://127.0.0.1:8000/docs`.
 |---|---|---|
 | GET | `/api/v1/health` | Database and record counts |
 | GET | `/api/v1/articles?limit=50` | Recent articles |
-| GET | `/api/v1/events?limit=50` | Ranked events |
+| GET | `/api/v1/events?limit=50&sort=importance\|recent` | Ranked events, or newest first for the timeline |
 | GET | `/api/v1/runs?limit=20` | Recent execution history |
 | GET | `/api/v1/briefs?limit=20` | Daily brief index |
 | GET | `/api/v1/briefs/latest` | Latest daily brief (markdown + payload) |
+| GET | `/api/v1/briefs/{brief_date}` | One brief by date label |
 | POST | `/api/v1/runs` | Trigger one collection and analysis run |
 | GET | `/api/v1/runs/unfinished` | Runs that never recorded an end (resume candidates) |
 | POST | `/api/v1/runs/{run_id}/resume` | Resume an interrupted run from its checkpoint |
 | GET | `/api/v1/sources/health` | Per-source counters, latency and the backoff decision |
 | POST | `/api/v1/sources/reset?source_id=` | Clear one source's counters (or all, when omitted) |
+
+### Dashboard
+
+`airadar serve` also serves a single-page dashboard at `http://127.0.0.1:8000/` (the API stays under `/api/v1`, docs at `/docs`):
+
+| 标签页 | 内容 |
+|---|---|
+| 事件时间线 | 按 `last_seen` 分组的事件卡，含重要性条、独立域名数、分类筛选、关键词搜索，以及展开后的证据链（该事件下的文章链接与模型给出的判断理由） |
+| 日报 | 按日期切换历史日报，渲染 brief 的 Markdown（转义优先的内置渲染器，不引入第三方 Markdown 库） |
+| LLM 用量 | 各次运行的调用数、失败数、prompt/completion token、模型总耗时与最长单次耗时，点击一行看 `by_purpose` 构成 |
+| 运维 | 未完成运行的「从断点恢复」、信源健康表（状态、连续失败、平均延迟、退避剩余时间、「立即重试」）、最近运行列表、「立即运行一次」 |
+
+页面顶部会在有未完成运行或信源退避时给出提示条。所有数据来自上表接口，读写操作（恢复、重置、立即运行）都需要确认后才发出。
+
+`web/` 是纯静态文件：`index.html` + `app.js` + `markdown.js` + `styles.css`，加 `web/vendor/vue.global.prod.js`（Vue 3.5.13，MIT，许可证同目录）。没有 Node/npm 构建步骤，也不需要外网；改动 `web/` 后刷新页面即可生效。
 
 ## 7. Daily brief and scheduling
 
@@ -186,6 +203,17 @@ On a bare Linux server, `systemd` timers are also fine (`ExecStart=/path/.venv/b
 ```bash
 pytest -q
 ```
+
+69 个测试覆盖：URL 规范化与去重、关键词过滤（词边界）、SSRF 守卫、五种信源解析与配置错误隔离、嵌入语义链接与阈值判定、日报渲染与存储、每次运行的 LLM 用量统计、检查点断点续跑（含模拟崩溃后 collect 不重跑）、信源健康计数与退避、看板静态资源与相关接口（含转义优先的 Markdown 渲染器，装了 node 时直接执行）。
+
+看板还有一份可选的浏览器级渲染检查（jsdom 挂载真实 Vue 组件，打到运行中的服务，只发 GET）：
+
+```bash
+airadar serve --port 8000 &      # 先起服务
+npm i jsdom                      # 仅开发检查，不是项目依赖
+node scripts/dashboard_render_check.mjs http://127.0.0.1:8000
+```
+它在真实数据上验证 17 项：事件卡与按天分组、排序/分类/搜索联动、证据链展开、日报渲染、LLM 用量表与 `by_purpose` 明细、信源状态。没装 jsdom 时会直接提示并退出码 2。
 
 ## 9. Docker
 
@@ -207,12 +235,14 @@ The Compose file starts two services: `radar` (API on port 8000) and `scheduler`
 5. The database schema is intentionally small; migrations and retention policies are not included yet.
 6. The LLM fallback catches per-item errors and continues, but prompt-injection defenses and source-content trust boundaries need further hardening.
 7. API authentication, authorization, and rate limiting are not included. Do not expose the API directly to the public internet.
-8. GitHub collection is unauthenticated by default (60 requests/hour per IP) and Reddit rejects many datacenter IP ranges, so those two classes may record isolation errors until `GITHUB_TOKEN` is set or the network changes. Collection stays correct in the meantime — the other sources still complete the run.
+8. GitHub collection is unauthenticated by default (60 requests/hour per IP) and Reddit rejects many datacenter IP ranges, so those two classes may record isolation errors until `GITHUB_TOKEN` is set or the network changes. Collection stays correct in the meantime — the other sources still complete the run. Source health now makes this visible and stops the repeated timeouts from costing time (`airadar sources`).
+9. The dashboard inherits limitation 7: it has no login, and its buttons call the mutating endpoints (trigger a run, resume a run, reset a source). Bind it to localhost or a private network. It also loads at most 200 events and 300 articles per refresh and does not poll — press 刷新 to reload.
 
 ## Optional settings
 
 | Variable | Default | Purpose |
 |---|---|---|
+| `DASHBOARD_DIR` | `web` | Static dashboard directory served at `/`; set to a missing directory to disable the dashboard |
 | `SSRF_GUARD` | `true` | Reject feed URLs that are non-http(s) or resolve to non-public addresses |
 | `EVENT_LINK_DAYS` | `14` | How far back new clusters may link to stored events by article-ID overlap |
 | `REANALYZE_KNOWN_ARTICLES` | `false` | When `false`, articles already in the database reuse their stored analysis instead of triggering new model calls |
@@ -248,8 +278,15 @@ It embeds stored articles and prints the similarity distribution plus the highes
 - Run the semantic pass before/alongside the title pass so version-distinct near-identical titles can be model-checked instead of merged blindly.
 - Add human approval interrupts (`interrupt_after`) on the expensive or irreversible nodes, now that checkpoints make a paused run resumable.
 - Add evaluation datasets plus precision/recall reports for filtering and clustering (source health counters are in place; ranking quality is not yet measured).
-- Add a Vue dashboard for the event timeline, the daily brief, and LLM usage; `runs/unfinished` and `sources/health` already provide the "needs attention" signals.
+- Add a read-only role or a simple token to the dashboard's mutating endpoints (trigger run, resume, source reset), since the API has no auth.
+- Poll or push dashboard updates (SSE) and paginate the timeline beyond the current 200-event window.
 
 ## License
 
-MIT. If you port code from other MIT-licensed projects, retain their original copyright and license notices. This starter currently provides a fresh implementation and does not vendor their source files.
+MIT. If you port code from other MIT-licensed projects, retain their original copyright and license notices.
+
+Vendored third-party file (needed because the dashboard must work offline):
+
+| File | Project | License |
+|---|---|---|
+| `web/vendor/vue.global.prod.js` | Vue 3.5.13 (runtime + template compiler, production build) | MIT — full text in `web/vendor/LICENSE-vue.txt` |

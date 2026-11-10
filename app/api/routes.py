@@ -1,4 +1,5 @@
 from datetime import UTC
+from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Query
 
@@ -30,8 +31,12 @@ async def articles(limit: int = Query(default=50, ge=1, le=500)):
 
 
 @router.get("/events")
-async def events(limit: int = Query(default=50, ge=1, le=500)):
-    return {"items": _db().list_events(limit=limit)}
+async def events(
+    limit: int = Query(default=50, ge=1, le=500),
+    sort: Literal["importance", "recent"] = Query(default="importance"),
+):
+    """Events for the dashboard: ranked by importance, or newest first for a timeline."""
+    return {"items": _db().list_events(limit=limit, sort=sort)}
 
 
 @router.get("/runs")
@@ -49,6 +54,15 @@ async def latest_brief():
     brief = _db().get_latest_brief()
     if brief is None:
         raise HTTPException(status_code=404, detail="No brief generated yet")
+    return brief
+
+
+@router.get("/briefs/{brief_date}")
+async def brief_by_date(brief_date: str):
+    """One brief by its date label, so the dashboard can page through history."""
+    brief = _db().get_brief(brief_date)
+    if brief is None:
+        raise HTTPException(status_code=404, detail=f"No brief for {brief_date}")
     return brief
 
 
