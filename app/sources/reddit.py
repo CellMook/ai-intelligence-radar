@@ -64,6 +64,8 @@ class RedditSource(BaseSource):
     isolation in collect turns that into a recorded error, not a failed run.
     """
 
+    source_type = "reddit"
+
     def __init__(self, subreddit: str, sort: str = "hot", limit: int = 15, timeout: float = 20.0) -> None:
         if not SUBREDDIT_RE.match(subreddit):
             raise ValueError(f"invalid subreddit name: {subreddit!r}")

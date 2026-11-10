@@ -10,6 +10,8 @@ from app.sources.base import BaseSource
 
 
 class HackerNewsSource(BaseSource):
+    source_type = "hackernews"
+
     def __init__(
         self,
         query: str,

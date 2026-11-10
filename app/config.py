@@ -22,6 +22,11 @@ class Settings(BaseSettings):
     brief_timezone: str = "UTC"
     schedule_interval_minutes: int = 360
 
+    # Source health: after this many consecutive failures a source is skipped for
+    # backoff_seconds, so a permanently unreachable feed stops costing a timeout each run.
+    source_backoff_after_failures: int = 3
+    source_backoff_seconds: int = 3600
+
     github_token: str = ""
 
     # Semantic event linking (embedding model is usually served separately from the chat model).
@@ -31,8 +36,8 @@ class Settings(BaseSettings):
     embedding_model: str = ""
     embedding_timeout: float = 30.0
     embedding_batch_size: int = 16
-    semantic_auto_threshold: float = 0.86  # at or above: link without asking the model
-    semantic_review_threshold: float = 0.60  # between review and auto: ask the model
+    semantic_auto_threshold: float = 0.98  # at or above: link without asking the model
+    semantic_review_threshold: float = 0.65  # between review and auto: ask the model
     semantic_max_review_pairs: int = 30  # cap on model-verifier questions per run
 
     llm_enabled: bool = False

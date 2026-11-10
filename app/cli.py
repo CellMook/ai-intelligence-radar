@@ -10,7 +10,10 @@ import uvicorn
 
 from app.config import get_settings
 from app.graph.workflow import get_graph, run_config
+from app.sources.health import health_report
 from app.storage.database import Database
+
+ALL_SOURCES = "__all__"  # sentinel for `airadar sources --reset` without an id
 
 
 async def run_once() -> None:
@@ -68,6 +71,13 @@ def _print_run(run_id: str, result: dict) -> None:
             f"(prompt {llm['prompt_tokens']} / completion {llm['completion_tokens']}), "
             f"{llm['latency_seconds_total']:.1f}s total, max {llm['latency_seconds_max']:.1f}s"
         )
+    configured = stats.get("sources_configured")
+    if configured is not None:
+        parked = stats.get("sources_in_backoff", 0)
+        line = f"Sources: {configured} configured, {stats.get('sources_active', configured)} fetched"
+        if parked:
+            line += f", {parked} in backoff（airadar sources 查看详情）"
+        print(line)
     print(f"Stats: {stats}")
     if result.get("errors"):
         print(f"Warnings/errors: {len(result['errors'])}")
@@ -88,6 +98,18 @@ async def run_schedule() -> None:
     if unfinished:
         ids = ", ".join(str(row["run_id"]) for row in unfinished)
         print(f"提示：{len(unfinished)} 个运行未正常结束（{ids}）；可用 airadar resume <run_id> 从断点恢复")
+    parked = [
+        row
+        for row in health_report(
+            Database(settings.database_url).get_source_health(),
+            after_failures=settings.source_backoff_after_failures,
+            backoff_seconds=settings.source_backoff_seconds,
+        )
+        if row["status"] == "backoff"
+    ]
+    if parked:
+        ids = ", ".join(str(row["source_id"]) for row in parked[:5])
+        print(f"提示：{len(parked)} 个信源处于退避中（{ids}）；airadar sources --reset <id> 可立即重试")
     while not stop.is_set():
         started = time.monotonic()
         try:
@@ -102,6 +124,41 @@ async def run_schedule() -> None:
     print("Scheduler stopped")
 
 
+def sources_command(reset_source: str | None = None, reset_all: bool = False) -> None:
+    """Print source health, and optionally clear counters to retry immediately."""
+    settings = get_settings()
+    database = Database(settings.database_url)
+    database.initialize()
+
+    if reset_all:
+        print(f"已清空 {database.reset_source_health()} 条信源健康计数，下一轮全部重试")
+    elif reset_source:
+        removed = database.reset_source_health(reset_source)
+        if removed == 0:
+            print(f"没有找到信源 {reset_source} 的健康记录")
+            return
+        print(f"已清除信源 {reset_source} 的失败计数与退避")
+
+    report = health_report(
+        database.get_source_health(),
+        after_failures=settings.source_backoff_after_failures,
+        backoff_seconds=settings.source_backoff_seconds,
+    )
+    if not report:
+        print("还没有信源健康记录（先跑一次 airadar run）。")
+        return
+    print(f"{'SOURCE':38} {'TYPE':11} {'OK':>4} {'FAIL':>4} {'CONSEC':>6} {'AVG_MS':>8}  STATUS")
+    for row in report:
+        average = f"{row['avg_latency_ms']:.0f}" if row["avg_latency_ms"] is not None else "-"
+        suffix = f"（{row['retry_in_seconds']}s 后重试）" if row["status"] == "backoff" else ""
+        print(
+            f"{row['source_id'][:38]:38} {row['source_type']:11} {row['successes']:>4} {row['failures']:>4} "
+            f"{row['consecutive_failures']:>6} {average:>8}  {row['status']}{suffix}"
+        )
+        if row["last_error"]:
+            print(f"    last_error: {str(row['last_error'])[:120]}")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="airadar")
     subparsers = parser.add_subparsers(dest="command", required=True)
@@ -109,6 +166,15 @@ def main() -> None:
     subparsers.add_parser("schedule", help="Run the pipeline on SCHEDULE_INTERVAL_MINUTES until stopped")
     resume = subparsers.add_parser("resume", help="Resume an interrupted run from its last completed node")
     resume.add_argument("run_id", nargs="?", default=None, help="Run id to resume (default: newest unfinished run)")
+    sources = subparsers.add_parser("sources", help="Show per-source health, failures and backoff state")
+    sources.add_argument(
+        "--reset",
+        metavar="SOURCE_ID",
+        nargs="?",
+        const=ALL_SOURCES,
+        default=None,
+        help="Clear counters so backoff stops (one source id, or all sources when the id is omitted)",
+    )
     serve = subparsers.add_parser("serve", help="Start the HTTP API")
     serve.add_argument("--host", default="0.0.0.0")
     serve.add_argument("--port", type=int, default=8000)
@@ -120,6 +186,13 @@ def main() -> None:
         asyncio.run(run_schedule())
     elif args.command == "resume":
         asyncio.run(resume_once(args.run_id))
+    elif args.command == "sources":
+        if args.reset == ALL_SOURCES:
+            sources_command(reset_all=True)
+        elif args.reset:
+            sources_command(reset_source=args.reset)
+        else:
+            sources_command()
     elif args.command == "serve":
         uvicorn.run("app.main:app", host=args.host, port=args.port, reload=False)
 

@@ -23,6 +23,7 @@ def hermetic_settings(tmp_path, monkeypatch):
     for key, value in HERMETIC_ENV.items():
         monkeypatch.setenv(key, value)
     monkeypatch.setenv("CHECKPOINT_PATH", str(tmp_path / "checkpoints.db"))
+    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path / 'radar.db'}")
     clear_graph_cache()
     get_settings.cache_clear()
     yield

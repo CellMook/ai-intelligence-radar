@@ -22,6 +22,7 @@ from app.security import ensure_public_http_url
 from app.sources.arxiv import ArxivSource
 from app.sources.github import GitHubSource
 from app.sources.hackernews import HackerNewsSource
+from app.sources.health import backoff_seconds_left
 from app.sources.reddit import RedditSource
 from app.sources.rss import RSSSource
 from app.storage.database import Database
@@ -129,25 +130,99 @@ async def collect_node(state: RadarState) -> dict[str, Any]:
 
     semaphore = asyncio.Semaphore(max(1, settings.max_concurrency))
 
-    async def fetch_one(source: Any) -> list[Article]:
+    # Source health: a source that keeps failing is skipped until its backoff expires,
+    # so one permanently unreachable feed stops costing a full timeout on every run.
+    database = Database(settings.database_url)
+    try:
+        await asyncio.to_thread(database.initialize)
+        health_rows = await asyncio.to_thread(database.get_source_health_map)
+    except Exception as exc:  # noqa: BLE001 - health tracking must never block collection
+        health_rows = {}
+        errors.append({"source": "health", "error": f"read failed: {type(exc).__name__}: {exc}"})
+
+    now = datetime.now(UTC)
+    active_sources: list[Any] = []
+    backoff: list[dict[str, Any]] = []
+    for source in sources:
+        wait = backoff_seconds_left(
+            health_rows.get(source.source_id),
+            after_failures=settings.source_backoff_after_failures,
+            backoff_seconds=settings.source_backoff_seconds,
+            now=now,
+        )
+        if wait:
+            backoff.append(
+                {
+                    "source": source.source_id,
+                    "consecutive_failures": health_rows[source.source_id]["consecutive_failures"],
+                    "retry_in_seconds": wait,
+                }
+            )
+        else:
+            active_sources.append(source)
+
+    async def fetch_one(source: Any) -> tuple[Any, list[Article], str | None, float]:
         feed_url = getattr(source, "url", None)
         if settings.ssrf_guard and feed_url:
             try:
                 await ensure_public_http_url(feed_url)
             except ValueError as exc:
-                errors.append({"source": source.source_id, "error": f"unsafe_feed_url: {exc}"})
-                return []
+                return source, [], f"unsafe_feed_url: {exc}", 0.0
         async with semaphore:
+            started = time.perf_counter()
             try:
-                return await source.fetch()
+                fetched = await source.fetch()
             except Exception as exc:  # noqa: BLE001 - source isolation is intentional
-                errors.append({"source": source.source_id, "error": f"{type(exc).__name__}: {exc}"})
-                return []
+                return source, [], f"{type(exc).__name__}: {exc}", (time.perf_counter() - started) * 1000
+            return source, fetched, None, (time.perf_counter() - started) * 1000
 
-    batches = await asyncio.gather(*(fetch_one(source) for source in sources))
-    articles = [article.model_dump(mode="json") for batch in batches for article in batch]
+    outcomes = await asyncio.gather(*(fetch_one(source) for source in active_sources))
+
+    source_results = [
+        {
+            "source": source.source_id,
+            "status": "ok" if error is None else "error",
+            "articles": len(fetched),
+            "latency_ms": round(latency_ms, 1),
+        }
+        for source, fetched, error, latency_ms in outcomes
+    ]
+    source_results.extend(
+        {"source": item["source"], "status": "backoff", "articles": 0, "latency_ms": 0.0} for item in backoff
+    )
+    for source, _, error, _ in outcomes:
+        if error:
+            errors.append({"source": source.source_id, "error": error})
+
+    def record_health() -> None:
+        for source, fetched, error, latency_ms in outcomes:
+            database.record_source_result(
+                source.source_id,
+                getattr(source, "source_type", "other"),
+                ok=error is None,
+                latency_ms=latency_ms,
+                articles=len(fetched),
+                error=error,
+            )
+
+    try:
+        await asyncio.to_thread(record_health)
+    except Exception as exc:  # noqa: BLE001 - health tracking must never block collection
+        errors.append({"source": "health", "error": f"record failed: {type(exc).__name__}: {exc}"})
+
+    articles = [article.model_dump(mode="json") for _, batch, _, _ in outcomes for article in batch]
     stats = dict(state.get("stats", {}))
-    stats.update({"sources_configured": len(sources), "raw_articles": len(articles)})
+    stats.update(
+        {
+            "sources_configured": len(sources),
+            "sources_active": len(active_sources),
+            "sources_in_backoff": len(backoff),
+            "source_results": source_results,
+            "raw_articles": len(articles),
+        }
+    )
+    if backoff:
+        stats["source_backoff"] = backoff
     return {"articles": articles, "errors": errors, "stats": stats}
 
 

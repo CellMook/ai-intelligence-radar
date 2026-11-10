@@ -74,6 +74,7 @@ class ArxivSource(BaseSource):
     """Fetches recent papers for one arXiv category via the official Atom API."""
 
     API_URL = "https://export.arxiv.org/api/query"
+    source_type = "arxiv"
 
     def __init__(self, category: str, max_results: int = 20, timeout: float = 25.0) -> None:
         if not CATEGORY_RE.match(category):

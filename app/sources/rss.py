@@ -25,6 +25,8 @@ def _parse_date(entry: Any) -> datetime | None:
 
 
 class RSSSource(BaseSource):
+    source_type = "rss"
+
     def __init__(
         self,
         source_id: str,

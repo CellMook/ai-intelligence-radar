@@ -17,10 +17,11 @@ A local-first technology intelligence pipeline built with **LangGraph**, SQLite,
 - Basic SSRF guard for configured feed URLs (scheme allow-list plus public-address check before the request).
 - A daily brief node that regenerates a Chinese Markdown brief per run (Qwen-written trend commentary when enabled, deterministic rules otherwise) and stores it in the database.
 - Durable runs: every node writes a LangGraph checkpoint to SQLite (`data/checkpoints.db`), each run is a checkpoint thread, and `airadar resume <run_id>` continues an interrupted run from its next node instead of collecting and analysing again. Runs that never finished stay visible in the `runs` table.
+- Source health: per-source success/failure counters, latency, article counts and last error in the `source_health` table, plus automatic backoff — a source that fails `SOURCE_BACKOFF_AFTER_FAILURES` times in a row is skipped for `SOURCE_BACKOFF_SECONDS` instead of burning a request timeout every run.
 - SQLite persistence for articles, events, runs, and briefs.
 - FastAPI endpoints for health, articles, events, briefs, and triggering a run.
 - Built-in fixed-interval scheduler (`airadar schedule`) with graceful SIGINT/SIGTERM shutdown.
-- Pytest coverage for URL normalization, filtering, clustering, the URL guard, brief rendering/storage, and an offline end-to-end graph run with two consecutive runs.
+- Pytest coverage for URL normalization, filtering, clustering, the URL guard, brief rendering/storage, offline end-to-end graph runs, checkpoint resume after a mid-run crash, and source health backoff.
 
 ## Architecture
 
@@ -105,6 +106,18 @@ Edit `configs/sources.yaml`. Five source classes are configured in separate bloc
 
 A failed source is recorded in the run's `errors` and does not stop other sources, and an invalid entry (malformed repo name, bad arXiv category) is recorded as a `config` error instead of aborting collection.
 
+### Source health and backoff
+
+Every fetch outcome is recorded per source id (successes, failures, consecutive failures, last error, last/average latency, articles collected). After `SOURCE_BACKOFF_AFTER_FAILURES` consecutive failures the collect node skips that source until `SOURCE_BACKOFF_SECONDS` have passed, which keeps a feed that is blocked or dead on your network from costing a full timeout on every run:
+
+```bash
+airadar sources                     # counters + status (healthy / degraded / backoff / due)
+airadar sources --reset reddit:LocalLLaMA   # clear one source's counters so it is retried next run
+airadar sources --reset             # clear all counters
+```
+
+(`GET /api/v1/sources/health` and `POST /api/v1/sources/reset?source_id=...` expose the same thing; the id goes in a query parameter because source ids contain `:` and `/`.) Skipping does not change the counters — the streak neither grows nor resets while a source is parked.
+
 The included feed URLs are starter examples, not a guarantee that every upstream feed will remain available. Check each source's current feed URL and usage policy before production use.
 
 ## 5. Run once
@@ -153,6 +166,8 @@ Open `http://127.0.0.1:8000/docs`.
 | POST | `/api/v1/runs` | Trigger one collection and analysis run |
 | GET | `/api/v1/runs/unfinished` | Runs that never recorded an end (resume candidates) |
 | POST | `/api/v1/runs/{run_id}/resume` | Resume an interrupted run from its checkpoint |
+| GET | `/api/v1/sources/health` | Per-source counters, latency and the backoff decision |
+| POST | `/api/v1/sources/reset?source_id=` | Clear one source's counters (or all, when omitted) |
 
 ## 7. Daily brief and scheduling
 
@@ -205,6 +220,8 @@ The Compose file starts two services: `radar` (API on port 8000) and `scheduler`
 | `BRIEF_MAX_EVENTS` | `15` | Maximum events listed in the daily brief |
 | `BRIEF_TIMEZONE` | `UTC` | Timezone used for the brief's date label (for example `Asia/Shanghai`) |
 | `SCHEDULE_INTERVAL_MINUTES` | `360` | Interval between runs in `airadar schedule` (minimum 15) |
+| `SOURCE_BACKOFF_AFTER_FAILURES` | `3` | Consecutive failures before a source is skipped; `0` disables backoff |
+| `SOURCE_BACKOFF_SECONDS` | `3600` | How long a failing source stays skipped before it is retried |
 | `LLM_MAX_TOKENS` | `1024` | Completion cap per model call; the main cost guard for local inference |
 | `CHECKPOINT_ENABLED` | `true` | Persist LangGraph checkpoints so runs are resumable |
 | `CHECKPOINT_PATH` | `data/checkpoints.db` | SQLite file for checkpoints (separate from the main database) |
@@ -230,8 +247,8 @@ It embeds stored articles and prints the similarity distribution plus the highes
 - Move event vectors into a proper vector index (or sqlite-vec) once the corpus outgrows in-process cosine comparison.
 - Run the semantic pass before/alongside the title pass so version-distinct near-identical titles can be model-checked instead of merged blindly.
 - Add human approval interrupts (`interrupt_after`) on the expensive or irreversible nodes, now that checkpoints make a paused run resumable.
-- Add source health metrics, evaluation datasets, and precision/recall reports.
-- Add scheduled execution and a Vue dashboard after the pipeline quality is measurable.
+- Add evaluation datasets plus precision/recall reports for filtering and clustering (source health counters are in place; ranking quality is not yet measured).
+- Add a Vue dashboard for the event timeline, the daily brief, and LLM usage; `runs/unfinished` and `sources/health` already provide the "needs attention" signals.
 
 ## License
 

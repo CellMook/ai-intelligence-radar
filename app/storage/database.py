@@ -77,6 +77,21 @@ class Database:
                     payload TEXT NOT NULL
                 );
 
+                CREATE TABLE IF NOT EXISTS source_health (
+                    source_id TEXT PRIMARY KEY,
+                    source_type TEXT NOT NULL DEFAULT 'other',
+                    successes INTEGER NOT NULL DEFAULT 0,
+                    failures INTEGER NOT NULL DEFAULT 0,
+                    consecutive_failures INTEGER NOT NULL DEFAULT 0,
+                    last_success_at TEXT,
+                    last_failure_at TEXT,
+                    last_error TEXT,
+                    last_latency_ms REAL,
+                    avg_latency_ms REAL,
+                    articles_total INTEGER NOT NULL DEFAULT 0,
+                    updated_at TEXT
+                );
+
                 CREATE TABLE IF NOT EXISTS article_vectors (
                     article_id TEXT PRIMARY KEY,
                     model TEXT NOT NULL,
@@ -250,6 +265,88 @@ class Database:
         with self.connection() as conn:
             conn.executemany("DELETE FROM events WHERE id = ?", [(event_id,) for event_id in ids])
             conn.executemany("DELETE FROM event_vectors WHERE event_id = ?", [(event_id,) for event_id in ids])
+
+    def record_source_result(
+        self,
+        source_id: str,
+        source_type: str,
+        *,
+        ok: bool,
+        latency_ms: float | None,
+        articles: int = 0,
+        error: str | None = None,
+    ) -> None:
+        """Accumulate one fetch outcome per source so a dead feed becomes visible."""
+        now = datetime.now(UTC).isoformat()
+        with self.connection() as conn:
+            row = conn.execute(
+                """SELECT successes, failures, consecutive_failures, avg_latency_ms,
+                          last_success_at, last_failure_at, last_error
+                   FROM source_health WHERE source_id = ?""",
+                (source_id,),
+            ).fetchone()
+            successes = row["successes"] if row else 0
+            failures = row["failures"] if row else 0
+            consecutive = row["consecutive_failures"] if row else 0
+            avg_latency = row["avg_latency_ms"] if row else None
+            attempts = successes + failures
+            if latency_ms is not None:
+                avg_latency = latency_ms if avg_latency is None else (avg_latency * attempts + latency_ms) / (attempts + 1)
+            if ok:
+                successes, consecutive = successes + 1, 0
+                last_success_at, last_failure_at, last_error = now, (row["last_failure_at"] if row else None), (row["last_error"] if row else None)
+            else:
+                failures, consecutive = failures + 1, consecutive + 1
+                last_success_at, last_failure_at, last_error = (row["last_success_at"] if row else None), now, error
+
+            conn.execute(
+                """INSERT INTO source_health
+                   (source_id, source_type, successes, failures, consecutive_failures,
+                    last_success_at, last_failure_at, last_error, last_latency_ms, avg_latency_ms,
+                    articles_total, updated_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                   ON CONFLICT(source_id) DO UPDATE SET
+                     source_type = excluded.source_type,
+                     successes = excluded.successes,
+                     failures = excluded.failures,
+                     consecutive_failures = excluded.consecutive_failures,
+                     last_success_at = excluded.last_success_at,
+                     last_failure_at = excluded.last_failure_at,
+                     last_error = excluded.last_error,
+                     last_latency_ms = excluded.last_latency_ms,
+                     avg_latency_ms = excluded.avg_latency_ms,
+                     articles_total = source_health.articles_total + excluded.articles_total,
+                     updated_at = excluded.updated_at""",
+                (
+                    source_id, source_type, successes, failures, consecutive,
+                    last_success_at, last_failure_at, last_error, latency_ms, avg_latency,
+                    articles, now,
+                ),
+            )
+
+    def get_source_health(self) -> list[dict[str, Any]]:
+        """Per-source counters, worst (most consecutive failures) first."""
+        with self.connection() as conn:
+            rows = conn.execute(
+                """SELECT source_id, source_type, successes, failures, consecutive_failures,
+                          last_success_at, last_failure_at, last_error, last_latency_ms, avg_latency_ms,
+                          articles_total, updated_at
+                   FROM source_health
+                   ORDER BY consecutive_failures DESC, failures DESC, source_id"""
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def get_source_health_map(self) -> dict[str, dict[str, Any]]:
+        return {str(row["source_id"]): row for row in self.get_source_health()}
+
+    def reset_source_health(self, source_id: str | None = None) -> int:
+        """Clear counters so a repaired source is retried immediately. Returns rows removed."""
+        with self.connection() as conn:
+            if source_id:
+                cursor = conn.execute("DELETE FROM source_health WHERE source_id = ?", (source_id,))
+            else:
+                cursor = conn.execute("DELETE FROM source_health")
+            return cursor.rowcount
 
     def list_articles(self, limit: int = 50) -> list[dict[str, Any]]:
         with self.connection() as conn:

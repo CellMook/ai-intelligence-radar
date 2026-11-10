@@ -56,6 +56,8 @@ class GitHubSource(BaseSource):
     to raise it to 5000/hour when many repos are watched.
     """
 
+    source_type = "github"
+
     def __init__(self, repo: str, max_releases: int = 3, timeout: float = 20.0, token: str = "") -> None:
         if not REPO_RE.match(repo):
             raise ValueError(f"invalid GitHub repo (expected owner/name): {repo!r}")

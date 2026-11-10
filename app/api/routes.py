@@ -4,6 +4,7 @@ from fastapi import APIRouter, HTTPException, Query
 
 from app.config import get_settings
 from app.graph.workflow import get_graph, run_config
+from app.sources.health import health_report
 from app.storage.database import Database
 
 router = APIRouter()
@@ -95,3 +96,33 @@ async def resume_run(run_id: str):
         "stats": result.get("stats", {}),
         "errors": result.get("errors", []),
     }
+
+
+@router.get("/sources/health")
+def sources_health():
+    """Per-source counters plus the backoff decision the collect node will apply."""
+    settings = get_settings()
+    report = health_report(
+        _db().get_source_health(),
+        after_failures=settings.source_backoff_after_failures,
+        backoff_seconds=settings.source_backoff_seconds,
+    )
+    return {
+        "items": report,
+        "summary": {
+            "sources": len(report),
+            "healthy": sum(1 for row in report if row["status"] == "healthy"),
+            "degraded": sum(1 for row in report if row["status"] == "degraded"),
+            "backoff": sum(1 for row in report if row["status"] == "backoff"),
+            "due": sum(1 for row in report if row["status"] == "due"),
+        },
+    }
+
+
+@router.post("/sources/reset")
+def reset_sources(source_id: str | None = Query(default=None)):
+    """Drop health counters so a repaired source is fetched again on the next run."""
+    removed = _db().reset_source_health(source_id)
+    if source_id and removed == 0:
+        raise HTTPException(status_code=404, detail=f"No health record for source {source_id}")
+    return {"reset_sources": removed}
