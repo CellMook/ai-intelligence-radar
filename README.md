@@ -11,8 +11,9 @@ A local-first technology intelligence pipeline built with **LangGraph**, SQLite,
 - Rule-based relevance pre-filtering with word-boundary keyword matching.
 - Optional Qwen analysis through an OpenAI-compatible API; previously analyzed articles reuse stored results instead of re-calling the model (`REANALYZE_KNOWN_ARTICLES=false` by default).
 - Per-run LLM usage accounting: token totals, call/failure counts by purpose, and latency persisted with each run record.
-- Title-based event clustering with independent publisher-domain counting.
-- Cross-run event continuity: clusters that share article IDs with a stored event (within `EVENT_LINK_DAYS`) reuse its ID and accumulate article IDs, domains, and first/last-seen timestamps.
+- Title-based event clustering, then an optional semantic pass: article embeddings (OpenAI-compatible `/v1/embeddings`, cached in SQLite) link clusters that the title pass keeps apart. Near-identical pairs link blind; everything in the review band below is decided by the model in one batched call, and any model failure leaves events unlinked.
+- Independent publisher-domain counting.
+- Cross-run event continuity: clusters link to a stored event either by shared article IDs (within `EVENT_LINK_DAYS`) or, when a story re-appears under a new URL, by embedding similarity to the stored event vector.
 - Basic SSRF guard for configured feed URLs (scheme allow-list plus public-address check before the request).
 - A daily brief node that regenerates a Chinese Markdown brief per run (Qwen-written trend commentary when enabled, deterministic rules otherwise) and stores it in the database.
 - SQLite persistence for articles, events, runs, and briefs.
@@ -168,7 +169,7 @@ The Compose file starts two services: `radar` (API on port 8000) and `scheduler`
 
 ## Known limitations before production
 
-1. Event clustering in v0.1 is title-token similarity, not embedding-based semantic clustering.
+1. Event clustering is two-stage: title-token similarity first, then embedding similarity plus model verification. Because the title pass runs first, near-identical titles of *different* releases (for example `langgraph-cli==0.4.42` vs `0.4.41`, similarity 0.95) can merge before the model ever sees the pair. Event vectors are stored as JSON and compared in Python, which is comfortable up to a few thousand events; beyond that move to a real vector index.
 2. `publisher_domain` currently uses the article hostname; it does not yet resolve registrable domains (for example, `news.example.co.uk`) or publisher ownership groups. It is a first-pass independent-domain estimate, not a verified publisher identity.
 3. Cross-run event continuity links a new cluster to a stored event only when they share article IDs. A story re-reported under a different URL and never fetched again will not merge with its historical event; title- or embedding-based historical matching is not implemented. The graph also does not yet have a persistent LangGraph checkpointer (run resume) or human approval interrupts.
 4. RSS feed URLs are checked before the request (scheme allow-list, DNS-resolved address must be public). Redirect targets are still not revalidated, so do not expose feed-URL submission to untrusted users until redirect revalidation lands.
@@ -190,12 +191,26 @@ The Compose file starts two services: `radar` (API on port 8000) and `scheduler`
 | `SCHEDULE_INTERVAL_MINUTES` | `360` | Interval between runs in `airadar schedule` (minimum 15) |
 | `LLM_MAX_TOKENS` | `1024` | Completion cap per model call; the main cost guard for local inference |
 | `GITHUB_TOKEN` | empty | Optional GitHub token; raises the API rate limit from 60 to 5000 requests/hour |
+| `EMBEDDING_ENABLED` | `false` | Enable the semantic linking pass (requires `EMBEDDING_MODEL`) |
+| `EMBEDDING_BASE_URL` / `EMBEDDING_MODEL` | Ollama / empty | Independent OpenAI-compatible embedding endpoint |
+| `SEMANTIC_AUTO_THRESHOLD` | `0.86` | At or above this cosine similarity clusters link without asking the model; measured duplicates on real data sit ≥0.99, so 0.98 is the recommended local value |
+| `SEMANTIC_REVIEW_THRESHOLD` | `0.60` | Below the auto threshold and above this one, the model decides whether two clusters are the same event |
+| `SEMANTIC_MAX_REVIEW_PAIRS` | `30` | Cap on verification questions per run (each side keeps only its best partner) |
+
+Calibrate the two thresholds on your own corpus rather than copying defaults:
+
+```bash
+python -m scripts.calibrate_similarity --limit 80
+```
+
+It embeds stored articles and prints the similarity distribution plus the highest-similarity pairs, split by same-domain and cross-domain. On this project's data, true duplicates scored ≥0.99 while *adjacent versions of the same project* scored 0.85-0.95 — which is why the band below the auto threshold is decided by the model instead of a higher cut-off.
 
 ## Next engineering milestones
 
 - Add per-host rate limiting and redirect-target revalidation to the RSS transport.
 - Add a registrable-domain resolver and publisher ownership mapping.
-- Add embedding-based candidate retrieval followed by LLM event verification.
+- Move event vectors into a proper vector index (or sqlite-vec) once the corpus outgrows in-process cosine comparison.
+- Run the semantic pass before/alongside the title pass so version-distinct near-identical titles can be model-checked instead of merged blindly.
 - Add LangGraph SQLite checkpointing and run resume semantics.
 - Add source health metrics, evaluation datasets, and precision/recall reports.
 - Add scheduled execution and a Vue dashboard after the pipeline quality is measurable.
