@@ -319,17 +319,19 @@ async def test_brief_reports_cross_source_corroboration(tmp_path, monkeypatch, s
 
     monkeypatch.setattr(RSSSource, "fetch", fake_rss)
 
-    from app.graph.workflow import radar_graph
+    from app.graph.workflow import get_graph, run_config
 
-    result = await radar_graph.ainvoke(
+    run_id = uuid4().hex[:16]
+    result = await get_graph().ainvoke(
         {
-            "run_id": uuid4().hex[:16],
+            "run_id": run_id,
             "started_at": "2026-11-10T00:00:00+00:00",
             "articles": [],
             "events": [],
             "errors": [],
             "stats": {},
-        }
+        },
+        run_config(run_id),
     )
     assert result["stats"]["events"] == 1
     assert result["stats"]["semantic"]["auto_linked"] == 1

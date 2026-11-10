@@ -246,17 +246,19 @@ async def test_five_source_types_pipeline_offline(tmp_path, monkeypatch):
 
     monkeypatch.setattr(httpx.AsyncClient, "__init__", patched_init)
 
-    from app.graph.workflow import radar_graph
+    from app.graph.workflow import get_graph, run_config
 
-    result = await radar_graph.ainvoke(
+    run_id = uuid4().hex[:16]
+    result = await get_graph().ainvoke(
         {
-            "run_id": uuid4().hex[:16],
+            "run_id": run_id,
             "started_at": "2026-11-10T00:00:00+00:00",
             "articles": [],
             "events": [],
             "errors": [],
             "stats": {},
-        }
+        },
+        run_config(run_id),
     )
     get_settings.cache_clear()
 

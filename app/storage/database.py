@@ -95,6 +95,24 @@ class Database:
                 """
             )
 
+    def begin_run(self, run_id: str, started_at: str) -> None:
+        """Record an in-flight run so a crashed one stays discoverable for `airadar resume`."""
+        with self.connection() as conn:
+            conn.execute(
+                """INSERT INTO runs (run_id, started_at, finished_at, status, stats, errors)
+                   VALUES (?, ?, NULL, 'running', '{}', '[]')
+                   ON CONFLICT(run_id) DO NOTHING""",
+                (run_id, started_at),
+            )
+
+    def list_unfinished_runs(self, limit: int = 10) -> list[dict[str, Any]]:
+        with self.connection() as conn:
+            rows = conn.execute(
+                "SELECT run_id, started_at, status FROM runs WHERE finished_at IS NULL ORDER BY started_at DESC LIMIT ?",
+                (limit,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
     def save_results(
         self,
         articles: list[dict[str, Any]],

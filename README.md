@@ -16,6 +16,7 @@ A local-first technology intelligence pipeline built with **LangGraph**, SQLite,
 - Cross-run event continuity: clusters link to a stored event either by shared article IDs (within `EVENT_LINK_DAYS`) or, when a story re-appears under a new URL, by embedding similarity to the stored event vector.
 - Basic SSRF guard for configured feed URLs (scheme allow-list plus public-address check before the request).
 - A daily brief node that regenerates a Chinese Markdown brief per run (Qwen-written trend commentary when enabled, deterministic rules otherwise) and stores it in the database.
+- Durable runs: every node writes a LangGraph checkpoint to SQLite (`data/checkpoints.db`), each run is a checkpoint thread, and `airadar resume <run_id>` continues an interrupted run from its next node instead of collecting and analysing again. Runs that never finished stay visible in the `runs` table.
 - SQLite persistence for articles, events, runs, and briefs.
 - FastAPI endpoints for health, articles, events, briefs, and triggering a run.
 - Built-in fixed-interval scheduler (`airadar schedule`) with graceful SIGINT/SIGTERM shutdown.
@@ -120,6 +121,19 @@ python -m app.cli run
 
 The default database is `data/radar.db`.
 
+### Resume an interrupted run
+
+Each run is a LangGraph checkpoint thread (`data/checkpoints.db`), and every run is recorded in the `runs` table before the graph starts. If the process dies — model endpoint down, host reboot, `kill -9`, Ctrl-C inside the scheduler — the run stays marked unfinished:
+
+```bash
+airadar resume            # resume the newest unfinished run
+airadar resume <run_id>   # resume a specific run
+```
+
+`airadar resume` prints which node the checkpoint resumes from, and nodes that already completed are not re-executed: collection (including slow, timeout-prone sources) and completed work are reused. A node that was mid-flight when the process died re-runs from its start — at-least-once at node granularity — which is cheap here because article analysis and embeddings are cached in the database.
+
+Set `CHECKPOINT_ENABLED=false` to run without persistence (nothing is resumable, and the checkpoint file stays untouched).
+
 ## 6. Start the API
 
 ```bash
@@ -137,6 +151,8 @@ Open `http://127.0.0.1:8000/docs`.
 | GET | `/api/v1/briefs?limit=20` | Daily brief index |
 | GET | `/api/v1/briefs/latest` | Latest daily brief (markdown + payload) |
 | POST | `/api/v1/runs` | Trigger one collection and analysis run |
+| GET | `/api/v1/runs/unfinished` | Runs that never recorded an end (resume candidates) |
+| POST | `/api/v1/runs/{run_id}/resume` | Resume an interrupted run from its checkpoint |
 
 ## 7. Daily brief and scheduling
 
@@ -171,7 +187,7 @@ The Compose file starts two services: `radar` (API on port 8000) and `scheduler`
 
 1. Event clustering is two-stage: title-token similarity first, then embedding similarity plus model verification. Because the title pass runs first, near-identical titles of *different* releases (for example `langgraph-cli==0.4.42` vs `0.4.41`, similarity 0.95) can merge before the model ever sees the pair. Event vectors are stored as JSON and compared in Python, which is comfortable up to a few thousand events; beyond that move to a real vector index.
 2. `publisher_domain` currently uses the article hostname; it does not yet resolve registrable domains (for example, `news.example.co.uk`) or publisher ownership groups. It is a first-pass independent-domain estimate, not a verified publisher identity.
-3. Cross-run event continuity links a new cluster to a stored event only when they share article IDs. A story re-reported under a different URL and never fetched again will not merge with its historical event; title- or embedding-based historical matching is not implemented. The graph also does not yet have a persistent LangGraph checkpointer (run resume) or human approval interrupts.
+3. Cross-run event continuity links a new cluster to a stored event by article-ID overlap or, when a story re-appears under a new URL, by embedding similarity to the stored event vector. Runs are checkpointed per node, so a resume is **at-least-once at node granularity**: the node that was executing when the process died re-runs from its start (the analysis and vector caches make that re-run cheap). Human approval interrupts are not implemented yet.
 4. RSS feed URLs are checked before the request (scheme allow-list, DNS-resolved address must be public). Redirect targets are still not revalidated, so do not expose feed-URL submission to untrusted users until redirect revalidation lands.
 5. The database schema is intentionally small; migrations and retention policies are not included yet.
 6. The LLM fallback catches per-item errors and continues, but prompt-injection defenses and source-content trust boundaries need further hardening.
@@ -190,6 +206,8 @@ The Compose file starts two services: `radar` (API on port 8000) and `scheduler`
 | `BRIEF_TIMEZONE` | `UTC` | Timezone used for the brief's date label (for example `Asia/Shanghai`) |
 | `SCHEDULE_INTERVAL_MINUTES` | `360` | Interval between runs in `airadar schedule` (minimum 15) |
 | `LLM_MAX_TOKENS` | `1024` | Completion cap per model call; the main cost guard for local inference |
+| `CHECKPOINT_ENABLED` | `true` | Persist LangGraph checkpoints so runs are resumable |
+| `CHECKPOINT_PATH` | `data/checkpoints.db` | SQLite file for checkpoints (separate from the main database) |
 | `GITHUB_TOKEN` | empty | Optional GitHub token; raises the API rate limit from 60 to 5000 requests/hour |
 | `EMBEDDING_ENABLED` | `false` | Enable the semantic linking pass (requires `EMBEDDING_MODEL`) |
 | `EMBEDDING_BASE_URL` / `EMBEDDING_MODEL` | Ollama / empty | Independent OpenAI-compatible embedding endpoint |
@@ -211,7 +229,7 @@ It embeds stored articles and prints the similarity distribution plus the highes
 - Add a registrable-domain resolver and publisher ownership mapping.
 - Move event vectors into a proper vector index (or sqlite-vec) once the corpus outgrows in-process cosine comparison.
 - Run the semantic pass before/alongside the title pass so version-distinct near-identical titles can be model-checked instead of merged blindly.
-- Add LangGraph SQLite checkpointing and run resume semantics.
+- Add human approval interrupts (`interrupt_after`) on the expensive or irreversible nodes, now that checkpoints make a paused run resumable.
 - Add source health metrics, evaluation datasets, and precision/recall reports.
 - Add scheduled execution and a Vue dashboard after the pipeline quality is measurable.
 

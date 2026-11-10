@@ -3,7 +3,7 @@ from datetime import UTC
 from fastapi import APIRouter, HTTPException, Query
 
 from app.config import get_settings
-from app.graph.workflow import radar_graph
+from app.graph.workflow import get_graph, run_config
 from app.storage.database import Database
 
 router = APIRouter()
@@ -58,9 +58,11 @@ async def run_once():
 
     run_id = uuid4().hex[:16]
     started_at = datetime.now(UTC).isoformat()
+    _db().begin_run(run_id, started_at)
     try:
-        result = await radar_graph.ainvoke(
-            {"run_id": run_id, "started_at": started_at, "articles": [], "events": [], "errors": [], "stats": {}}
+        result = await get_graph().ainvoke(
+            {"run_id": run_id, "started_at": started_at, "articles": [], "events": [], "errors": [], "stats": {}},
+            run_config(run_id),
         )
         return {
             "run_id": run_id,
@@ -69,3 +71,27 @@ async def run_once():
         }
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Workflow failed: {exc}") from exc
+
+
+@router.get("/runs/unfinished")
+def unfinished_runs(limit: int = 10):
+    """Runs that never recorded an end; each one can be resumed from its checkpoint."""
+    return _db().list_unfinished_runs(limit)
+
+
+@router.post("/runs/{run_id}/resume")
+async def resume_run(run_id: str):
+    graph = get_graph()
+    config = run_config(run_id)
+    state = await graph.aget_state(config)
+    if not state.values:
+        raise HTTPException(status_code=404, detail=f"No checkpoint found for run {run_id}")
+    if not state.next:
+        return {"run_id": run_id, "resumed": False, "stats": state.values.get("stats", {}), "errors": state.values.get("errors", [])}
+    result = await graph.ainvoke(None, config)
+    return {
+        "run_id": run_id,
+        "resumed": True,
+        "stats": result.get("stats", {}),
+        "errors": result.get("errors", []),
+    }

@@ -72,17 +72,19 @@ async def _run_graph(monkeypatch, rss_articles: list[Article], hn_articles: list
     monkeypatch.setattr(RSSSource, "fetch", fake_rss)
     monkeypatch.setattr(HackerNewsSource, "fetch", fake_hn)
 
-    from app.graph.workflow import radar_graph
+    from app.graph.workflow import get_graph, run_config
 
-    return await radar_graph.ainvoke(
+    run_id = uuid4().hex[:16]
+    return await get_graph().ainvoke(
         {
-            "run_id": uuid4().hex[:16],
+            "run_id": run_id,
             "started_at": "2026-11-10T00:00:00+00:00",
             "articles": [],
             "events": [],
             "errors": [],
             "stats": {},
-        }
+        },
+        run_config(run_id),
     )
 
 

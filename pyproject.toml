@@ -12,6 +12,7 @@ license = { text = "MIT" }
 authors = [{ name = "AI Intelligence Radar Contributors" }]
 dependencies = [
   "langgraph>=0.2.0",
+  "langgraph-checkpoint-sqlite>=3.0.0",
   "langchain-openai>=0.2.0",
   "fastapi>=0.115.0",
   "uvicorn[standard]>=0.30.0",
