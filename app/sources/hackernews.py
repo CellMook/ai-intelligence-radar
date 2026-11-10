@@ -1,5 +1,5 @@
 import hashlib
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import urlparse
 
@@ -43,9 +43,9 @@ class HackerNewsSource(BaseSource):
             host = (urlparse(url).hostname or "news.ycombinator.com").lower().removeprefix("www.")
             created = hit.get("created_at")
             try:
-                published_at = datetime.fromisoformat(str(created).replace("Z", "+00:00"))
+                published_at = datetime.fromisoformat(str(created))
                 if published_at.tzinfo is None:
-                    published_at = published_at.replace(tzinfo=timezone.utc)
+                    published_at = published_at.replace(tzinfo=UTC)
             except (TypeError, ValueError):
                 published_at = None
             article_id = hashlib.sha256(f"hn:{object_id}".encode()).hexdigest()[:20]

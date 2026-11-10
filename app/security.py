@@ -1,0 +1,34 @@
+"""URL safety checks for outbound fetches.
+
+v0.1 scope: scheme allow-list plus public-address validation for configured
+feed URLs (checked before the request). Redirect targets are not yet
+revalidated; keep SSRF_GUARD on until redirect revalidation lands.
+"""
+
+import asyncio
+import ipaddress
+import socket
+from urllib.parse import urlparse
+
+
+class UnsafeURL(ValueError):
+    """Raised when a URL must not be fetched by this application."""
+
+
+async def ensure_public_http_url(url: str) -> None:
+    parsed = urlparse(url.strip())
+    if parsed.scheme not in {"http", "https"}:
+        raise UnsafeURL(f"scheme not allowed: {parsed.scheme or '<none>'}")
+    host = parsed.hostname
+    if not host:
+        raise UnsafeURL("URL has no host")
+    port = parsed.port or (443 if parsed.scheme == "https" else 80)
+    loop = asyncio.get_running_loop()
+    try:
+        infos = await loop.getaddrinfo(host, port)
+    except (socket.gaierror, UnicodeError) as exc:
+        raise UnsafeURL(f"DNS resolution failed for {host}: {exc}") from exc
+    for info in infos:
+        address = ipaddress.ip_address(info[4][0])
+        if not address.is_global:
+            raise UnsafeURL(f"{host} resolves to non-public address {address}")

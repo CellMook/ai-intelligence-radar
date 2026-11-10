@@ -1,3 +1,5 @@
+from datetime import UTC
+
 from fastapi import APIRouter, HTTPException, Query
 
 from app.config import get_settings
@@ -38,11 +40,11 @@ async def runs(limit: int = Query(default=20, ge=1, le=200)):
 
 @router.post("/runs")
 async def run_once():
-    from datetime import datetime, timezone
+    from datetime import datetime
     from uuid import uuid4
 
     run_id = uuid4().hex[:16]
-    started_at = datetime.now(timezone.utc).isoformat()
+    started_at = datetime.now(UTC).isoformat()
     try:
         result = await radar_graph.ainvoke(
             {"run_id": run_id, "started_at": started_at, "articles": [], "events": [], "errors": [], "stats": {}}

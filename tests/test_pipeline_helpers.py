@@ -35,6 +35,16 @@ def test_rule_relevance_uses_include_and_exclude_keywords():
     assert blocked_reasons
 
 
+def test_rule_relevance_uses_word_boundaries_not_substrings():
+    article = Article(
+        id="1", title="He said the email was maintained daily", url="https://example.com/a",
+        source_id="x", source_name="X", content="A plain sentence with no relevant term.",
+    )
+    score, reasons = rule_relevance(article, ["ai"], [])
+    assert score == 0.0
+    assert reasons == []
+
+
 def test_cluster_articles_counts_independent_domains_not_article_rows():
     articles = [
         Article(
@@ -53,11 +63,85 @@ def test_cluster_articles_counts_independent_domains_not_article_rows():
             summary="Stable release", importance_score=0.6,
         ).model_dump(mode="json"),
     ]
-    updated, events = cluster_articles(articles)
+    updated, events, _merge_info = cluster_articles(articles)
     assert len(events) == 1
     assert events[0]["source_count"] == 2
     assert len(events[0]["article_ids"]) == 3
     assert all(item["event_id"] == events[0]["id"] for item in updated)
+
+
+def test_normalize_url_rejects_unsupported_urls():
+    import pytest
+
+    from app.graph.nodes import normalize_url
+
+    with pytest.raises(ValueError):
+        normalize_url("ftp://example.com/x")
+    with pytest.raises(ValueError):
+        normalize_url("not a url at all")
+    with pytest.raises(ValueError):
+        normalize_url("http://example.com:99999/x")
+
+
+async def test_ensure_public_http_url_blocks_private_targets():
+    import pytest
+
+    from app.security import UnsafeURL, ensure_public_http_url
+
+    for blocked in [
+        "http://127.0.0.1/feed",
+        "http://10.0.0.5/feed",
+        "http://localhost/feed",
+        "http://[::1]/feed",
+        "ftp://example.com/x",
+    ]:
+        with pytest.raises(UnsafeURL):
+            await ensure_public_http_url(blocked)
+
+    await ensure_public_http_url("http://8.8.8.8/feed")  # public IP literal passes
+
+
+def test_normalize_articles_drops_malformed_urls_without_crashing():
+    common = {"title": "AI agent update", "source_id": "feed", "source_name": "Feed", "content": "x"}
+    articles = [
+        Article(id="1", url="http://example.com:99999/x", **common).model_dump(mode="json"),
+        Article(id="2", url="not a url", **common).model_dump(mode="json"),
+        Article(id="3", url="https://example.com/good", **common).model_dump(mode="json"),
+    ]
+    kept = normalize_articles(articles)
+    assert [a["id"] for a in kept] == ["3"]
+
+
+def test_cluster_articles_links_members_to_known_events():
+    known = [
+        {
+            "id": "known-event",
+            "title": "Open source agent framework reaches stable release",
+            "article_ids": ["1", "2"],
+            "source_domains": ["a.example.com", "b.example.com"],
+            "importance_score": 0.6,
+            "first_seen": "2026-11-01T00:00:00+00:00",
+            "last_seen": "2026-11-05T00:00:00+00:00",
+        }
+    ]
+    articles = [
+        Article(
+            id="1", title="Open source agent framework reaches stable release", url="https://a.example.com/1",
+            source_id="feed-a", source_name="Feed A", publisher_domain="a.example.com", importance_score=0.8,
+        ).model_dump(mode="json"),
+        Article(
+            id="3", title="Open source agent framework reaches stable release", url="https://c.example.com/3",
+            source_id="feed-c", source_name="Feed C", publisher_domain="c.example.com", importance_score=0.7,
+        ).model_dump(mode="json"),
+    ]
+    updated, events, merge_info = cluster_articles(articles, known_events=known)
+    assert len(events) == 1
+    assert events[0]["id"] == "known-event"
+    assert sorted(events[0]["article_ids"]) == ["1", "2", "3"]
+    assert sorted(events[0]["source_domains"]) == ["a.example.com", "b.example.com", "c.example.com"]
+    assert events[0]["first_seen"].startswith("2026-11-01T00:00:00")
+    assert merge_info["linked_events"] == 1
+    assert all(item["event_id"] == "known-event" for item in updated)
 
 
 def test_database_persists_and_lists_articles_events(tmp_path):

@@ -12,6 +12,9 @@ class Settings(BaseSettings):
     max_concurrency: int = 4
     llm_concurrency: int = 1
     min_relevance_score: float = 0.20
+    ssrf_guard: bool = True
+    event_link_days: int = 14
+    reanalyze_known_articles: bool = False
 
     llm_enabled: bool = False
     llm_base_url: str = "http://127.0.0.1:8001/v1"

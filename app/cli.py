@@ -1,6 +1,6 @@
 import argparse
 import asyncio
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from uuid import uuid4
 
 import uvicorn
@@ -14,7 +14,7 @@ async def run_once() -> None:
     settings = get_settings()
     Database(settings.database_url).initialize()
     run_id = uuid4().hex[:16]
-    started_at = datetime.now(timezone.utc).isoformat()
+    started_at = datetime.now(UTC).isoformat()
     result = await radar_graph.ainvoke(
         {"run_id": run_id, "started_at": started_at, "articles": [], "events": [], "errors": [], "stats": {}}
     )

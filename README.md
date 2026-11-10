@@ -7,13 +7,15 @@ A local-first technology intelligence pipeline built with **LangGraph**, SQLite,
 ## What works in this starter
 
 - RSS and Hacker News Algolia collection, with source-level failure isolation.
-- URL canonicalization and tracking-parameter removal.
-- Rule-based relevance pre-filtering.
-- Optional Qwen analysis through an OpenAI-compatible API.
-- Basic title-based event clustering and independent publisher-domain counting.
+- URL canonicalization, tracking-parameter removal, and per-article rejection of malformed URLs.
+- Rule-based relevance pre-filtering with word-boundary keyword matching.
+- Optional Qwen analysis through an OpenAI-compatible API; previously analyzed articles reuse stored results instead of re-calling the model (`REANALYZE_KNOWN_ARTICLES=false` by default).
+- Title-based event clustering with independent publisher-domain counting.
+- Cross-run event continuity: clusters that share article IDs with a stored event (within `EVENT_LINK_DAYS`) reuse its ID and accumulate article IDs, domains, and first/last-seen timestamps.
+- Basic SSRF guard for configured feed URLs (scheme allow-list plus public-address check before the request).
 - SQLite persistence for articles, events, and runs.
 - FastAPI endpoints for health, articles, events, and triggering a run.
-- Pytest coverage for URL normalization, filtering, and event clustering.
+- Pytest coverage for URL normalization, filtering, clustering, the URL guard, and an offline end-to-end graph run with two consecutive runs.
 
 ## Architecture
 
@@ -133,15 +135,23 @@ The SQLite database is persisted in `./data`. If Qwen runs on the Docker host, s
 
 1. Event clustering in v0.1 is title-token similarity, not embedding-based semantic clustering.
 2. `publisher_domain` currently uses the article hostname; it does not yet resolve registrable domains (for example, `news.example.co.uk`) or publisher ownership groups. It is a first-pass independent-domain estimate, not a verified publisher identity.
-3. Event IDs are currently derived from the article membership of a cluster. If the membership changes on a later run, a new event ID may be created; cross-run event identity reconciliation is not implemented. The graph also does not yet have a persistent LangGraph checkpointer, human approval interrupts, or scheduled execution.
-4. RSS fetches currently follow redirects and do not yet enforce public-IP-only URL validation. Do not allow untrusted users to submit arbitrary feed URLs until SSRF protection is added.
+3. Cross-run event continuity links a new cluster to a stored event only when they share article IDs. A story re-reported under a different URL and never fetched again will not merge with its historical event; title- or embedding-based historical matching is not implemented. The graph also does not yet have a persistent LangGraph checkpointer, human approval interrupts, or scheduled execution.
+4. RSS feed URLs are checked before the request (scheme allow-list, DNS-resolved address must be public). Redirect targets are still not revalidated, so do not expose feed-URL submission to untrusted users until redirect revalidation lands.
 5. The database schema is intentionally small; migrations and retention policies are not included yet.
 6. The LLM fallback catches per-item errors and continues, but prompt-injection defenses and source-content trust boundaries need further hardening.
 7. API authentication, authorization, and rate limiting are not included. Do not expose the API directly to the public internet.
 
+## Optional settings
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `SSRF_GUARD` | `true` | Reject feed URLs that are non-http(s) or resolve to non-public addresses |
+| `EVENT_LINK_DAYS` | `14` | How far back new clusters may link to stored events by article-ID overlap |
+| `REANALYZE_KNOWN_ARTICLES` | `false` | When `false`, articles already in the database reuse their stored analysis instead of triggering new model calls |
+
 ## Next engineering milestones
 
-- Add robust SSRF-safe HTTP transport and per-host rate limiting.
+- Add per-host rate limiting and redirect-target revalidation to the RSS transport.
 - Add a registrable-domain resolver and publisher ownership mapping.
 - Add embedding-based candidate retrieval followed by LLM event verification.
 - Add LangGraph SQLite checkpointing and run resume semantics.

@@ -2,19 +2,21 @@ import asyncio
 import hashlib
 import json
 import re
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 
 import yaml
+
 from app.config import get_settings
+from app.graph.state import RadarState
 from app.models import AnalysisResult, Article, Event
+from app.security import ensure_public_http_url
 from app.sources.hackernews import HackerNewsSource
 from app.sources.rss import RSSSource
 from app.storage.database import Database
-from app.graph.state import RadarState
 
 TRACKING_PARAMS = {"fbclid", "gclid", "ref", "source"}
 TRACKING_PREFIXES = ("utm_",)
@@ -23,8 +25,12 @@ WORD_RE = re.compile(r"[a-z0-9+#.-]+", re.IGNORECASE)
 
 def normalize_url(url: str) -> str:
     parsed = urlparse(url.strip())
-    scheme = parsed.scheme.lower() or "https"
+    scheme = parsed.scheme.lower()
+    if scheme not in {"http", "https"}:
+        raise ValueError(f"unsupported URL scheme: {url!r}")
     host = (parsed.hostname or "").lower().removeprefix("www.")
+    if not host:
+        raise ValueError(f"URL without host: {url!r}")
     port = parsed.port
     netloc = host if not port or (scheme == "https" and port == 443) or (scheme == "http" and port == 80) else f"{host}:{port}"
     path = parsed.path.rstrip("/") or "/"
@@ -54,15 +60,15 @@ async def collect_node(state: RadarState) -> dict[str, Any]:
             category=item.get("category", "general"),
             timeout=settings.request_timeout,
         )
-        for item in config.get("rss", [])
-        if item.get("id") and item.get("url")
+        for item in config.get("rss", []) or []
+        if isinstance(item, dict) and item.get("id") and item.get("url")
     ]
     hn_config = config.get("hackernews", {})
-    if hn_config.get("enabled", False):
-        for query in hn_config.get("queries", []):
+    if isinstance(hn_config, dict) and hn_config.get("enabled", False):
+        for query in hn_config.get("queries", []) or []:
             rss_sources.append(
                 HackerNewsSource(
-                    query=query,
+                    query=str(query),
                     max_results=int(hn_config.get("max_results_per_query", 20)),
                     timeout=settings.request_timeout,
                 )
@@ -72,10 +78,17 @@ async def collect_node(state: RadarState) -> dict[str, Any]:
     errors = list(state.get("errors", []))
 
     async def fetch_one(source: Any) -> list[Article]:
+        feed_url = getattr(source, "url", None)
+        if settings.ssrf_guard and feed_url:
+            try:
+                await ensure_public_http_url(feed_url)
+            except ValueError as exc:
+                errors.append({"source": source.source_id, "error": f"unsafe_feed_url: {exc}"})
+                return []
         async with semaphore:
             try:
                 return await source.fetch()
-            except Exception as exc:  # source isolation is intentional
+            except Exception as exc:  # noqa: BLE001 - source isolation is intentional
                 errors.append({"source": source.source_id, "error": f"{type(exc).__name__}: {exc}"})
                 return []
 
@@ -92,9 +105,9 @@ def normalize_articles(articles: list[dict[str, Any]]) -> list[dict[str, Any]]:
     for raw in articles:
         try:
             article = Article.model_validate(raw)
-        except Exception:
+            article.url = normalize_url(article.url)
+        except Exception:  # noqa: BLE001, S112 - malformed inputs are dropped, not fatal
             continue
-        article.url = normalize_url(article.url)
         fingerprint = article.url.lower()
         if fingerprint in seen:
             continue
@@ -105,12 +118,39 @@ def normalize_articles(articles: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return normalized
 
 
-def rule_relevance(article: Article, include: list[str], exclude: list[str]) -> tuple[float, list[str]]:
+def _compile_keywords(terms: list[str]) -> list[re.Pattern[str]]:
+    patterns: list[re.Pattern[str]] = []
+    for term in terms:
+        normalized = term.strip().lower()
+        if not normalized:
+            patterns.append(re.compile("(?!)"))  # never matches; keeps index alignment
+            continue
+        # Word-boundary matching around ASCII edges prevents "ai" from
+        # matching inside "said"/"email"; CJK terms keep substring behaviour.
+        patterns.append(re.compile(rf"(?<![a-z0-9]){re.escape(normalized)}(?![a-z0-9])"))
+    return patterns
+
+
+def rule_relevance(
+    article: Article,
+    include: list[str],
+    exclude: list[str],
+    include_patterns: list[re.Pattern[str]] | None = None,
+    exclude_patterns: list[re.Pattern[str]] | None = None,
+) -> tuple[float, list[str]]:
     text = f"{article.title} {article.content}".lower()
-    excluded = [term for term in exclude if term.lower() in text]
-    if excluded:
-        return 0.0, [f"excluded_keyword:{term}" for term in excluded]
-    matched = [term for term in include if term.lower() in text]
+    excluded_terms = [
+        term
+        for term, pattern in zip(exclude, exclude_patterns or _compile_keywords(exclude))
+        if pattern.search(text)
+    ]
+    if excluded_terms:
+        return 0.0, [f"excluded_keyword:{term}" for term in excluded_terms]
+    matched = [
+        term
+        for term, pattern in zip(include, include_patterns or _compile_keywords(include))
+        if pattern.search(text)
+    ]
     if not include:
         return 0.5, ["no_keyword_filter_configured"]
     score = min(1.0, len(matched) / 4.0)
@@ -125,10 +165,12 @@ def filter_node(state: RadarState) -> dict[str, Any]:
     filters = config.get("filters", {})
     include = [str(x) for x in filters.get("include_keywords", [])]
     exclude = [str(x) for x in filters.get("exclude_keywords", [])]
+    include_patterns = _compile_keywords(include)
+    exclude_patterns = _compile_keywords(exclude)
     kept: list[dict[str, Any]] = []
     for raw in state.get("articles", []):
         article = Article.model_validate(raw)
-        score, reasons = rule_relevance(article, include, exclude)
+        score, reasons = rule_relevance(article, include, exclude, include_patterns, exclude_patterns)
         article.relevance_score = score
         article.reasons = reasons
         if score >= settings.min_relevance_score:
@@ -147,7 +189,7 @@ def _extract_json(text: str) -> dict[str, Any]:
         raise ValueError("LLM response did not contain a JSON object")
     payload = json.loads(text[start : end + 1])
     if not isinstance(payload, dict):
-        raise ValueError("LLM response JSON must be an object")
+        raise ValueError("LLM response JSON must be an object")  # noqa: TRY004 - content-level error, not a type contract
     return payload
 
 
@@ -155,12 +197,36 @@ async def analyze_node(state: RadarState) -> dict[str, Any]:
     settings = get_settings()
     articles = [Article.model_validate(item) for item in state.get("articles", [])]
     errors = list(state.get("errors", []))
+    stats = dict(state.get("stats", {}))
+
+    known: dict[str, dict[str, Any]] = {}
+    if not settings.reanalyze_known_articles and articles:
+        database = Database(settings.database_url)
+        await asyncio.to_thread(database.initialize)
+        known = await asyncio.to_thread(database.get_article_payloads, [a.id for a in articles])
+
+    reused: list[Article] = []
+    pending: list[Article] = []
+    for article in articles:
+        stored = known.get(article.id)
+        if stored and (stored.get("importance_score") or 0) > 0 and stored.get("summary"):
+            article.summary = str(stored.get("summary") or "")
+            article.category = str(stored.get("category") or article.category)
+            article.relevance_score = float(stored.get("relevance_score", article.relevance_score))
+            article.importance_score = float(stored.get("importance_score", article.importance_score))
+            article.reasons = list(dict.fromkeys(article.reasons + [str(r) for r in stored.get("reasons", [])]))
+            reused.append(article)
+        else:
+            pending.append(article)
+    stats["analysis_reused"] = len(reused)
+    stats["articles_analyzed_now"] = len(pending)
+
     if not settings.llm_enabled:
-        for article in articles:
+        for article in pending:
             article.importance_score = min(1.0, article.relevance_score * 0.75 + 0.15)
             article.summary = article.content[:360].strip() or article.title
             article.reasons = article.reasons + ["rule_based_fallback"]
-        return {"articles": [a.model_dump(mode="json") for a in articles], "errors": errors}
+        return {"articles": [a.model_dump(mode="json") for a in reused + pending], "errors": errors, "stats": stats}
 
     from langchain_openai import ChatOpenAI
 
@@ -201,22 +267,26 @@ async def analyze_node(state: RadarState) -> dict[str, Any]:
                 article.relevance_score = result.relevance_score
                 article.importance_score = result.importance_score
                 article.reasons = article.reasons + result.reasons
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001 - per-item LLM fallback is intentional
                 errors.append({"source": "llm", "error": f"{article.id}: {type(exc).__name__}: {exc}"})
                 article.importance_score = min(1.0, article.relevance_score * 0.75 + 0.15)
                 article.summary = article.content[:360].strip() or article.title
                 article.reasons = article.reasons + ["llm_fallback"]
         return article
 
-    analyzed = await asyncio.gather(*(analyze_one(article) for article in articles))
-    return {"articles": [a.model_dump(mode="json") for a in analyzed], "errors": errors}
+    analyzed = await asyncio.gather(*(analyze_one(article) for article in pending))
+    return {"articles": [a.model_dump(mode="json") for a in reused + list(analyzed)], "errors": errors, "stats": stats}
 
 
 def _tokens(text: str) -> set[str]:
     return {token for token in WORD_RE.findall(text.lower()) if len(token) > 1}
 
 
-def cluster_articles(articles: list[dict[str, Any]], threshold: float = 0.78) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+def cluster_articles(
+    articles: list[dict[str, Any]],
+    threshold: float = 0.78,
+    known_events: list[dict[str, Any]] | None = None,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str, Any]]:
     parsed = [Article.model_validate(item) for item in articles]
     parsed.sort(key=lambda a: a.importance_score, reverse=True)
     clusters: list[list[Article]] = []
@@ -238,6 +308,11 @@ def cluster_articles(articles: list[dict[str, Any]], threshold: float = 0.78) ->
             clusters.append([article])
             cluster_tokens.append(set(current_tokens))
 
+    known = [Event.model_validate(payload) for payload in known_events or []]
+    merge_info: dict[str, Any] = {"linked_events": 0, "absorbed_event_ids": []}
+    absorbed: set[str] = set()
+    matched_ids: set[str] = set()
+
     events: list[dict[str, Any]] = []
     updated_articles: list[dict[str, Any]] = []
     for group in clusters:
@@ -246,14 +321,38 @@ def cluster_articles(articles: list[dict[str, Any]], threshold: float = 0.78) ->
         timestamps = [a.published_at for a in group if a.published_at]
         first_seen = min(timestamps) if timestamps else primary.fetched_at
         last_seen = max(timestamps) if timestamps else primary.fetched_at
+        member_ids = [a.id for a in group]
+        member_set = set(member_ids)
+
+        match, best_overlap = None, 0
+        for candidate in known:
+            if candidate.id in matched_ids:
+                continue
+            overlap = len(member_set & set(candidate.article_ids))
+            if overlap > best_overlap:
+                match, best_overlap = candidate, overlap
+
+        if match is not None:
+            event_id = match.id
+            matched_ids.add(event_id)
+            member_ids = list(dict.fromkeys(match.article_ids + member_ids))
+            domains = sorted(set(match.source_domains) | set(domains))
+            first_seen = min(match.first_seen, first_seen)
+            last_seen = max(match.last_seen, last_seen)
+            merge_info["linked_events"] += 1
+            for candidate in known:
+                if candidate.id != event_id and set(candidate.article_ids) <= set(member_ids):
+                    absorbed.add(candidate.id)
+        else:
+            event_id = hashlib.sha256("|".join(sorted(member_ids)).encode()).hexdigest()[:20]
+
         score = min(1.0, primary.importance_score * 0.8 + min(len(domains), 4) * 0.05)
-        event_id = hashlib.sha256("|".join(sorted(a.id for a in group)).encode()).hexdigest()[:20]
         event = Event(
             id=event_id,
             title=primary.title,
             summary=primary.summary,
             category=primary.category,
-            article_ids=[a.id for a in group],
+            article_ids=member_ids,
             source_count=len(domains),
             source_domains=domains,
             importance_score=score,
@@ -266,14 +365,21 @@ def cluster_articles(articles: list[dict[str, Any]], threshold: float = 0.78) ->
             article.event_id = event_id
             updated_articles.append(article.model_dump(mode="json"))
     events.sort(key=lambda e: e["importance_score"], reverse=True)
-    return updated_articles, events
+    merge_info["absorbed_event_ids"] = sorted(absorbed)
+    return updated_articles, events, merge_info
 
 
-def cluster_node(state: RadarState) -> dict[str, Any]:
-    articles, events = cluster_articles(state.get("articles", []))
+async def cluster_node(state: RadarState) -> dict[str, Any]:
+    settings = get_settings()
+    database = Database(settings.database_url)
+    await asyncio.to_thread(database.initialize)
+    known_events = await asyncio.to_thread(database.get_recent_event_payloads, settings.event_link_days)
+    articles, events, merge_info = cluster_articles(state.get("articles", []), known_events=known_events)
     stats = dict(state.get("stats", {}))
     stats["events"] = len(events)
-    stats["independent_domains"] = sum(event["source_count"] for event in events)
+    stats["unique_publisher_domains"] = len({domain for event in events for domain in event["source_domains"]})
+    stats["events_linked_to_history"] = merge_info["linked_events"]
+    stats["absorbed_event_ids"] = merge_info["absorbed_event_ids"]
     return {"articles": articles, "events": events, "stats": stats}
 
 
@@ -286,8 +392,11 @@ async def persist_node(state: RadarState) -> dict[str, Any]:
         state.get("articles", []),
         state.get("events", []),
         state.get("run_id", "unknown"),
-        state.get("started_at", datetime.now(timezone.utc).isoformat()),
+        state.get("started_at", datetime.now(UTC).isoformat()),
         state.get("stats", {}),
         state.get("errors", []),
     )
+    absorbed = [str(event_id) for event_id in state.get("stats", {}).get("absorbed_event_ids", [])]
+    if absorbed:
+        await asyncio.to_thread(database.delete_events, absorbed)
     return {"stats": dict(state.get("stats", {}))}

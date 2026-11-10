@@ -1,8 +1,10 @@
 import json
 import sqlite3
+from collections.abc import Iterator
 from contextlib import contextmanager
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any
 
 
 class Database:
@@ -109,6 +111,36 @@ class Database:
                     json.dumps(stats, ensure_ascii=False), json.dumps(errors, ensure_ascii=False),
                 ),
             )
+
+    def get_article_payloads(self, ids: list[str]) -> dict[str, dict[str, Any]]:
+        result: dict[str, dict[str, Any]] = {}
+        if not ids:
+            return result
+        with self.connection() as conn:
+            for start in range(0, len(ids), 400):
+                chunk = ids[start : start + 400]
+                placeholders = ",".join("?" * len(chunk))
+                rows = conn.execute(
+                    f"SELECT id, payload FROM articles WHERE id IN ({placeholders})", chunk
+                ).fetchall()
+                for row in rows:
+                    result[row["id"]] = json.loads(row["payload"])
+        return result
+
+    def get_recent_event_payloads(self, days: int = 14) -> list[dict[str, Any]]:
+        cutoff = (datetime.now(UTC) - timedelta(days=max(1, days))).isoformat()
+        with self.connection() as conn:
+            rows = conn.execute(
+                "SELECT payload FROM events WHERE COALESCE(last_seen, '') >= ? ORDER BY last_seen DESC",
+                (cutoff,),
+            ).fetchall()
+        return [json.loads(row["payload"]) for row in rows]
+
+    def delete_events(self, ids: list[str]) -> None:
+        if not ids:
+            return
+        with self.connection() as conn:
+            conn.executemany("DELETE FROM events WHERE id = ?", [(event_id,) for event_id in ids])
 
     def list_articles(self, limit: int = 50) -> list[dict[str, Any]]:
         with self.connection() as conn:
