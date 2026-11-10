@@ -105,12 +105,29 @@ async def test_graph_end_to_end_offline(offline_env, monkeypatch):
     assert stats["events"] == 1
     assert stats["analysis_reused"] == 0
     assert stats["unique_publisher_domains"] == 2
+    assert stats["brief_events"] == 1
+    assert stats["brief_commentary_source"] == "rule_based"
 
     db = _db()
-    assert db.health() == {"database": "ok", "articles": 2, "events": 1, "runs": 1}
+    assert db.health() == {"database": "ok", "articles": 2, "events": 1, "runs": 1, "briefs": 1}
     event = db.list_events()[0]
     assert sorted(event["article_ids"]) == ["a1", "a2"]
     assert event["source_count"] == 2
+
+    brief = db.get_latest_brief()
+    assert brief is not None
+    assert TITLE in brief["markdown"]
+    assert "独立信源 2" in brief["markdown"]
+
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+
+    client = TestClient(app)
+    latest_response = client.get("/api/v1/briefs/latest")
+    assert latest_response.status_code == 200
+    assert latest_response.json()["event_count"] == 1
+    assert len(client.get("/api/v1/briefs").json()["items"]) == 1
 
 
 async def test_cross_run_event_continuity(offline_env, monkeypatch):

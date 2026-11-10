@@ -15,6 +15,10 @@ class Settings(BaseSettings):
     ssrf_guard: bool = True
     event_link_days: int = 14
     reanalyze_known_articles: bool = False
+    brief_window_hours: int = 24
+    brief_max_events: int = 15
+    brief_timezone: str = "UTC"
+    schedule_interval_minutes: int = 360
 
     llm_enabled: bool = False
     llm_base_url: str = "http://127.0.0.1:8001/v1"

@@ -162,4 +162,32 @@ def test_database_persists_and_lists_articles_events(tmp_path):
     assert db.list_articles()[0]["id"] == "article-1"
     assert db.list_events()[0]["id"] == "event-1"
     assert db.list_runs()[0]["run_id"] == "run-1"
-    assert db.health() == {"database": "ok", "articles": 1, "events": 1, "runs": 1}
+    assert db.health() == {"database": "ok", "articles": 1, "events": 1, "runs": 1, "briefs": 0}
+
+
+def test_brief_storage_roundtrip_and_window_query(tmp_path):
+    import json
+    from datetime import UTC, datetime, timedelta
+
+    from app.storage.database import Database
+
+    db = Database(f"sqlite:///{tmp_path / 'radar.db'}")
+    db.initialize()
+
+    now = datetime.now(UTC)
+    fresh = {"id": "fresh", "importance_score": 0.9, "last_seen": now.isoformat()}
+    stale = {"id": "stale", "importance_score": 0.95, "last_seen": (now - timedelta(days=3)).isoformat()}
+    db.save_results([], [fresh, stale], "run-1", now.isoformat(), {}, [])
+
+    windowed = db.get_events_in_window(hours=24, limit=10)
+    assert [event["id"] for event in windowed] == ["fresh"]
+
+    db.save_brief("2026-11-10", now.isoformat(), 24, 1, "# brief", json.dumps({"brief_date": "2026-11-10"}))
+    db.save_brief("2026-11-10", now.isoformat(), 24, 2, "# brief updated", json.dumps({"event_count": 2}))
+    latest = db.get_latest_brief()
+    assert latest is not None
+    assert latest["markdown"] == "# brief updated"  # same date replaces, no duplicate rows
+    assert db.list_briefs() == [
+        {"brief_date": "2026-11-10", "generated_at": now.isoformat(), "window_hours": 24, "event_count": 2}
+    ]
+    assert db.health()["briefs"] == 1

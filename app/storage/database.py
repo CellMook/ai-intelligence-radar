@@ -68,6 +68,14 @@ class Database:
                     stats TEXT NOT NULL,
                     errors TEXT NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS briefs (
+                    brief_date TEXT PRIMARY KEY,
+                    generated_at TEXT,
+                    window_hours INTEGER NOT NULL,
+                    event_count INTEGER NOT NULL,
+                    markdown TEXT NOT NULL,
+                    payload TEXT NOT NULL
+                );
                 """
             )
 
@@ -177,14 +185,66 @@ class Database:
             for row in rows
         ]
 
+    def get_events_in_window(self, hours: int, limit: int) -> list[dict[str, Any]]:
+        cutoff = (datetime.now(UTC) - timedelta(hours=max(1, hours))).isoformat()
+        with self.connection() as conn:
+            rows = conn.execute(
+                """SELECT payload FROM events
+                WHERE COALESCE(last_seen, '') >= ?
+                ORDER BY importance_score DESC, last_seen DESC LIMIT ?""",
+                (cutoff, limit),
+            ).fetchall()
+        return [json.loads(row["payload"]) for row in rows]
+
+    def save_brief(
+        self,
+        brief_date: str,
+        generated_at: str,
+        window_hours: int,
+        event_count: int,
+        markdown: str,
+        payload: str,
+    ) -> None:
+        conn_args = (brief_date, generated_at, window_hours, event_count, markdown, payload)
+        with self.connection() as conn:
+            conn.execute(
+                """INSERT OR REPLACE INTO briefs
+                (brief_date, generated_at, window_hours, event_count, markdown, payload)
+                VALUES (?, ?, ?, ?, ?, ?)""",
+                conn_args,
+            )
+
+    def get_latest_brief(self) -> dict[str, Any] | None:
+        with self.connection() as conn:
+            row = conn.execute(
+                """SELECT brief_date, generated_at, window_hours, event_count, markdown, payload
+                FROM briefs ORDER BY brief_date DESC LIMIT 1"""
+            ).fetchone()
+        if row is None:
+            return None
+        record = dict(row)
+        record["payload"] = json.loads(record.pop("payload"))
+        return record
+
+    def list_briefs(self, limit: int = 20) -> list[dict[str, Any]]:
+        with self.connection() as conn:
+            rows = conn.execute(
+                """SELECT brief_date, generated_at, window_hours, event_count
+                FROM briefs ORDER BY brief_date DESC LIMIT ?""",
+                (limit,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
     def health(self) -> dict[str, Any]:
         with self.connection() as conn:
             article_count = conn.execute("SELECT COUNT(*) FROM articles").fetchone()[0]
             event_count = conn.execute("SELECT COUNT(*) FROM events").fetchone()[0]
             run_count = conn.execute("SELECT COUNT(*) FROM runs").fetchone()[0]
+            brief_count = conn.execute("SELECT COUNT(*) FROM briefs").fetchone()[0]
         return {
             "database": "ok",
             "articles": article_count,
             "events": event_count,
             "runs": run_count,
+            "briefs": brief_count,
         }

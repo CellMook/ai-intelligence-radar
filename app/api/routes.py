@@ -38,6 +38,19 @@ async def runs(limit: int = Query(default=20, ge=1, le=200)):
     return {"items": _db().list_runs(limit=limit)}
 
 
+@router.get("/briefs")
+async def briefs(limit: int = Query(default=20, ge=1, le=200)):
+    return {"items": _db().list_briefs(limit=limit)}
+
+
+@router.get("/briefs/latest")
+async def latest_brief():
+    brief = _db().get_latest_brief()
+    if brief is None:
+        raise HTTPException(status_code=404, detail="No brief generated yet")
+    return brief
+
+
 @router.post("/runs")
 async def run_once():
     from datetime import datetime

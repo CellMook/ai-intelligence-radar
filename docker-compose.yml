@@ -12,3 +12,16 @@ services:
     volumes:
       - ./data:/app/data
       - ./configs:/app/configs:ro
+
+  scheduler:
+    build: .
+    container_name: ai-intelligence-radar-scheduler
+    restart: unless-stopped
+    command: ["airadar", "schedule"]
+    env_file:
+      - .env
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./data:/app/data
+      - ./configs:/app/configs:ro

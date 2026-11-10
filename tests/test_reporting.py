@@ -1,0 +1,47 @@
+from app.reporting import build_brief_markdown, fallback_commentary
+
+
+def _event(title: str, score: float, count: int, domains: list[str], summary: str = "") -> dict:
+    return {
+        "id": title,
+        "title": title,
+        "summary": summary,
+        "category": "developer_tool",
+        "importance_score": score,
+        "source_count": count,
+        "source_domains": domains,
+    }
+
+
+def test_build_brief_markdown_renders_ranked_events():
+    events = [
+        _event("OpenAI 发布新模型", 0.81, 3, ["a.com", "b.com", "c.com"], "多家公司报道了这次发布。"),
+        _event("小工具上线", 0.4, 1, ["x.com"]),
+    ]
+    markdown = build_brief_markdown("2026-11-10", 24, events, "趋势综述文本。", {"raw_articles": 70})
+    assert markdown.startswith("# AI 情报日报 · 2026-11-10")
+    assert "事件 2 个" in markdown
+    assert "多源印证 1 个" in markdown
+    assert "独立发布域名 4 个" in markdown
+    assert "1. **[0.81] OpenAI 发布新模型**" in markdown
+    assert "独立信源 3：a.com、b.com、c.com" in markdown
+    assert "> 多家公司报道了这次发布。" in markdown
+    assert "2. **[0.40] 小工具上线**" in markdown
+    assert "原始采集 70 条" in markdown
+
+
+def test_build_brief_markdown_handles_empty_window():
+    markdown = build_brief_markdown("2026-11-10", 24, [], fallback_commentary([]), None)
+    assert "（窗口内无事件）" in markdown
+    assert "过滤条件过严" in markdown
+
+
+def test_fallback_commentary_mentions_multi_source_count():
+    events = [
+        _event("事件甲", 0.9, 2, ["a.com", "b.com"]),
+        _event("事件乙", 0.5, 1, ["c.com"]),
+    ]
+    text = fallback_commentary(events)
+    assert "共收录 2 个事件" in text
+    assert "1 个获得两个及以上独立域名印证" in text
+    assert "事件甲" in text

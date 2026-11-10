@@ -2,6 +2,7 @@ from langgraph.graph import END, START, StateGraph
 
 from app.graph.nodes import (
     analyze_node,
+    brief_node,
     cluster_node,
     collect_node,
     filter_node,
@@ -26,6 +27,7 @@ def build_graph():
     builder.add_node("analyze", analyze_node)
     builder.add_node("cluster", cluster_node)
     builder.add_node("persist", persist_node)
+    builder.add_node("brief", brief_node)
 
     builder.add_edge(START, "collect")
     builder.add_edge("collect", "normalize")
@@ -33,7 +35,8 @@ def build_graph():
     builder.add_edge("filter", "analyze")
     builder.add_edge("analyze", "cluster")
     builder.add_edge("cluster", "persist")
-    builder.add_edge("persist", END)
+    builder.add_edge("persist", "brief")
+    builder.add_edge("brief", END)
     return builder.compile()
 
 
