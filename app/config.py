@@ -25,6 +25,7 @@ class Settings(BaseSettings):
     llm_api_key: str = "local"
     llm_model: str = "YOUR_DEPLOYED_QWEN_MODEL_ID"
     llm_timeout: float = 90.0
+    llm_max_tokens: int = 1024
 
     model_config = SettingsConfigDict(
         env_file=".env",

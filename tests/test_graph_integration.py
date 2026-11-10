@@ -4,6 +4,8 @@ Sources are monkeypatched, so these tests exercise collect -> normalize ->
 filter -> analyze -> cluster -> persist without network or model access.
 """
 
+import asyncio
+from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
@@ -128,6 +130,55 @@ async def test_graph_end_to_end_offline(offline_env, monkeypatch):
     assert latest_response.status_code == 200
     assert latest_response.json()["event_count"] == 1
     assert len(client.get("/api/v1/briefs").json()["items"]) == 1
+
+
+async def test_llm_metrics_recorded_end_to_end(offline_env, monkeypatch):
+    """LLM path exercised with a fake model: no HTTP server, but stats must be bookkept for real."""
+    monkeypatch.setenv("LLM_ENABLED", "true")
+    get_settings.cache_clear()
+
+    import json as jsonlib
+
+    from app.models import AnalysisResult
+
+    class FakeModel:
+        async def ainvoke(self, messages):
+            await asyncio.sleep(0.01)  # realistic nonzero latency
+            payload = AnalysisResult(
+                summary="框架发布分析摘要。",
+                category="developer_tool",
+                relevance_score=0.8,
+                importance_score=0.7,
+                reasons=["framework_release"],
+            )
+            return SimpleNamespace(
+                content=jsonlib.dumps(payload.model_dump(), ensure_ascii=False),
+                usage_metadata={"input_tokens": 200, "output_tokens": 80, "total_tokens": 280},
+                response_metadata={},
+            )
+
+    import app.graph.nodes as nodes_module
+
+    monkeypatch.setattr(nodes_module, "_build_llm", lambda settings: FakeModel())
+
+    rss = [
+        _article("a1", TITLE, "https://a.example.com/1", "a.example.com"),
+        _article("a2", TITLE, "https://b.example.com/2", "b.example.com"),
+    ]
+    result = await _run_graph(monkeypatch, rss, [])
+
+    llm_stats = result["stats"]["llm"]
+    assert llm_stats["calls"] == 3  # 2 article analyses + 1 brief commentary
+    assert llm_stats["failures"] == 0
+    assert llm_stats["usage_reported"] == 3
+    assert llm_stats["total_tokens"] == 840
+    assert llm_stats["prompt_tokens"] == 600
+    assert llm_stats["latency_seconds_total"] > 0
+    assert llm_stats["by_purpose"]["article_analysis"]["calls"] == 2
+    assert llm_stats["by_purpose"]["brief_commentary"]["calls"] == 1
+
+    persisted_stats = _db().list_runs()[0]["stats"]
+    assert persisted_stats["llm"]["total_tokens"] == 840
 
 
 async def test_cross_run_event_continuity(offline_env, monkeypatch):

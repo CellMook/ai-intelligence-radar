@@ -120,6 +120,13 @@ class Database:
                 ),
             )
 
+    def update_run_stats(self, run_id: str, stats: dict[str, Any], errors: list[dict[str, str]]) -> None:
+        with self.connection() as conn:
+            conn.execute(
+                "UPDATE runs SET stats = ?, errors = ? WHERE run_id = ?",
+                (json.dumps(stats, ensure_ascii=False), json.dumps(errors, ensure_ascii=False), run_id),
+            )
+
     def get_article_payloads(self, ids: list[str]) -> dict[str, dict[str, Any]]:
         result: dict[str, dict[str, Any]] = {}
         if not ids:

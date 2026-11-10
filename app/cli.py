@@ -22,7 +22,15 @@ async def run_once() -> None:
         {"run_id": run_id, "started_at": started_at, "articles": [], "events": [], "errors": [], "stats": {}}
     )
     print(f"[{datetime.now(UTC).isoformat(timespec='seconds')}] Run: {run_id}")
-    print(f"Stats: {result.get('stats', {})}")
+    stats = result.get("stats", {})
+    llm = stats.get("llm")
+    if llm:
+        print(
+            f"LLM: {llm['calls']} calls ({llm['failures']} failed), {llm['total_tokens']} tokens "
+            f"(prompt {llm['prompt_tokens']} / completion {llm['completion_tokens']}), "
+            f"{llm['latency_seconds_total']:.1f}s total, max {llm['latency_seconds_max']:.1f}s"
+        )
+    print(f"Stats: {stats}")
     if result.get("errors"):
         print(f"Warnings/errors: {len(result['errors'])}")
         for error in result["errors"][:10]:

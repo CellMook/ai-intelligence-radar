@@ -10,6 +10,7 @@ A local-first technology intelligence pipeline built with **LangGraph**, SQLite,
 - URL canonicalization, tracking-parameter removal, and per-article rejection of malformed URLs.
 - Rule-based relevance pre-filtering with word-boundary keyword matching.
 - Optional Qwen analysis through an OpenAI-compatible API; previously analyzed articles reuse stored results instead of re-calling the model (`REANALYZE_KNOWN_ARTICLES=false` by default).
+- Per-run LLM usage accounting: token totals, call/failure counts by purpose, and latency persisted with each run record.
 - Title-based event clustering with independent publisher-domain counting.
 - Cross-run event continuity: clusters that share article IDs with a stored event (within `EVENT_LINK_DAYS`) reuse its ID and accumulate article IDs, domains, and first/last-seen timestamps.
 - Basic SSRF guard for configured feed URLs (scheme allow-list plus public-address check before the request).
@@ -64,21 +65,27 @@ cp .env.example .env
 
 ## 3. Configure local Qwen
 
-Edit `.env`:
+Edit `.env`. On this development host the default points at **Ollama's OpenAI-compatible endpoint** (Ollama serves whatever model you name; list models with `curl http://127.0.0.1:11434/api/tags`):
 
 ```dotenv
 LLM_ENABLED=true
-LLM_BASE_URL=http://YOUR_MODEL_SERVER:PORT/v1
-LLM_API_KEY=local
-LLM_MODEL=YOUR_DEPLOYED_QWEN_MODEL_ID
-LLM_TIMEOUT=90
-MAX_CONCURRENCY=4
+LLM_BASE_URL=http://127.0.0.1:11434/v1
+LLM_API_KEY=ollama
+LLM_MODEL=qwen2.5:7b        # smoke option; swap to a larger instruct model when GPU capacity frees up
+LLM_TIMEOUT=240
 LLM_CONCURRENCY=1
+LLM_MAX_TOKENS=700
 ```
 
-The endpoint must implement the OpenAI-compatible Chat Completions API. The model name must match the identifier exposed by your serving runtime. Your deployed model file name (Qwen-3.8-Flash-Next IQ3_S) may differ from the API model identifier; use the ID returned or accepted by your inference server. `LLM_CONCURRENCY=1` is a conservative starting point for local inference; increase it only after measuring GPU memory and latency. If your endpoint is on the same machine, use `127.0.0.1`; if the app runs in Docker, `127.0.0.1` refers to the container, not the host.
+The endpoint must implement the OpenAI-compatible Chat Completions API. Any OpenAI-compatible server works the same way (vLLM, llama.cpp server, a hosted gateway). If your Qwen3.8 IQ3_S runtime exposes an OpenAI-compatible `/v1/chat/completions` base URL, set `LLM_BASE_URL` to it and `LLM_MODEL` to the model id it accepts — no code changes are needed. Model file names often differ from API model identifiers; use the id the server returns or accepts.
+
+`LLM_MAX_TOKENS` caps completion length per call — the main cost guard for CPU/CPU-constrained local inference. `LLM_CONCURRENCY=1` is a conservative starting point; increase it only after measuring GPU memory and latency. If the app runs in Docker, `127.0.0.1` refers to the container, not the host.
 
 Set `LLM_ENABLED=false` to run without a model. The pipeline then uses a deterministic rule-based fallback so collection, clustering, persistence, and API paths can be smoke-tested without GPU inference.
+
+### LLM usage accounting
+
+Every model call is metered into `stats.llm` and persisted with the run record (`runs.stats`): call counts and failures overall and per purpose (`article_analysis`, `brief_commentary`), prompt/completion/total tokens when the endpoint reports usage, plus total and max wall-clock latency. The CLI prints a one-line summary (`LLM: N calls (F failed), T tokens, Xs total, max Ys`), and the brief node rewrites the run record with final metrics after its own call. Endpoints that omit usage data are still counted (`usage_reported` tracks coverage).
 
 ## 4. Configure sources
 
@@ -168,6 +175,7 @@ The Compose file starts two services: `radar` (API on port 8000) and `scheduler`
 | `BRIEF_MAX_EVENTS` | `15` | Maximum events listed in the daily brief |
 | `BRIEF_TIMEZONE` | `UTC` | Timezone used for the brief's date label (for example `Asia/Shanghai`) |
 | `SCHEDULE_INTERVAL_MINUTES` | `360` | Interval between runs in `airadar schedule` (minimum 15) |
+| `LLM_MAX_TOKENS` | `1024` | Completion cap per model call; the main cost guard for local inference |
 
 ## Next engineering milestones
 
