@@ -6,7 +6,7 @@ A local-first technology intelligence pipeline built with **LangGraph**, SQLite,
 
 ## What works in this starter
 
-- RSS and Hacker News Algolia collection, with source-level failure isolation.
+- Five source classes with source-level failure isolation: RSS feeds, Hacker News Algolia, GitHub repository releases (REST API), Reddit subreddit listings (public JSON), and arXiv category feeds (official Atom API).
 - URL canonicalization, tracking-parameter removal, and per-article rejection of malformed URLs.
 - Rule-based relevance pre-filtering with word-boundary keyword matching.
 - Optional Qwen analysis through an OpenAI-compatible API; previously analyzed articles reuse stored results instead of re-calling the model (`REANALYZE_KNOWN_ARTICLES=false` by default).
@@ -91,7 +91,17 @@ Every model call is metered into `stats.llm` and persisted with the run record (
 
 ## 4. Configure sources
 
-Edit `configs/sources.yaml`. Each RSS source has an `id`, `name`, `url`, and optional `category`. Hacker News queries are configured separately. A failed source is recorded in the run's `errors` and does not stop other sources.
+Edit `configs/sources.yaml`. Five source classes are configured in separate blocks, each independently enable-able:
+
+| Block | Shape | Notes |
+|---|---|---|
+| `rss` | list of `id`, `name`, `url`, optional `category` | any Atom/RSS feed |
+| `hackernews` | `enabled`, `queries`, `max_results_per_query` | Algolia search API, no key needed |
+| `github` | `enabled`, `repos` (`owner/name`), `max_releases_per_repo` | release notes + tags; set `GITHUB_TOKEN` for a 5000/hour limit |
+| `reddit` | `enabled`, `subreddits`, `sort` (hot/new/top), `limit` | public JSON API; Reddit blocks many datacenter IPs, which surfaces as a recorded isolation error |
+| `arxiv` | `enabled`, `categories` (`cs.AI`, `cs.CL`, ...), `max_results` | official API over HTTPS with abstracts and authors |
+
+A failed source is recorded in the run's `errors` and does not stop other sources, and an invalid entry (malformed repo name, bad arXiv category) is recorded as a `config` error instead of aborting collection.
 
 The included feed URLs are starter examples, not a guarantee that every upstream feed will remain available. Check each source's current feed URL and usage policy before production use.
 
@@ -165,6 +175,7 @@ The Compose file starts two services: `radar` (API on port 8000) and `scheduler`
 5. The database schema is intentionally small; migrations and retention policies are not included yet.
 6. The LLM fallback catches per-item errors and continues, but prompt-injection defenses and source-content trust boundaries need further hardening.
 7. API authentication, authorization, and rate limiting are not included. Do not expose the API directly to the public internet.
+8. GitHub collection is unauthenticated by default (60 requests/hour per IP) and Reddit rejects many datacenter IP ranges, so those two classes may record isolation errors until `GITHUB_TOKEN` is set or the network changes. Collection stays correct in the meantime — the other sources still complete the run.
 
 ## Optional settings
 
@@ -178,6 +189,7 @@ The Compose file starts two services: `radar` (API on port 8000) and `scheduler`
 | `BRIEF_TIMEZONE` | `UTC` | Timezone used for the brief's date label (for example `Asia/Shanghai`) |
 | `SCHEDULE_INTERVAL_MINUTES` | `360` | Interval between runs in `airadar schedule` (minimum 15) |
 | `LLM_MAX_TOKENS` | `1024` | Completion cap per model call; the main cost guard for local inference |
+| `GITHUB_TOKEN` | empty | Optional GitHub token; raises the API rate limit from 60 to 5000 requests/hour |
 
 ## Next engineering milestones
 

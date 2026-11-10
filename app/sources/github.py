@@ -1,0 +1,83 @@
+import hashlib
+import re
+from datetime import UTC, datetime
+from typing import Any
+
+import httpx
+
+from app.models import Article
+from app.sources.base import BaseSource
+
+REPO_RE = re.compile(r"^[A-Za-z0-9._-]{1,100}/[A-Za-z0-9._-]{1,100}$")
+
+
+def parse_releases(payload: list[dict[str, Any]], repo: str) -> list[Article]:
+    articles: list[Article] = []
+    for release in payload:
+        if not isinstance(release, dict) or release.get("draft"):
+            continue
+        tag = str(release.get("tag_name") or "").strip()
+        release_id = release.get("id")
+        if not tag or release_id is None:
+            continue
+        title = str(release.get("name") or "").strip() or f"{repo} {tag}"
+        html_url = str(release.get("html_url") or "").strip() or f"https://github.com/{repo}/releases/tag/{tag}"
+        published_at = None
+        published_raw = release.get("published_at")
+        if published_raw:
+            try:
+                published_at = datetime.fromisoformat(str(published_raw))
+                if published_at.tzinfo is None:
+                    published_at = published_at.replace(tzinfo=UTC)
+            except ValueError:
+                published_at = None
+        articles.append(
+            Article(
+                id=hashlib.sha256(f"ghrelease:{repo}:{release_id}".encode()).hexdigest()[:20],
+                title=title,
+                url=html_url,
+                source_id=f"github:{repo}",
+                source_name=f"GitHub · {repo}",
+                publisher_domain="github.com",
+                content=str(release.get("body") or "")[:12000],
+                author=str((release.get("author") or {}).get("login") or "") or None,
+                published_at=published_at,
+                category="developer_tools",
+                metadata={"repo": repo, "tag": tag, "prerelease": bool(release.get("prerelease"))},
+            )
+        )
+    return articles
+
+
+class GitHubSource(BaseSource):
+    """Fetches releases of watched repositories via the GitHub REST API.
+
+    Unauthenticated rate limit is 60 requests/hour per IP; set GITHUB_TOKEN
+    to raise it to 5000/hour when many repos are watched.
+    """
+
+    def __init__(self, repo: str, max_releases: int = 3, timeout: float = 20.0, token: str = "") -> None:
+        if not REPO_RE.match(repo):
+            raise ValueError(f"invalid GitHub repo (expected owner/name): {repo!r}")
+        self.repo = repo
+        self.max_releases = max(1, min(30, max_releases))
+        self.timeout = timeout
+        self.token = token
+        self.source_id = f"github:{repo}"
+        self.source_name = f"GitHub · {repo}"
+
+    async def fetch(self) -> list[Article]:
+        headers = {"Accept": "application/vnd.github+json", "User-Agent": "AI-Intelligence-Radar/0.1"}
+        if self.token:
+            headers["Authorization"] = f"Bearer {self.token}"
+        async with httpx.AsyncClient(timeout=self.timeout, follow_redirects=True) as client:
+            response = await client.get(
+                f"https://api.github.com/repos/{self.repo}/releases",
+                headers=headers,
+                params={"per_page": self.max_releases},
+            )
+            response.raise_for_status()
+            payload = response.json()
+        if not isinstance(payload, list):
+            raise ValueError(f"unexpected GitHub releases payload for {self.repo}")  # noqa: TRY004 - surfaced as source isolation error
+        return parse_releases(payload, self.repo)

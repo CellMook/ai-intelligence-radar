@@ -18,7 +18,10 @@ from app.graph.state import RadarState
 from app.models import AnalysisResult, Article, Event
 from app.reporting import build_brief_markdown, fallback_commentary
 from app.security import ensure_public_http_url
+from app.sources.arxiv import ArxivSource
+from app.sources.github import GitHubSource
 from app.sources.hackernews import HackerNewsSource
+from app.sources.reddit import RedditSource
 from app.sources.rss import RSSSource
 from app.storage.database import Database
 
@@ -56,7 +59,8 @@ def load_source_config(path: Path) -> dict[str, Any]:
 async def collect_node(state: RadarState) -> dict[str, Any]:
     settings = get_settings()
     config = load_source_config(settings.sources_path)
-    rss_sources = [
+    errors = list(state.get("errors", []))
+    sources: list[Any] = [
         RSSSource(
             source_id=item["id"],
             source_name=item.get("name", item["id"]),
@@ -70,7 +74,7 @@ async def collect_node(state: RadarState) -> dict[str, Any]:
     hn_config = config.get("hackernews", {})
     if isinstance(hn_config, dict) and hn_config.get("enabled", False):
         for query in hn_config.get("queries", []) or []:
-            rss_sources.append(
+            sources.append(
                 HackerNewsSource(
                     query=str(query),
                     max_results=int(hn_config.get("max_results_per_query", 20)),
@@ -78,8 +82,51 @@ async def collect_node(state: RadarState) -> dict[str, Any]:
                 )
             )
 
+    github_config = config.get("github", {})
+    if isinstance(github_config, dict) and github_config.get("enabled", False):
+        max_releases = int(github_config.get("max_releases_per_repo", 3))
+        for repo in github_config.get("repos", []) or []:
+            try:
+                sources.append(
+                    GitHubSource(
+                        repo=str(repo),
+                        max_releases=max_releases,
+                        timeout=settings.request_timeout,
+                        token=settings.github_token,
+                    )
+                )
+            except ValueError as exc:
+                errors.append({"source": "config", "error": f"invalid github repo {repo!r}: {exc}"})
+
+    reddit_config = config.get("reddit", {})
+    if isinstance(reddit_config, dict) and reddit_config.get("enabled", False):
+        sort = str(reddit_config.get("sort", "hot"))
+        limit = int(reddit_config.get("limit", 15))
+        for subreddit in reddit_config.get("subreddits", []) or []:
+            try:
+                sources.append(
+                    RedditSource(
+                        subreddit=str(subreddit),
+                        sort=sort,
+                        limit=limit,
+                        timeout=settings.request_timeout,
+                    )
+                )
+            except ValueError as exc:
+                errors.append({"source": "config", "error": f"invalid reddit subreddit {subreddit!r}: {exc}"})
+
+    arxiv_config = config.get("arxiv", {})
+    if isinstance(arxiv_config, dict) and arxiv_config.get("enabled", False):
+        max_results = int(arxiv_config.get("max_results", 20))
+        for category in arxiv_config.get("categories", []) or []:
+            try:
+                sources.append(
+                    ArxivSource(category=str(category), max_results=max_results, timeout=settings.request_timeout)
+                )
+            except ValueError as exc:
+                errors.append({"source": "config", "error": f"invalid arxiv category {category!r}: {exc}"})
+
     semaphore = asyncio.Semaphore(max(1, settings.max_concurrency))
-    errors = list(state.get("errors", []))
 
     async def fetch_one(source: Any) -> list[Article]:
         feed_url = getattr(source, "url", None)
@@ -96,10 +143,10 @@ async def collect_node(state: RadarState) -> dict[str, Any]:
                 errors.append({"source": source.source_id, "error": f"{type(exc).__name__}: {exc}"})
                 return []
 
-    batches = await asyncio.gather(*(fetch_one(source) for source in rss_sources))
+    batches = await asyncio.gather(*(fetch_one(source) for source in sources))
     articles = [article.model_dump(mode="json") for batch in batches for article in batch]
     stats = dict(state.get("stats", {}))
-    stats.update({"sources_configured": len(rss_sources), "raw_articles": len(articles)})
+    stats.update({"sources_configured": len(sources), "raw_articles": len(articles)})
     return {"articles": articles, "errors": errors, "stats": stats}
 
 

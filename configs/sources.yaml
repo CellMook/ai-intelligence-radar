@@ -8,14 +8,6 @@ rss:
     name: Google Research
     url: https://blog.research.google/feeds/posts/default?alt=rss
     category: research
-  - id: arxiv_cs_ai
-    name: arXiv cs.AI
-    url: https://export.arxiv.org/rss/cs.AI
-    category: research
-  - id: langgraph_releases
-    name: LangGraph Releases
-    url: https://github.com/langchain-ai/langgraph/releases.atom
-    category: developer_tools
 
 hackernews:
   enabled: true
@@ -24,6 +16,34 @@ hackernews:
     - LLM
     - LangGraph
   max_results_per_query: 20
+
+# Watched repository releases (richer than the releases.atom RSS: includes notes + tags).
+# Unauthenticated GitHub API allows 60 requests/hour; set GITHUB_TOKEN for more repos.
+github:
+  enabled: true
+  repos:
+    - langchain-ai/langgraph
+    - vllm-project/vllm
+    - huggingface/transformers
+  max_releases_per_repo: 3
+
+# Public subreddit listings. Reddit blocks some datacenter IPs; the run then just
+# records an isolation error instead of failing.
+reddit:
+  enabled: true
+  subreddits:
+    - LocalLLaMA
+    - LangChain
+  sort: hot
+  limit: 15
+
+# Recent papers per category via the official arXiv API (replaces the old rss/cs.AI feed).
+arxiv:
+  enabled: true
+  categories:
+    - cs.AI
+    - cs.CL
+  max_results: 20
 
 filters:
   include_keywords:

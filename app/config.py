@@ -20,6 +20,8 @@ class Settings(BaseSettings):
     brief_timezone: str = "UTC"
     schedule_interval_minutes: int = 360
 
+    github_token: str = ""
+
     llm_enabled: bool = False
     llm_base_url: str = "http://127.0.0.1:8001/v1"
     llm_api_key: str = "local"
