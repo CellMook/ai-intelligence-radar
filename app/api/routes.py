@@ -19,8 +19,9 @@ def _db() -> Database:
 
 @router.get("/health")
 async def health():
+    """Liveness plus whether the API is token-protected (the dashboard shows a token box on demand)."""
     try:
-        return {"status": "ok", **_db().health()}
+        return {"status": "ok", "auth_required": bool(get_settings().api_token), **_db().health()}
     except Exception as exc:
         raise HTTPException(status_code=503, detail=f"Database unavailable: {exc}") from exc
 

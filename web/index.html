@@ -25,6 +25,16 @@
 
       <div v-if="loadError" class="banner error">加载失败：{{ loadError }}</div>
 
+      <!-- Token box: shown when the API reports auth_required or answers 401. -->
+      <div v-if="needToken || authRequired" class="banner auth">
+        <span>
+          {{ needToken ? "API 已启用令牌保护（服务端 API_TOKEN），请输入访问令牌：" : "此 API 需要访问令牌，当前已提供。留空并保存可清除。" }}
+        </span>
+        <input v-model="tokenInput" type="password" :placeholder="needToken ? '粘贴令牌后回车' : '更换令牌'" @keyup.enter="saveToken()" />
+        <button @click="saveToken()">保存并重载</button>
+      </div>
+      <div v-if="authMessage" class="alert info">{{ authMessage }}</div>
+
       <div class="alerts" v-if="unfinished.length || backoffSources.length">
         <div v-if="unfinished.length" class="alert warn">
           {{ unfinished.length }} 个运行未正常结束（可从断点恢复）

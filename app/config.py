@@ -12,6 +12,9 @@ class Settings(BaseSettings):
     # Loopback by default: the API has no authentication, so exposing it is deliberate.
     api_host: str = "127.0.0.1"
     api_port: int = 8000
+    # Shared bearer token for every /api/v1 endpoint except /health. Empty means the API is
+    # open to whoever can reach the socket, which is only safe on loopback.
+    api_token: str = ""
     request_timeout: float = 20.0
     max_concurrency: int = 4
     llm_concurrency: int = 1

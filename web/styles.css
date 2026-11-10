@@ -67,6 +67,8 @@ button.link { background: none; border: 0; color: var(--accent); padding: 0 4px;
 /* alerts */
 .banner, .alert { border-radius: var(--radius); padding: 10px 14px; margin: 14px 0; border: 1px solid var(--line); }
 .banner.error { border-color: var(--bad); color: var(--bad); }
+.banner.auth { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.banner.auth input { min-width: 280px; }
 .alerts .alert { margin: 8px 0; }
 .alert.warn { border-left: 3px solid var(--warn); background: rgba(224, 164, 88, 0.08); }
 .alert.info { border-left: 3px solid var(--accent); background: rgba(92, 200, 168, 0.08); }

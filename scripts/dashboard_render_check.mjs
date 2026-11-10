@@ -25,6 +25,9 @@ try {
 
 const base = process.argv[2] || "http://127.0.0.1:8000";
 const web = process.argv[3] || join(dirname(fileURLToPath(import.meta.url)), "..", "web");
+// Set DASHBOARD_TOKEN when the server has API_TOKEN configured: it is put into the
+// jsdom localStorage before app.js runs, which is exactly how the real page gets a token.
+const token = process.env.DASHBOARD_TOKEN || "";
 
 const failures = [];
 const ok = (label, condition, detail = "") => {
@@ -46,6 +49,7 @@ const dom = new JSDOM(html, { url: base, runScripts: "dangerously", pretendToBeV
 const { window } = dom;
 window.fetch = (path, init) => fetch(new URL(path, base), init);
 window.confirm = () => true;
+if (token) window.localStorage.setItem("radar_token", token);
 window.eval(vue);
 window.eval(markdown);
 window.eval(app);

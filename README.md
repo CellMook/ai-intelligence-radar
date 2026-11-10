@@ -20,6 +20,7 @@ A local-first technology intelligence pipeline built with **LangGraph**, SQLite,
 - Source health: per-source success/failure counters, latency, article counts and last error in the `source_health` table, plus automatic backoff — a source that fails `SOURCE_BACKOFF_AFTER_FAILURES` times in a row is skipped for `SOURCE_BACKOFF_SECONDS` instead of burning a request timeout every run.
 - SQLite persistence for articles, events, runs, and briefs.
 - FastAPI endpoints for health, articles, events, briefs, and triggering a run.
+- API access control sized for a local-first deployment: one shared bearer token (`API_TOKEN`) enforced by middleware over `/api/*` (health stays public), plus a same-site guard that refuses cross-site writes even when no token is set.
 - Built-in fixed-interval scheduler (`airadar schedule`) with graceful SIGINT/SIGTERM shutdown.
 - Web dashboard served by the same FastAPI process at `/`: event timeline with evidence chains, daily brief history, per-run LLM usage, and operations (resume unfinished runs, retry sources in backoff, trigger a run). No build step and no CDN — Vue is vendored under `web/vendor/` (MIT).
 - Pytest coverage for URL normalization, filtering, clustering, the URL guard, brief rendering/storage, offline end-to-end graph runs, checkpoint resume after a mid-run crash, source health backoff, and the evaluation harness (metric maths plus structural checks on the shipped dataset).
@@ -155,9 +156,11 @@ Set `CHECKPOINT_ENABLED=false` to run without persistence (nothing is resumable,
 airadar serve --host 0.0.0.0 --port 8000
 ```
 
-默认只绑 `127.0.0.1`（`API_HOST` 可改）。上面显式写 `0.0.0.0` 的写法会把无鉴权的 API 与看板开放到网络上，CLI 会在启动时打印警告；跨机器访问请优先用 SSH 隧道或反向代理。
+默认只绑 `127.0.0.1`（`API_HOST` 可改）。要在别的机器上看，先设 `API_TOKEN`：没设令牌时 CLI 会打印警告，等于把无鉴权的 API 与看板开放到网络上；跨机器访问仍优先用 SSH 隧道或反向代理。
 
 打开 `http://127.0.0.1:8000/docs`。
+
+下表除 `/api/v1/health` 之外，配置了 `API_TOKEN` 后都要带令牌：
 
 | Method | Endpoint | Purpose |
 |---|---|---|
@@ -174,6 +177,21 @@ airadar serve --host 0.0.0.0 --port 8000
 | GET | `/api/v1/sources/health` | Per-source counters, latency and the backoff decision |
 | POST | `/api/v1/sources/reset?source_id=` | Clear one source's counters (or all, when omitted) |
 
+### 访问令牌与跨站写防护
+
+```bash
+# 生成一个令牌，写进 .env（API_TOKEN=...）后重启服务
+python -c "import secrets; print(secrets.token_urlsafe(32))"
+```
+
+- 令牌是**共享密钥**，不是账号：`API_TOKEN` 只有一个值，拿到它就能读写全部数据。对本地/内网单人或小团队够用，多用户授权不在范围内。
+- 两种请求头都认：`Authorization: Bearer <token>`（curl、脚本）或 `X-API-Token: <token>`；`/docs` 右上角的 Authorize 框填的就是它。
+- 不要令牌的只有：`/api/v1/health`（给监控探针，顺带返回 `auth_required` 告诉看板要不要弹令牌框）、看板静态文件本身（`/`、`/styles.css`、`/app.js` 等，页面里没有数据）、`/docs` 与 `/openapi.json`（描述接口，不含数据）。
+- 判定写在中间件里、按 `/api/` 前缀生效（`app/api/security.py`）：以后新增的接口自动被覆盖，不存在"忘了加鉴权"这条路；规则与绕过用例都在 `tests/test_api_security.py`。
+- 跨站写请求一律 403，**即使没配令牌**：浏览器只会藏起响应，不会挡住请求，同一局域网里的任意网页都能对你的 `POST /api/v1/runs` 发请求，而每次运行都要烧本地推理。判定看 `Sec-Fetch-Site` / `Origin` / `Referer`；没有这些标记的客户端（curl、脚本、监控）不受影响。
+- 反向代理要把原始 Host 传进来（`proxy_set_header Host $host;`，或转发 `X-Forwarded-Host`），否则 https 的 `Origin` 跟内网 http 地址比对会被判成跨站而 403。
+- 看板遇到 401 会显示令牌输入框，令牌只存在这台浏览器的 `localStorage`；换浏览器或清站点数据后要重新输入。
+
 ### Dashboard
 
 `airadar serve` also serves a single-page dashboard at `http://127.0.0.1:8000/` (the API stays under `/api/v1`, docs at `/docs`):
@@ -185,7 +203,7 @@ airadar serve --host 0.0.0.0 --port 8000
 | LLM 用量 | 各次运行的调用数、失败数、prompt/completion token、模型总耗时与最长单次耗时，点击一行看 `by_purpose` 构成 |
 | 运维 | 未完成运行的「从断点恢复」、信源健康表（状态、连续失败、平均延迟、退避剩余时间、「立即重试」）、最近运行列表、「立即运行一次」 |
 
-页面顶部会在有未完成运行或信源退避时给出提示条。所有数据来自上表接口，读写操作（恢复、重置、立即运行）都需要确认后才发出。
+页面顶部会在有未完成运行或信源退避时给出提示条；服务端设了 `API_TOKEN` 时，页面顶部还会出现令牌输入框（`/api/v1/health` 告诉它需要令牌），保存后所有请求都带上 `Authorization` 头。所有数据来自上表接口，读写操作（恢复、重置、立即运行）都需要确认后才发出。
 
 `web/` 是纯静态文件：`index.html` + `app.js` + `markdown.js` + `styles.css`，加 `web/vendor/vue.global.prod.js`（Vue 3.5.13，MIT，许可证同目录）。没有 Node/npm 构建步骤，也不需要外网；改动 `web/` 后刷新页面即可生效。
 
@@ -207,7 +225,7 @@ airadar schedule   # one run every SCHEDULE_INTERVAL_MINUTES; SIGINT/SIGTERM sto
 pytest -q
 ```
 
-87 个测试覆盖：URL 规范化与去重、关键词过滤（词边界）、SSRF 守卫、五种信源解析与配置错误隔离、嵌入语义链接与阈值判定（含多轮链接）、日报渲染与存储、每次运行的 LLM 用量统计、检查点断点续跑（含模拟崩溃后 collect 不重跑）、信源健康计数与退避、看板静态资源与相关接口（含转义优先的 Markdown 渲染器）、评测脚本的指标数学与评测集结构校验（装了 node 时看板检查直接执行）。
+102 个测试覆盖：URL 规范化与去重、关键词过滤（词边界）、SSRF 守卫、五种信源解析与配置错误隔离、嵌入语义链接与阈值判定（含多轮链接）、日报渲染与存储、每次运行的 LLM 用量统计、检查点断点续跑（含模拟崩溃后 collect 不重跑）、信源健康计数与退避、看板静态资源与相关接口（含转义优先的 Markdown 渲染器）、API 令牌鉴权与跨站写防护（含"后加的接口也被中间件覆盖"）、评测脚本的指标数学与评测集结构校验（装了 node 时看板检查直接执行）。
 
 看板还有一份可选的浏览器级渲染检查（jsdom 挂载真实 Vue 组件，打到运行中的服务，只发 GET）：
 
@@ -215,6 +233,8 @@ pytest -q
 airadar serve --port 8000 &      # 先起服务
 npm i jsdom                      # 仅开发检查，不是项目依赖
 node scripts/dashboard_render_check.mjs http://127.0.0.1:8000
+# 服务端设了 API_TOKEN 时，把令牌喂给检查（它会写进 jsdom 的 localStorage，跟真实页面一样）
+DASHBOARD_TOKEN=xxx node scripts/dashboard_render_check.mjs http://127.0.0.1:8000
 ```
 它在真实数据上验证 17 项：事件卡与按天分组、排序/分类/搜索联动、证据链展开、日报渲染、LLM 用量表与 `by_purpose` 明细、信源状态。没装 jsdom 时会直接提示并退出码 2。
 
@@ -245,7 +265,7 @@ journalctl -u airadar.service -f
 要点：
 
 - **只开 timer，别再开 `airadar schedule`**，否则并发跑同一条流水线。
-- 单元默认把 API 绑在 `127.0.0.1`；要从别的机器看看板，用 SSH 隧道（`ssh -L 8000:127.0.0.1:8000 <host>`）或反向代理，**不要**直接把 `--host` 改成 `0.0.0.0` —— API 目前没有鉴权，`POST /api/v1/runs` 谁都能触发本地推理。
+- 单元默认把 API 绑在 `127.0.0.1`；要从别的机器看看板，优先 SSH 隧道（`ssh -L 8000:127.0.0.1:8000 <host>`）。真要绑到网卡地址（`API_HOST=0.0.0.0`）之前，先在 `EnvironmentFile` 指向的 `.env` 里写 `API_TOKEN=`（单元已经加载它），否则 `POST /api/v1/runs` 谁都能触发本地推理；跨站写防护默认就生效，跟令牌无关。公网暴露还要自己加 TLS 与速率限制。
 - 单元带 `ProtectSystem=strict` + `ReadWritePaths=<repo>/data`，进程只能写数据目录。如果你的仓库路径不是 `/opt/ai-intelligence-radar`，`WorkingDirectory`、`EnvironmentFile`、`ExecStart`、`ReadWritePaths` 都要同步改。
 - 崩溃后的恢复：`sudo -u radar /opt/ai-intelligence-radar/.venv/bin/airadar resume`（每次运行都是检查点线程，未完成运行会留在 `runs` 表里）。
 
@@ -319,9 +339,9 @@ journalctl -u airadar.service -f
 4. RSS feed URLs are checked before the request (scheme allow-list, DNS-resolved address must be public). Redirect targets are still not revalidated, so do not expose feed-URL submission to untrusted users until redirect revalidation lands.
 5. The database schema is intentionally small; migrations and retention policies are not included yet.
 6. The LLM fallback catches per-item errors and continues, but prompt-injection defenses and source-content trust boundaries need further hardening.
-7. API authentication, authorization, and rate limiting are not included. Do not expose the API directly to the public internet.
+7. The API has one shared bearer token (`API_TOKEN`) and a same-site guard on writes, but it has no user accounts, no per-endpoint authorization, and no rate limiting. An empty `API_TOKEN` means "open to whoever can reach the socket" — fine on loopback, not on a shared network. The token is a single secret: leaking it is full read/write access, and rotating it means editing `.env` and restarting. Public exposure still needs TLS, a reverse proxy that forwards `Host`, and rate limiting in front of it.
 8. GitHub collection is unauthenticated by default (60 requests/hour per IP) and Reddit rejects many datacenter IP ranges, so those two classes may record isolation errors until `GITHUB_TOKEN` is set or the network changes. Collection stays correct in the meantime — the other sources still complete the run. Source health now makes this visible and stops the repeated timeouts from costing time (`airadar sources`).
-9. The dashboard inherits limitation 7: it has no login, and its buttons call the mutating endpoints (trigger a run, resume a run, reset a source). Bind it to localhost or a private network. It also loads at most 200 events and 300 articles per refresh and does not poll — press 刷新 to reload.
+9. The dashboard inherits limitation 7: there is no login of its own, it only holds the shared token in `localStorage`, and its buttons call the mutating endpoints (trigger a run, resume a run, reset a source). The same-site guard stops a stranger's web page from firing those, but anyone who has the token can. Bind it to localhost or a private network. It also loads at most 200 events and 300 articles per refresh and does not poll — press 刷新 to reload.
 10. The keyword filter is a measured recall-first gate: precision 0.866 / recall 1.000 at `MIN_RELEVANCE_SCORE=0.2`, and the residual noise is non-LLM ML papers from arXiv. Tightening the threshold is measurably worse overall (F1 0.928 → 0.789 at 0.5), so precision is expected to come from importance ranking and the brief's Top-15 cut rather than from the filter. The evaluation labels behind those numbers were written by an agent and are marked `待人工复核` in `eval/labels.yaml`.
 
 ## Optional settings
@@ -329,7 +349,8 @@ journalctl -u airadar.service -f
 | Variable | Default | Purpose |
 |---|---|---|
 | `DASHBOARD_DIR` | `web` | Static dashboard directory served at `/`; set to a missing directory to disable the dashboard |
-| `API_HOST` / `API_PORT` | `127.0.0.1` / `8000` | Default bind for `airadar serve` (loopback: the API has no authentication) |
+| `API_HOST` / `API_PORT` | `127.0.0.1` / `8000` | Default bind for `airadar serve` (loopback: keep it there unless you set a token) |
+| `API_TOKEN` | *(empty)* | Shared bearer token for every `/api/*` endpoint except `/api/v1/health`. Empty means open to whoever can reach the socket; cross-site writes are refused either way |
 | `SSRF_GUARD` | `true` | Reject feed URLs that are non-http(s) or resolve to non-public addresses |
 | `EVENT_LINK_DAYS` | `14` | How far back new clusters may link to stored events by article-ID overlap |
 | `REANALYZE_KNOWN_ARTICLES` | `false` | When `false`, articles already in the database reuse their stored analysis instead of triggering new model calls |
@@ -367,7 +388,7 @@ It embeds stored articles and prints the similarity distribution plus the highes
 - Extend the evaluation set beyond 97 articles and have a human confirm the labels in `eval/labels.yaml`; add cross-run continuity (stored events + event vectors) to the same pairwise measurement, which the current report does not cover.
 - Show the evaluation report and its threshold sweeps as a dashboard tab, so a threshold change is reviewed in the same place the pipeline is watched.
 - Add human approval interrupts (`interrupt_after`) on the expensive or irreversible nodes, now that checkpoints make a paused run resumable.
-- Add a read-only role or a simple token to the dashboard's mutating endpoints (trigger run, resume, source reset), since the API has no auth.
+- Add per-user tokens or a read-only role: today one shared `API_TOKEN` grants everything, so a colleague's laptop holds the same authority as the operator's.
 - Poll or push dashboard updates (SSE) and paginate the timeline beyond the current 200-event window.
 
 ## License

@@ -10,16 +10,46 @@
 import { renderBriefHtml } from "./markdown.js";
 
 const api = "/api/v1";
+const TOKEN_KEY = "radar_token";
+
+/** Thrown when the API asks for a token; the dashboard reacts with a token input. */
+class UnauthorizedError extends Error {}
+
+// The token lives in localStorage so a reload does not ask again. It is a shared local
+// secret, not a per-user credential: whoever can open this browser profile has it.
+const session = { token: "", storage: null };
+try {
+  session.storage = globalThis.localStorage ?? null;
+  session.token = session.storage?.getItem(TOKEN_KEY) || "";
+} catch {
+  session.token = ""; // storage blocked (private mode): keep the token in memory only
+}
+
+function authHeaders() {
+  return session.token ? { authorization: `Bearer ${session.token}` } : {};
+}
+
+function rememberToken(value) {
+  session.token = String(value || "").trim();
+  try {
+    if (session.token) session.storage?.setItem(TOKEN_KEY, session.token);
+    else session.storage?.removeItem(TOKEN_KEY);
+  } catch {
+    /* in-memory only */
+  }
+}
 
 async function getJson(path) {
-  const response = await fetch(path, { headers: { accept: "application/json" } });
+  const response = await fetch(path, { headers: { accept: "application/json", ...authHeaders() } });
+  if (response.status === 401) throw new UnauthorizedError("API 需要访问令牌");
   if (!response.ok) throw new Error(`${path} → HTTP ${response.status}`);
   return response.json();
 }
 
 async function postJson(path) {
-  const response = await fetch(path, { method: "POST", headers: { accept: "application/json" } });
+  const response = await fetch(path, { method: "POST", headers: { accept: "application/json", ...authHeaders() } });
   const body = await response.json().catch(() => ({}));
+  if (response.status === 401) throw new UnauthorizedError("API 需要访问令牌");
   if (!response.ok) throw new Error(body.detail || `${path} → HTTP ${response.status}`);
   return body;
 }
@@ -33,6 +63,10 @@ createApp({
     const action = ref("");
     const actionMessage = ref("");
     const loadError = ref("");
+    const authRequired = ref(false);
+    const needToken = ref(false);
+    const tokenInput = ref("");
+    const authMessage = ref("");
 
     const events = ref([]);
     const articles = ref([]);
@@ -75,9 +109,28 @@ createApp({
         clock.value = new Date().toISOString().slice(0, 16).replace("T", " ") + " UTC";
       } catch (error) {
         loadError.value = error.message;
+        needToken.value = error instanceof UnauthorizedError;
       } finally {
         busy.value = false;
       }
+    }
+
+    /** /api/v1/health is public, so it can tell us whether the rest needs a token. */
+    async function probeAuth() {
+      try {
+        const health = await getJson(`${api}/health`);
+        authRequired.value = Boolean(health.auth_required);
+      } catch {
+        /* unreachable server: loadAll() reports the failure */
+      }
+    }
+
+    async function saveToken() {
+      rememberToken(tokenInput.value);
+      authMessage.value = session.token ? "令牌已保存（只存在这台浏览器里）" : "已清除令牌";
+      needToken.value = false;
+      loadError.value = "";
+      await loadAll();
     }
 
     async function loadBrief(date) {
@@ -204,11 +257,15 @@ createApp({
     const statusClass = (status) => ({ healthy: "ok", degraded: "warn", backoff: "warn", due: "dim" })[status] || "dim";
 
     watch(selectedBrief, (date) => loadBrief(date));
-    onMounted(loadAll);
+    onMounted(async () => {
+      await probeAuth();
+      await loadAll();
+    });
 
     return {
       vueVersion: Vue.version,
       tab, busy, action, actionMessage, loadError, clock,
+      authRequired, needToken, tokenInput, authMessage, saveToken,
       events, articles, runs, unfinished, sourceHealth, healthSummary, briefs, brief,
       q, category, sortBy, selectedBrief, selectedRun,
       loadAll, runOnce, resume, resetSource, loadBrief,

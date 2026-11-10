@@ -198,7 +198,13 @@ def main() -> None:
         host = args.host or settings.api_host
         port = args.port or settings.api_port
         if host not in {"127.0.0.1", "localhost", "::1"}:
-            print(f"警告：绑定 {host} 会把无鉴权的 API 与看板暴露到网络上（POST /api/v1/runs 任何人都能调）")
+            if settings.api_token:
+                print(f"注意：绑定 {host}，API 已启用令牌保护（API_TOKEN），看板首次打开需要输入令牌")
+            else:
+                print(
+                    f"警告：绑定 {host} 会把无鉴权的 API 与看板暴露到网络上"
+                    "（POST /api/v1/runs 任何人都能调）；设 API_TOKEN 可要求令牌"
+                )
         uvicorn.run("app.main:app", host=host, port=port, reload=False)
 
 
