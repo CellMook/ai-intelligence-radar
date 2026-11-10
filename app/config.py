@@ -22,6 +22,17 @@ class Settings(BaseSettings):
 
     github_token: str = ""
 
+    # Semantic event linking (embedding model is usually served separately from the chat model).
+    embedding_enabled: bool = False
+    embedding_base_url: str = "http://127.0.0.1:11434/v1"
+    embedding_api_key: str = "ollama"
+    embedding_model: str = ""
+    embedding_timeout: float = 30.0
+    embedding_batch_size: int = 16
+    semantic_auto_threshold: float = 0.86  # at or above: link without asking the model
+    semantic_review_threshold: float = 0.60  # between review and auto: ask the model
+    semantic_max_review_pairs: int = 30  # cap on model-verifier questions per run
+
     llm_enabled: bool = False
     llm_base_url: str = "http://127.0.0.1:8001/v1"
     llm_api_key: str = "local"

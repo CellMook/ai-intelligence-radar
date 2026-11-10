@@ -76,6 +76,22 @@ class Database:
                     markdown TEXT NOT NULL,
                     payload TEXT NOT NULL
                 );
+
+                CREATE TABLE IF NOT EXISTS article_vectors (
+                    article_id TEXT PRIMARY KEY,
+                    model TEXT NOT NULL,
+                    vector TEXT NOT NULL,
+                    created_at TEXT
+                );
+                CREATE INDEX IF NOT EXISTS idx_article_vectors_model ON article_vectors(model);
+
+                CREATE TABLE IF NOT EXISTS event_vectors (
+                    event_id TEXT PRIMARY KEY,
+                    model TEXT NOT NULL,
+                    vector TEXT NOT NULL,
+                    updated_at TEXT
+                );
+                CREATE INDEX IF NOT EXISTS idx_event_vectors_model ON event_vectors(model);
                 """
             )
 
@@ -151,11 +167,71 @@ class Database:
             ).fetchall()
         return [json.loads(row["payload"]) for row in rows]
 
+    def get_article_vectors(self, model: str, ids: list[str]) -> dict[str, list[float]]:
+        result: dict[str, list[float]] = {}
+        if not ids or not model:
+            return result
+        with self.connection() as conn:
+            for start in range(0, len(ids), 400):
+                chunk = ids[start : start + 400]
+                placeholders = ",".join("?" * len(chunk))
+                rows = conn.execute(
+                    f"SELECT article_id, vector FROM article_vectors WHERE model = ? AND article_id IN ({placeholders})",
+                    (model, *chunk),
+                ).fetchall()
+                for row in rows:
+                    vector = json.loads(row["vector"])
+                    if isinstance(vector, list) and vector:
+                        result[row["article_id"]] = [float(value) for value in vector]
+        return result
+
+    def upsert_article_vectors(self, model: str, vectors: dict[str, list[float]]) -> None:
+        if not model or not vectors:
+            return
+        now = datetime.now(UTC).isoformat()
+        with self.connection() as conn:
+            conn.executemany(
+                "INSERT OR REPLACE INTO article_vectors (article_id, model, vector, created_at) VALUES (?, ?, ?, ?)",
+                [(article_id, model, json.dumps(vector), now) for article_id, vector in vectors.items()],
+            )
+
+    def get_event_vectors(self, model: str, days: int = 14) -> dict[str, list[float]]:
+        """Vectors for events still inside the linking window (recency comes from events.last_seen)."""
+        result: dict[str, list[float]] = {}
+        if not model:
+            return result
+        cutoff = (datetime.now(UTC) - timedelta(days=max(1, days))).isoformat()
+        with self.connection() as conn:
+            rows = conn.execute(
+                """
+                SELECT ev.event_id, ev.vector FROM event_vectors ev
+                JOIN events e ON e.id = ev.event_id
+                WHERE ev.model = ? AND COALESCE(e.last_seen, '') >= ?
+                """,
+                (model, cutoff),
+            ).fetchall()
+            for row in rows:
+                vector = json.loads(row["vector"])
+                if isinstance(vector, list) and vector:
+                    result[row["event_id"]] = [float(value) for value in vector]
+        return result
+
+    def upsert_event_vectors(self, model: str, vectors: dict[str, list[float]]) -> None:
+        if not model or not vectors:
+            return
+        now = datetime.now(UTC).isoformat()
+        with self.connection() as conn:
+            conn.executemany(
+                "INSERT OR REPLACE INTO event_vectors (event_id, model, vector, updated_at) VALUES (?, ?, ?, ?)",
+                [(event_id, model, json.dumps(vector), now) for event_id, vector in vectors.items()],
+            )
+
     def delete_events(self, ids: list[str]) -> None:
         if not ids:
             return
         with self.connection() as conn:
             conn.executemany("DELETE FROM events WHERE id = ?", [(event_id,) for event_id in ids])
+            conn.executemany("DELETE FROM event_vectors WHERE event_id = ?", [(event_id,) for event_id in ids])
 
     def list_articles(self, limit: int = 50) -> list[dict[str, Any]]:
         with self.connection() as conn:

@@ -36,6 +36,17 @@ def test_build_brief_markdown_handles_empty_window():
     assert "过滤条件过严" in markdown
 
 
+def test_brief_counts_cover_the_window_not_only_listed_events():
+    """The header must not shrink to the top-N subset (all top events shared one host before)."""
+    listed = [_event("arXiv paper one", 0.8, 1, ["arxiv.org"]), _event("arXiv paper two", 0.7, 1, ["arxiv.org"])]
+    window = listed + [_event("GitHub release", 0.6, 2, ["github.com", "news.example.org"])]
+    markdown = build_brief_markdown("2026-11-10", 24, listed, "综述。", None, window)
+    assert "事件 3 个（列出前 2 个）" in markdown
+    assert "独立发布域名 3 个" in markdown
+    assert "多源印证 1 个" in markdown
+    assert "3. **" not in markdown  # only the listed events are rendered
+
+
 def test_fallback_commentary_mentions_multi_source_count():
     events = [
         _event("事件甲", 0.9, 2, ["a.com", "b.com"]),

@@ -45,13 +45,21 @@ def build_brief_markdown(
     events: list[dict[str, Any]],
     commentary: str,
     run_stats: dict[str, Any] | None = None,
+    window_events: list[dict[str, Any]] | None = None,
 ) -> str:
-    multi_source = sum(1 for event in events if event.get("source_count", 0) > 1)
-    domains = {domain for event in events for domain in event.get("source_domains", [])}
+    # Counts describe the whole window; only the top events are listed. Counting the
+    # displayed subset made "独立发布域名" collapse to 1 when the top events shared a host.
+    counted = window_events if window_events is not None else events
+    multi_source = sum(1 for event in counted if event.get("source_count", 0) > 1)
+    domains = {domain for event in counted for domain in event.get("source_domains", [])}
+    listed_note = f"（列出前 {len(events)} 个）" if len(counted) > len(events) else ""
     lines = [
         f"# AI 情报日报 · {brief_date}",
         "",
-        f"- 时间窗口：最近 {window_hours} 小时 · 事件 {len(events)} 个 · 多源印证 {multi_source} 个 · 独立发布域名 {len(domains)} 个",
+        (
+            f"- 时间窗口：最近 {window_hours} 小时 · 事件 {len(counted)} 个{listed_note} "
+            f"· 多源印证 {multi_source} 个 · 独立发布域名 {len(domains)} 个"
+        ),
     ]
     if run_stats:
         lines.append(

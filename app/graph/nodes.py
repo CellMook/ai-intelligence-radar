@@ -14,6 +14,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import yaml
 
 from app.config import get_settings
+from app.embeddings import EmbeddingClient, centroid, cosine_similarity, embedding_text
 from app.graph.state import RadarState
 from app.models import AnalysisResult, Article, Event
 from app.reporting import build_brief_markdown, fallback_commentary
@@ -447,13 +448,7 @@ def _tokens(text: str) -> set[str]:
     return {token for token in WORD_RE.findall(text.lower()) if len(token) > 1}
 
 
-def cluster_articles(
-    articles: list[dict[str, Any]],
-    threshold: float = 0.78,
-    known_events: list[dict[str, Any]] | None = None,
-) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str, Any]]:
-    parsed = [Article.model_validate(item) for item in articles]
-    parsed.sort(key=lambda a: a.importance_score, reverse=True)
+def _title_clusters(parsed: list[Article], threshold: float = 0.78) -> list[list[Article]]:
     clusters: list[list[Article]] = []
     cluster_tokens: list[set[str]] = []
     for article in parsed:
@@ -472,15 +467,46 @@ def cluster_articles(
         else:
             clusters.append([article])
             cluster_tokens.append(set(current_tokens))
+    return clusters
 
+
+def _merge_groups(clusters: list[list[Article]], pairs: list[tuple[int, int]]) -> list[list[Article]]:
+    """Union-find merge of cluster index pairs; member order follows cluster order."""
+    if not pairs:
+        return clusters
+    parent = list(range(len(clusters)))
+
+    def find(index: int) -> int:
+        while parent[index] != index:
+            parent[index] = parent[parent[index]]
+            index = parent[index]
+        return index
+
+    for left, right in pairs:
+        if not (0 <= left < len(clusters) and 0 <= right < len(clusters)):
+            continue
+        left_root, right_root = find(left), find(right)
+        if left_root != right_root:
+            parent[right_root] = left_root
+    merged: dict[int, list[Article]] = {}
+    for index, group in enumerate(clusters):
+        merged.setdefault(find(index), []).extend(group)
+    return list(merged.values())
+
+
+def _assemble_events(
+    clusters: list[list[Article]],
+    known_events: list[dict[str, Any]] | None = None,
+    history_links: dict[int, str] | None = None,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str, Any]]:
     known = [Event.model_validate(payload) for payload in known_events or []]
-    merge_info: dict[str, Any] = {"linked_events": 0, "absorbed_event_ids": []}
+    merge_info: dict[str, Any] = {"linked_events": 0, "absorbed_event_ids": [], "history_linked_by_embedding": 0}
     absorbed: set[str] = set()
     matched_ids: set[str] = set()
 
     events: list[dict[str, Any]] = []
     updated_articles: list[dict[str, Any]] = []
-    for group in clusters:
+    for index, group in enumerate(clusters):
         primary = max(group, key=lambda a: a.importance_score)
         domains = sorted({a.publisher_domain for a in group if a.publisher_domain})
         timestamps = [a.published_at for a in group if a.published_at]
@@ -496,6 +522,12 @@ def cluster_articles(
             overlap = len(member_set & set(candidate.article_ids))
             if overlap > best_overlap:
                 match, best_overlap = candidate, overlap
+        linked_by_embedding = False
+        if match is None and history_links:
+            candidate_id = history_links.get(index)
+            if candidate_id:
+                match = next((candidate for candidate in known if candidate.id == candidate_id), None)
+                linked_by_embedding = match is not None
 
         if match is not None:
             event_id = match.id
@@ -505,6 +537,9 @@ def cluster_articles(
             first_seen = min(match.first_seen, first_seen)
             last_seen = max(match.last_seen, last_seen)
             merge_info["linked_events"] += 1
+            if linked_by_embedding:
+                merge_info["history_linked_by_embedding"] += 1
+                primary.reasons = primary.reasons + ["embedding_history_link"]
             for candidate in known:
                 if candidate.id != event_id and set(candidate.article_ids) <= set(member_ids):
                     absorbed.add(candidate.id)
@@ -534,18 +569,302 @@ def cluster_articles(
     return updated_articles, events, merge_info
 
 
+def cluster_articles(
+    articles: list[dict[str, Any]],
+    threshold: float = 0.78,
+    known_events: list[dict[str, Any]] | None = None,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str, Any]]:
+    """Title-similarity clustering plus stored-event linking (semantic pass lives in cluster_node)."""
+    parsed = [Article.model_validate(item) for item in articles]
+    parsed.sort(key=lambda a: a.importance_score, reverse=True)
+    return _assemble_events(_title_clusters(parsed, threshold), known_events)
+
+
+def _group_description(group: list[Article]) -> str:
+    primary = max(group, key=lambda a: a.importance_score)
+    details = (primary.summary or primary.content)[:180].strip().replace("\n", " ")
+    domains = "、".join(sorted({a.publisher_domain for a in group if a.publisher_domain})[:3])
+    return f"{primary.title} | {details} | 域名: {domains or '未知'} | 链接: {primary.url[:100]}"
+
+
+def _event_description(event: dict[str, Any]) -> str:
+    details = str(event.get("summary") or "")[:180].strip().replace("\n", " ")
+    domains = "、".join(list(event.get("source_domains") or [])[:3])
+    return f"{event.get('title')} | {details} | 域名: {domains or '未知'}"
+
+
+def _greedy_pairs(scores: list[tuple[int, int, float]]) -> list[tuple[int, int, float]]:
+    """Keep each side's single best partner, so verification stays one bounded batch."""
+    selected: list[tuple[int, int, float]] = []
+    taken: set[int] = set()
+    for left, right, score in sorted(scores, key=lambda item: item[2], reverse=True):
+        if left in taken or right in taken:
+            continue
+        taken.update((left, right))
+        selected.append((left, right, score))
+    return selected
+
+
+def _parse_link_verdicts(text: str, count: int) -> list[bool]:
+    """Lenient parser for {"links": [bool, ...]}; missing or malformed entries default to False."""
+    try:
+        payload = _extract_json(text)
+    except Exception:  # noqa: BLE001 - an unparsable verdict means "do not link"
+        return [False] * count
+    raw = payload.get("links") if isinstance(payload, dict) else None
+    if not isinstance(raw, list):
+        return [False] * count
+    verdicts: list[bool] = []
+    for index in range(count):
+        value = raw[index] if index < len(raw) else False
+        if isinstance(value, dict):
+            value = value.get("same_event", value.get("link", False))
+        if isinstance(value, bool):
+            verdicts.append(value)
+        else:
+            verdicts.append(str(value).strip().lower() in {"true", "yes", "y", "是", "1"})
+    return verdicts
+
+
+async def _verify_same_event(
+    settings: Any,
+    pairs: list[tuple[str, str]],
+    metrics: dict[str, Any],
+    errors: list[dict[str, str]],
+) -> list[bool]:
+    """One batched model call deciding whether each pair reports the same event.
+
+    Any failure yields all-False: refusing to link is safe, a false merge would
+    silently corrupt event history.
+    """
+    if not pairs or not settings.llm_enabled:
+        return [False] * len(pairs)
+    numbered = "\n".join(f"[{index}] A: {a}\n    B: {b}" for index, (a, b) in enumerate(pairs, start=1))
+    prompt = (
+        "判断每一对材料是否在报道同一个事件（同一个产品、论文、版本或发布本身）。\n"
+        "以下情况必须判 false：同一项目的不同版本、同一主题下的不同研究对象或不同观点。\n"
+        f"{numbered}\n"
+        f'请输出JSON对象，links 数组长度必须是 {len(pairs)}，顺序与编号一致，元素为 true/false。'
+    )
+    model = _build_llm(settings)
+    started = time.monotonic()
+    try:
+        response = await model.ainvoke(
+            [
+                (
+                    "system",
+                    (
+                        "你是严谨的技术情报去重审核员，只依据给定材料判断，不得编造事实。"
+                        "回复的第一个字符必须是 { ，最后一个字符必须是 } ，除JSON外不得输出任何文字。"
+                    ),
+                ),
+                ("human", prompt),
+            ]
+        )
+        _record_llm_call(metrics, "event_verification", time.monotonic() - started, _extract_llm_usage(response))
+    except Exception as exc:  # noqa: BLE001 - verification failure must not break clustering
+        _record_llm_failure(metrics, "event_verification", time.monotonic() - started)
+        errors.append({"source": "event_verification", "error": f"{type(exc).__name__}: {exc}"})
+        return [False] * len(pairs)
+    return _parse_link_verdicts(_response_text(response), len(pairs))
+
+
+async def _article_vectors(
+    settings: Any,
+    database: Database,
+    articles: list[Article],
+    metrics: dict[str, Any],
+    errors: list[dict[str, str]],
+) -> tuple[dict[str, list[float]], int]:
+    """Return per-article vectors (cached first) and how many were newly computed."""
+    vectors = await asyncio.to_thread(database.get_article_vectors, settings.embedding_model, [a.id for a in articles])
+    missing = [a for a in articles if a.id not in vectors]
+    if not missing:
+        return vectors, 0
+    client = EmbeddingClient(
+        base_url=settings.embedding_base_url,
+        model=settings.embedding_model,
+        api_key=settings.embedding_api_key,
+        timeout=settings.embedding_timeout,
+        batch_size=settings.embedding_batch_size,
+    )
+    texts = [embedding_text(a.title, a.summary, a.content) for a in missing]
+    started = time.monotonic()
+    try:
+        computed, usage = await client.embed_with_usage(texts)
+    except Exception as exc:  # noqa: BLE001 - clustering falls back to title similarity
+        _record_llm_failure(metrics, "embedding", time.monotonic() - started)
+        errors.append({"source": "embedding", "error": f"{type(exc).__name__}: {exc}"})
+        return vectors, 0
+    _record_llm_call(metrics, "embedding", time.monotonic() - started, usage)
+    freshly = {article.id: vector for article, vector in zip(missing, computed)}
+    vectors.update(freshly)
+    await asyncio.to_thread(database.upsert_article_vectors, settings.embedding_model, freshly)
+    return vectors, len(freshly)
+
+
+async def _semantic_link(
+    settings: Any,
+    clusters: list[list[Article]],
+    vectors: dict[str, list[float]],
+    known_events: list[dict[str, Any]],
+    database: Database,
+    metrics: dict[str, Any],
+    errors: list[dict[str, str]],
+    info: dict[str, Any],
+) -> tuple[list[list[Article]], dict[int, str]]:
+    """Link clusters within the run and to stored events using embedding similarity.
+
+    Above SEMANTIC_AUTO_THRESHOLD the link is automatic; below it (down to
+    SEMANTIC_REVIEW_THRESHOLD) the model decides. Measurement matters here:
+    adjacent release versions of one project score 0.85-0.95, so a purely
+    similarity-based high band would merge distinct releases.
+    """
+    centroids = [centroid([vectors[article.id] for article in group if article.id in vectors]) for group in clusters]
+    candidates = _greedy_pairs(_all_pairs_above(centroids, settings.semantic_review_threshold))
+    auto_links = [(left, right) for left, right, score in candidates if score >= settings.semantic_auto_threshold]
+    review_candidates = [pair for pair in candidates if pair[2] < settings.semantic_auto_threshold]
+    info["auto_linked"] = len(auto_links)
+
+    history_vectors = await asyncio.to_thread(database.get_event_vectors, settings.embedding_model, settings.event_link_days)
+    history_scores: list[tuple[int, int, float]] = []
+    for cluster_index, vector in enumerate(centroids):
+        if not vector:
+            continue
+        best_index, best_score = -1, 0.0
+        for known_index, event in enumerate(known_events):
+            known_vector = history_vectors.get(event["id"])
+            if not known_vector:
+                continue
+            score = cosine_similarity(vector, known_vector)
+            if score >= settings.semantic_review_threshold and score > best_score:
+                best_index, best_score = known_index, score
+        if best_index >= 0:
+            history_scores.append((cluster_index, best_index, best_score))
+    history_candidates = _greedy_pairs(history_scores)
+    history_auto = {
+        cluster_index: known_events[known_index]["id"]
+        for cluster_index, known_index, score in history_candidates
+        if score >= settings.semantic_auto_threshold
+    }
+    history_review = [(cluster_index, known_index, score) for cluster_index, known_index, score in history_candidates if score < settings.semantic_auto_threshold]
+
+    questions: list[tuple[str, str]] = []
+    targets: list[tuple[str, int, int]] = []  # ("cluster"|"history", index, other index)
+    for left, right, _ in review_candidates[: settings.semantic_max_review_pairs]:
+        questions.append((_group_description(clusters[left]), _group_description(clusters[right])))
+        targets.append(("cluster", left, right))
+    for cluster_index, known_index, _ in history_review[: settings.semantic_max_review_pairs]:
+        questions.append((_group_description(clusters[cluster_index]), _event_description(known_events[known_index])))
+        targets.append(("history", cluster_index, known_index))
+
+    info["reviewed_pairs"] = len(questions)
+    cluster_links = list(auto_links)
+    history_links: dict[int, str] = dict(history_auto)
+    if questions:
+        verdicts = await _verify_same_event(settings, questions, metrics, errors)
+        info["decisions"] = [
+            {"a": first[:70], "b": second[:70], "same": accepted}
+            for (first, second), accepted in list(zip(questions, verdicts, strict=True))[:12]
+        ]
+        for (kind, index, other), accepted in zip(targets, verdicts, strict=True):
+            if not accepted:
+                info["model_rejected"] += 1
+                continue
+            if kind == "cluster":
+                cluster_links.append((index, other))
+                max(clusters[index], key=lambda a: a.importance_score).reasons.append("llm_verified_link")
+                info["model_linked"] += 1
+            else:
+                history_links[index] = known_events[other]["id"]
+                max(clusters[index], key=lambda a: a.importance_score).reasons.append("llm_verified_history_link")
+                info["history_model_linked"] += 1
+    info["history_auto_linked"] = len(history_auto)
+    info["clusters_before_merge"] = len(clusters)
+    merged = _merge_groups(clusters, cluster_links)
+    info["clusters_after_merge"] = len(merged)
+    return merged, history_links
+
+
+def _all_pairs_above(centroids: list[list[float]], threshold: float) -> list[tuple[int, int, float]]:
+    pairs: list[tuple[int, int, float]] = []
+    for left in range(len(centroids)):
+        if not centroids[left]:
+            continue
+        for right in range(left + 1, len(centroids)):
+            if not centroids[right]:
+                continue
+            score = cosine_similarity(centroids[left], centroids[right])
+            if score >= threshold:
+                pairs.append((left, right, score))
+    return pairs
+
+
+def _event_centroids(events: list[dict[str, Any]], vectors: dict[str, list[float]]) -> dict[str, list[float]]:
+    """Centroid per event from the member article vectors available in this run."""
+    result: dict[str, list[float]] = {}
+    for event in events:
+        member_vectors = [vectors[article_id] for article_id in event["article_ids"] if article_id in vectors]
+        vector = centroid(member_vectors)
+        if vector:
+            result[event["id"]] = vector
+    return result
+
+
 async def cluster_node(state: RadarState) -> dict[str, Any]:
     settings = get_settings()
     database = Database(settings.database_url)
     await asyncio.to_thread(database.initialize)
     known_events = await asyncio.to_thread(database.get_recent_event_payloads, settings.event_link_days)
-    articles, events, merge_info = cluster_articles(state.get("articles", []), known_events=known_events)
+    errors = list(state.get("errors", []))
+    parsed = [Article.model_validate(item) for item in state.get("articles", [])]
+    parsed.sort(key=lambda a: a.importance_score, reverse=True)
+    clusters = _title_clusters(parsed)
+
+    metrics = _new_llm_metrics()
+    info: dict[str, Any] = {
+        "enabled": bool(settings.embedding_enabled and settings.embedding_model),
+        "clusters_after_title": len(clusters),
+        "auto_linked": 0,
+        "reviewed_pairs": 0,
+        "model_linked": 0,
+        "model_rejected": 0,
+        "history_auto_linked": 0,
+        "history_model_linked": 0,
+        "vectors_new": 0,
+        "vectors_cached": 0,
+        "decisions": [],
+        "thresholds": {
+            "review": settings.semantic_review_threshold,
+            "auto": settings.semantic_auto_threshold,
+        },
+    }
+    vectors: dict[str, list[float]] = {}
+    history_links: dict[int, str] = {}
+    if settings.embedding_enabled and settings.embedding_model:
+        vectors, computed = await _article_vectors(settings, database, parsed, metrics, errors)
+        info["vectors_new"] = computed
+        info["vectors_cached"] = len(vectors) - computed
+        clusters, history_links = await _semantic_link(settings, clusters, vectors, known_events, database, metrics, errors, info)
+    elif settings.embedding_enabled:
+        errors.append({"source": "config", "error": "EMBEDDING_ENABLED=true but EMBEDDING_MODEL is empty"})
+
+    articles, events, merge_info = _assemble_events(clusters, known_events, history_links)
+    if vectors:
+        event_vectors = _event_centroids(events, vectors)
+        if event_vectors:
+            await asyncio.to_thread(database.upsert_event_vectors, settings.embedding_model, event_vectors)
+
     stats = dict(state.get("stats", {}))
+    if metrics["calls"] > 0:
+        stats["llm"] = _merge_llm_metrics(deepcopy(stats.get("llm") or _new_llm_metrics()), metrics)
     stats["events"] = len(events)
     stats["unique_publisher_domains"] = len({domain for event in events for domain in event["source_domains"]})
     stats["events_linked_to_history"] = merge_info["linked_events"]
     stats["absorbed_event_ids"] = merge_info["absorbed_event_ids"]
-    return {"articles": articles, "events": events, "stats": stats}
+    stats["semantic"] = info
+    stats["history_linked_by_embedding"] = merge_info["history_linked_by_embedding"]
+    return {"articles": articles, "events": events, "errors": errors, "stats": stats}
 
 
 async def persist_node(state: RadarState) -> dict[str, Any]:
@@ -610,21 +929,27 @@ async def brief_node(state: RadarState) -> dict[str, Any]:
         brief_date = datetime.now(brief_tz).date().isoformat()
         database = Database(settings.database_url)
         await asyncio.to_thread(database.initialize)
-        events = await asyncio.to_thread(
-            database.get_events_in_window, settings.brief_window_hours, settings.brief_max_events
+        window_events = await asyncio.to_thread(
+            database.get_events_in_window,
+            settings.brief_window_hours,
+            max(settings.brief_max_events * 6, 60),
         )
+        events = window_events[: settings.brief_max_events]
         commentary, commentary_source, commentary_error, brief_llm_metrics = await _brief_commentary(settings, events)
         if commentary_error:
             errors.append({"source": "brief_commentary", "error": commentary_error})
         if brief_llm_metrics["calls"] > 0:
             stats["llm"] = _merge_llm_metrics(deepcopy(stats.get("llm") or _new_llm_metrics()), brief_llm_metrics)
-        markdown = build_brief_markdown(brief_date, settings.brief_window_hours, events, commentary, stats)
+        markdown = build_brief_markdown(
+            brief_date, settings.brief_window_hours, events, commentary, stats, window_events
+        )
         generated_at = datetime.now(UTC).isoformat()
         payload = {
             "brief_date": brief_date,
             "generated_at": generated_at,
             "window_hours": settings.brief_window_hours,
-            "event_count": len(events),
+            "event_count": len(window_events),
+            "listed_events": len(events),
             "commentary_source": commentary_source,
             "event_ids": [event["id"] for event in events],
             "markdown": markdown,
@@ -634,12 +959,13 @@ async def brief_node(state: RadarState) -> dict[str, Any]:
             brief_date,
             generated_at,
             settings.brief_window_hours,
-            len(events),
+            len(window_events),
             markdown,
             json.dumps(payload, ensure_ascii=False),
         )
         stats["brief_date"] = brief_date
-        stats["brief_events"] = len(events)
+        stats["brief_events"] = len(window_events)
+        stats["brief_listed_events"] = len(events)
         stats["brief_commentary_source"] = commentary_source
         await asyncio.to_thread(
             database.update_run_stats, state.get("run_id", "unknown"), stats, errors
