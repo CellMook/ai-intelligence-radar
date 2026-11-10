@@ -13,9 +13,11 @@ A local-first technology intelligence pipeline built with **LangGraph**, SQLite,
 - Title-based event clustering with independent publisher-domain counting.
 - Cross-run event continuity: clusters that share article IDs with a stored event (within `EVENT_LINK_DAYS`) reuse its ID and accumulate article IDs, domains, and first/last-seen timestamps.
 - Basic SSRF guard for configured feed URLs (scheme allow-list plus public-address check before the request).
-- SQLite persistence for articles, events, and runs.
-- FastAPI endpoints for health, articles, events, and triggering a run.
-- Pytest coverage for URL normalization, filtering, clustering, the URL guard, and an offline end-to-end graph run with two consecutive runs.
+- A daily brief node that regenerates a Chinese Markdown brief per run (Qwen-written trend commentary when enabled, deterministic rules otherwise) and stores it in the database.
+- SQLite persistence for articles, events, runs, and briefs.
+- FastAPI endpoints for health, articles, events, briefs, and triggering a run.
+- Built-in fixed-interval scheduler (`airadar schedule`) with graceful SIGINT/SIGTERM shutdown.
+- Pytest coverage for URL normalization, filtering, clustering, the URL guard, brief rendering/storage, and an offline end-to-end graph run with two consecutive runs.
 
 ## Architecture
 
@@ -23,7 +25,7 @@ A local-first technology intelligence pipeline built with **LangGraph**, SQLite,
 RSS / Hacker News
        |
        v
-LangGraph: collect -> normalize -> filter -> analyze -> cluster -> persist
+LangGraph: collect -> normalize -> filter -> analyze -> cluster -> persist -> brief
        |                                                   |
        +------------------ Qwen (optional) ----------------+
                                                            v
@@ -112,15 +114,29 @@ Open `http://127.0.0.1:8000/docs`.
 | GET | `/api/v1/articles?limit=50` | Recent articles |
 | GET | `/api/v1/events?limit=50` | Ranked events |
 | GET | `/api/v1/runs?limit=20` | Recent execution history |
+| GET | `/api/v1/briefs?limit=20` | Daily brief index |
+| GET | `/api/v1/briefs/latest` | Latest daily brief (markdown + payload) |
 | POST | `/api/v1/runs` | Trigger one collection and analysis run |
 
-## 7. Tests
+## 7. Daily brief and scheduling
+
+Every pipeline run regenerates today's Chinese daily brief (`briefs` table, one row per date, upserted). The trend commentary is written by Qwen when `LLM_ENABLED=true`, and by deterministic rules otherwise; a failed model call falls back to rules and is recorded in the run's `errors`, never losing the brief itself.
+
+Run the pipeline on a fixed interval with the built-in scheduler:
+
+```bash
+airadar schedule   # one run every SCHEDULE_INTERVAL_MINUTES; SIGINT/SIGTERM stop it cleanly
+```
+
+On a bare Linux server, `systemd` timers are also fine (`ExecStart=/path/.venv/bin/airadar run`); the built-in scheduler exists mainly so Docker deployments need no extra host setup.
+
+## 8. Tests
 
 ```bash
 pytest -q
 ```
 
-## 8. Docker
+## 9. Docker
 
 ```bash
 cp .env.example .env
@@ -129,13 +145,13 @@ docker compose up --build -d
 docker compose logs -f
 ```
 
-The SQLite database is persisted in `./data`. If Qwen runs on the Docker host, set `LLM_BASE_URL=http://host.docker.internal:8001/v1` in `.env`; the Compose file maps `host.docker.internal` for Linux Docker as well. If the model server runs in another container on the same Compose network, use that service name and its internal port instead.
+The Compose file starts two services: `radar` (API on port 8000) and `scheduler` (`airadar schedule`). Both share the same `./data` volume; SQLite WAL mode supports the two processes. The SQLite database is persisted in `./data`. If Qwen runs on the Docker host, set `LLM_BASE_URL=http://host.docker.internal:8001/v1` in `.env`; the Compose file maps `host.docker.internal` for Linux Docker as well. If the model server runs in another container on the same Compose network, use that service name and its internal port instead.
 
 ## Known limitations before production
 
 1. Event clustering in v0.1 is title-token similarity, not embedding-based semantic clustering.
 2. `publisher_domain` currently uses the article hostname; it does not yet resolve registrable domains (for example, `news.example.co.uk`) or publisher ownership groups. It is a first-pass independent-domain estimate, not a verified publisher identity.
-3. Cross-run event continuity links a new cluster to a stored event only when they share article IDs. A story re-reported under a different URL and never fetched again will not merge with its historical event; title- or embedding-based historical matching is not implemented. The graph also does not yet have a persistent LangGraph checkpointer, human approval interrupts, or scheduled execution.
+3. Cross-run event continuity links a new cluster to a stored event only when they share article IDs. A story re-reported under a different URL and never fetched again will not merge with its historical event; title- or embedding-based historical matching is not implemented. The graph also does not yet have a persistent LangGraph checkpointer (run resume) or human approval interrupts.
 4. RSS feed URLs are checked before the request (scheme allow-list, DNS-resolved address must be public). Redirect targets are still not revalidated, so do not expose feed-URL submission to untrusted users until redirect revalidation lands.
 5. The database schema is intentionally small; migrations and retention policies are not included yet.
 6. The LLM fallback catches per-item errors and continues, but prompt-injection defenses and source-content trust boundaries need further hardening.
@@ -148,6 +164,10 @@ The SQLite database is persisted in `./data`. If Qwen runs on the Docker host, s
 | `SSRF_GUARD` | `true` | Reject feed URLs that are non-http(s) or resolve to non-public addresses |
 | `EVENT_LINK_DAYS` | `14` | How far back new clusters may link to stored events by article-ID overlap |
 | `REANALYZE_KNOWN_ARTICLES` | `false` | When `false`, articles already in the database reuse their stored analysis instead of triggering new model calls |
+| `BRIEF_WINDOW_HOURS` | `24` | Events considered by the daily brief |
+| `BRIEF_MAX_EVENTS` | `15` | Maximum events listed in the daily brief |
+| `BRIEF_TIMEZONE` | `UTC` | Timezone used for the brief's date label (for example `Asia/Shanghai`) |
+| `SCHEDULE_INTERVAL_MINUTES` | `360` | Interval between runs in `airadar schedule` (minimum 15) |
 
 ## Next engineering milestones
 
