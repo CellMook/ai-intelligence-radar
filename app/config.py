@@ -9,6 +9,9 @@ class Settings(BaseSettings):
     database_url: str = "sqlite:///./data/radar.db"
     sources_config: str = "configs/sources.yaml"
     dashboard_dir: str = "web"
+    # Loopback by default: the API has no authentication, so exposing it is deliberate.
+    api_host: str = "127.0.0.1"
+    api_port: int = 8000
     request_timeout: float = 20.0
     max_concurrency: int = 4
     llm_concurrency: int = 1

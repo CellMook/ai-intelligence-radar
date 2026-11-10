@@ -175,9 +175,9 @@ def main() -> None:
         default=None,
         help="Clear counters so backoff stops (one source id, or all sources when the id is omitted)",
     )
-    serve = subparsers.add_parser("serve", help="Start the HTTP API")
-    serve.add_argument("--host", default="0.0.0.0")
-    serve.add_argument("--port", type=int, default=8000)
+    serve = subparsers.add_parser("serve", help="Start the HTTP API and dashboard")
+    serve.add_argument("--host", default=None, help="default: API_HOST setting (127.0.0.1; use 0.0.0.0 to expose)")
+    serve.add_argument("--port", type=int, default=None, help="default: API_PORT setting (8000)")
     args = parser.parse_args()
 
     if args.command == "run":
@@ -194,7 +194,12 @@ def main() -> None:
         else:
             sources_command()
     elif args.command == "serve":
-        uvicorn.run("app.main:app", host=args.host, port=args.port, reload=False)
+        settings = get_settings()
+        host = args.host or settings.api_host
+        port = args.port or settings.api_port
+        if host not in {"127.0.0.1", "localhost", "::1"}:
+            print(f"警告：绑定 {host} 会把无鉴权的 API 与看板暴露到网络上（POST /api/v1/runs 任何人都能调）")
+        uvicorn.run("app.main:app", host=host, port=port, reload=False)
 
 
 if __name__ == "__main__":

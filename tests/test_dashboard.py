@@ -147,6 +147,21 @@ def test_dashboard_directory_resolution(tmp_path, monkeypatch):
     assert get_settings().dashboard_path == tmp_path / "elsewhere"
 
 
+def test_serve_defaults_to_loopback_and_units_do_not_expose_it():
+    """Native deployment is the only path, so the safe bind must be the default."""
+    get_settings.cache_clear()
+    settings = get_settings()
+    assert settings.api_host in {"127.0.0.1", "localhost", "::1"}
+    assert settings.api_port == 8000
+
+    units = sorted((Path(__file__).resolve().parents[1] / "deploy" / "systemd").glob("*.service"))
+    assert [unit.name for unit in units] == ["airadar-run.service", "airadar.service"]
+    for unit in units:
+        text = unit.read_text(encoding="utf-8")
+        assert "0.0.0.0" not in unit.name + text
+        assert "ProtectSystem=strict" in text and "ReadWritePaths=" in text
+
+
 # --- endpoints the dashboard uses --------------------------------------------
 
 

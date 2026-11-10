@@ -1,0 +1,29 @@
+[Unit]
+Description=AI Intelligence Radar (API + dashboard)
+Documentation=file:///opt/ai-intelligence-radar/README.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=radar
+Group=radar
+WorkingDirectory=/opt/ai-intelligence-radar
+EnvironmentFile=/opt/ai-intelligence-radar/.env
+# Loopback by default: the API has no authentication. Use a reverse proxy in front
+# of it if the dashboard must be reachable from other machines.
+ExecStart=/opt/ai-intelligence-radar/.venv/bin/airadar serve --host 127.0.0.1 --port 8000
+Restart=always
+RestartSec=5
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/ai-intelligence-radar/data
+ProtectKernelTunables=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+LimitNOFILE=4096
+
+[Install]
+WantedBy=multi-user.target

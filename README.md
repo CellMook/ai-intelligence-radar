@@ -83,7 +83,7 @@ LLM_MAX_TOKENS=700
 
 The endpoint must implement the OpenAI-compatible Chat Completions API. Any OpenAI-compatible server works the same way (vLLM, llama.cpp server, a hosted gateway). If your Qwen3.8 IQ3_S runtime exposes an OpenAI-compatible `/v1/chat/completions` base URL, set `LLM_BASE_URL` to it and `LLM_MODEL` to the model id it accepts — no code changes are needed. Model file names often differ from API model identifiers; use the id the server returns or accepts.
 
-`LLM_MAX_TOKENS` caps completion length per call — the main cost guard for CPU/CPU-constrained local inference. `LLM_CONCURRENCY=1` is a conservative starting point; increase it only after measuring GPU memory and latency. If the app runs in Docker, `127.0.0.1` refers to the container, not the host.
+`LLM_MAX_TOKENS` caps completion length per call — the main cost guard for CPU/CPU-constrained local inference. `LLM_CONCURRENCY=1` is a conservative starting point; increase it only after measuring GPU memory and latency.
 
 Set `LLM_ENABLED=false` to run without a model. The pipeline then uses a deterministic rule-based fallback so collection, clustering, persistence, and API paths can be smoke-tested without GPU inference.
 
@@ -154,7 +154,9 @@ Set `CHECKPOINT_ENABLED=false` to run without persistence (nothing is resumable,
 airadar serve --host 0.0.0.0 --port 8000
 ```
 
-Open `http://127.0.0.1:8000/docs`.
+默认只绑 `127.0.0.1`（`API_HOST` 可改）。上面显式写 `0.0.0.0` 的写法会把无鉴权的 API 与看板开放到网络上，CLI 会在启动时打印警告；跨机器访问请优先用 SSH 隧道或反向代理。
+
+打开 `http://127.0.0.1:8000/docs`。
 
 | Method | Endpoint | Purpose |
 |---|---|---|
@@ -196,7 +198,7 @@ Run the pipeline on a fixed interval with the built-in scheduler:
 airadar schedule   # one run every SCHEDULE_INTERVAL_MINUTES; SIGINT/SIGTERM stop it cleanly
 ```
 
-On a bare Linux server, `systemd` timers are also fine (`ExecStart=/path/.venv/bin/airadar run`); the built-in scheduler exists mainly so Docker deployments need no extra host setup.
+本机部署推荐 systemd timer（见第 9 节）；内置 `airadar schedule` 适合手动长跑或前台观察。**两者不要同时开**，否则会并发跑流水线。
 
 ## 8. Tests
 
@@ -215,16 +217,36 @@ node scripts/dashboard_render_check.mjs http://127.0.0.1:8000
 ```
 它在真实数据上验证 17 项：事件卡与按天分组、排序/分类/搜索联动、证据链展开、日报渲染、LLM 用量表与 `by_purpose` 明细、信源状态。没装 jsdom 时会直接提示并退出码 2。
 
-## 9. Docker
+## 9. 部署（原生 systemd，本项目不打包镜像）
+
+本项目只在宿主机上运行：Python venv + `airadar` CLI，数据是仓库目录下的 `data/*.db`，模型走你已经部署好的 `LLM_BASE_URL` / `EMBEDDING_BASE_URL`。**不提供也不维护 Docker 镜像**（模型服务本身在宿主机，容器只会多一层网络与卷的间接性，收益不成比例）。
+
+`deploy/systemd/` 提供三个单元：`airadar.service`（API + 看板，绑 `127.0.0.1`）、`airadar-run.service`（一次流水线运行）、`airadar-run.timer`（每 6 小时一次）。
 
 ```bash
-cp .env.example .env
-# Edit .env first, especially DATABASE_URL and LLM settings.
-docker compose up --build -d
-docker compose logs -f
+# 1) 装代码与依赖
+sudo useradd --system --create-home --home-dir /opt/ai-intelligence-radar radar
+sudo -u radar git clone <repo> /opt/ai-intelligence-radar      # 或 rsync 本仓库
+cd /opt/ai-intelligence-radar
+sudo -u radar python3.12 -m venv .venv
+sudo -u radar .venv/bin/pip install -e .
+sudo -u radar cp .env.example .env && sudo -u radar $EDITOR .env   # DATABASE_URL、LLM_BASE_URL 等
+
+# 2) 装单元（单元里写死的路径就是 /opt/ai-intelligence-radar，换路径要一并改）
+sudo cp deploy/systemd/airadar.service deploy/systemd/airadar-run.service deploy/systemd/airadar-run.timer /etc/systemd/system/
+sudo systemd-analyze verify /etc/systemd/system/airadar*.service   # 语法与依赖检查
+sudo systemctl daemon-reload
+sudo systemctl enable --now airadar.service airadar-run.timer
+systemctl list-timers 'airadar-*'
+journalctl -u airadar.service -f
 ```
 
-The Compose file starts two services: `radar` (API on port 8000) and `scheduler` (`airadar schedule`). Both share the same `./data` volume; SQLite WAL mode supports the two processes. The SQLite database is persisted in `./data`. If Qwen runs on the Docker host, set `LLM_BASE_URL=http://host.docker.internal:8001/v1` in `.env`; the Compose file maps `host.docker.internal` for Linux Docker as well. If the model server runs in another container on the same Compose network, use that service name and its internal port instead.
+要点：
+
+- **只开 timer，别再开 `airadar schedule`**，否则并发跑同一条流水线。
+- 单元默认把 API 绑在 `127.0.0.1`；要从别的机器看看板，用 SSH 隧道（`ssh -L 8000:127.0.0.1:8000 <host>`）或反向代理，**不要**直接把 `--host` 改成 `0.0.0.0` —— API 目前没有鉴权，`POST /api/v1/runs` 谁都能触发本地推理。
+- 单元带 `ProtectSystem=strict` + `ReadWritePaths=<repo>/data`，进程只能写数据目录。如果你的仓库路径不是 `/opt/ai-intelligence-radar`，`WorkingDirectory`、`EnvironmentFile`、`ExecStart`、`ReadWritePaths` 都要同步改。
+- 崩溃后的恢复：`sudo -u radar /opt/ai-intelligence-radar/.venv/bin/airadar resume`（每次运行都是检查点线程，未完成运行会留在 `runs` 表里）。
 
 ## Known limitations before production
 
@@ -243,6 +265,7 @@ The Compose file starts two services: `radar` (API on port 8000) and `scheduler`
 | Variable | Default | Purpose |
 |---|---|---|
 | `DASHBOARD_DIR` | `web` | Static dashboard directory served at `/`; set to a missing directory to disable the dashboard |
+| `API_HOST` / `API_PORT` | `127.0.0.1` / `8000` | Default bind for `airadar serve` (loopback: the API has no authentication) |
 | `SSRF_GUARD` | `true` | Reject feed URLs that are non-http(s) or resolve to non-public addresses |
 | `EVENT_LINK_DAYS` | `14` | How far back new clusters may link to stored events by article-ID overlap |
 | `REANALYZE_KNOWN_ARTICLES` | `false` | When `false`, articles already in the database reuse their stored analysis instead of triggering new model calls |
