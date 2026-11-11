@@ -12,6 +12,8 @@ from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import yaml
+from langgraph.graph import END
+from langgraph.types import interrupt
 
 from app.config import get_settings
 from app.embeddings import EmbeddingClient, centroid, cosine_similarity, embedding_text
@@ -305,6 +307,48 @@ def filter_node(state: RadarState) -> dict[str, Any]:
     stats = dict(state.get("stats", {}))
     stats["filtered_articles"] = len(kept)
     return {"articles": kept, "stats": stats}
+
+
+def approval_preview(state: RadarState) -> dict[str, Any]:
+    """What a human needs to decide whether this run may spend model time."""
+    articles = state.get("articles", [])
+    ranked = sorted(articles, key=lambda item: float(item.get("relevance_score") or 0), reverse=True)
+    sources = sorted({str(item.get("source_id")) for item in articles if item.get("source_id")})
+    return {
+        "question": "批准后进入分析（会调用本地模型）；拒绝则本次运行到此结束，已采集的数据不会写入事件与日报",
+        "run_id": state.get("run_id"),
+        "articles": len(articles),
+        "source_count": len(sources),
+        "sources": sources[:8],
+        "top_titles": [str(item.get("title", ""))[:80] for item in ranked[:5]],
+        "requested_at": datetime.now(UTC).isoformat(),
+    }
+
+
+def approve_node(state: RadarState) -> dict[str, Any]:
+    """Human gate before the expensive node; a no-op unless REQUIRE_APPROVAL is on.
+
+    `interrupt()` suspends the graph and keeps the preview in the checkpoint, so a paused
+    run survives a restart and costs nothing while it waits. It is continued with
+    `Command(resume={"approved": bool, "note": str})`; the node re-executes and the call
+    returns that value instead of raising.
+    """
+    if not get_settings().require_approval:
+        return {}
+    preview = approval_preview(state)
+    decision = interrupt(preview)
+    approved = bool(decision.get("approved")) if isinstance(decision, dict) else bool(decision)
+    note = str(decision.get("note", "")) if isinstance(decision, dict) else ""
+    record = {**preview, "approved": approved, "note": note, "decided_at": datetime.now(UTC).isoformat()}
+    stats = dict(state.get("stats", {}))
+    stats["approval"] = record
+    return {"approval": record, "stats": stats}
+
+
+def route_after_approval(state: RadarState) -> str:
+    """Rejected runs end before analysis; everything else continues to the model."""
+    approval = state.get("approval") or {}
+    return "analyze" if approval.get("approved", True) else END
 
 
 def _extract_json(text: str) -> dict[str, Any]:

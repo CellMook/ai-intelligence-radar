@@ -121,12 +121,47 @@ class Database:
             )
 
     def list_unfinished_runs(self, limit: int = 10) -> list[dict[str, Any]]:
+        """Runs with no end yet: crashed, or paused at the approval gate.
+
+        `stats` is included because a paused run keeps its approval preview there, which
+        is what the dashboard needs to describe the decision before it is made.
+        """
         with self.connection() as conn:
             rows = conn.execute(
-                "SELECT run_id, started_at, status FROM runs WHERE finished_at IS NULL ORDER BY started_at DESC LIMIT ?",
+                """SELECT run_id, started_at, status, stats FROM runs
+                WHERE finished_at IS NULL ORDER BY started_at DESC LIMIT ?""",
                 (limit,),
             ).fetchall()
-        return [dict(row) for row in rows]
+        return [{**dict(row), "stats": json.loads(row["stats"] or "{}")} for row in rows]
+
+    def patch_run(
+        self,
+        run_id: str,
+        *,
+        status: str | None = None,
+        stats: dict[str, Any] | None = None,
+        finish: bool = False,
+    ) -> None:
+        """Update the run index without touching the checkpoint (pause / resume / reject).
+
+        The checkpoint stays the source of truth for what has executed; this keeps the
+        `runs` row — which the dashboard and `airadar resume` read — in step with it.
+        """
+        fields: list[str] = []
+        values: list[Any] = []
+        if status is not None:
+            fields.append("status = ?")
+            values.append(status)
+        if stats is not None:
+            fields.append("stats = ?")
+            values.append(json.dumps(stats, ensure_ascii=False))
+        if finish:
+            fields.append("finished_at = datetime('now')")
+        if not fields:
+            return
+        values.append(run_id)
+        with self.connection() as conn:
+            conn.execute(f"UPDATE runs SET {', '.join(fields)} WHERE run_id = ?", values)
 
     def save_results(
         self,

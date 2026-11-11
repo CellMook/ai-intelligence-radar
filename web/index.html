@@ -35,9 +35,13 @@
       </div>
       <div v-if="authMessage" class="alert info">{{ authMessage }}</div>
 
-      <div class="alerts" v-if="unfinished.length || backoffSources.length">
-        <div v-if="unfinished.length" class="alert warn">
-          {{ unfinished.length }} 个运行未正常结束（可从断点恢复）
+      <div class="alerts" v-if="pausedRuns.length || crashedRuns.length || backoffSources.length">
+        <div v-if="pausedRuns.length" class="alert warn">
+          {{ pausedRuns.length }} 个运行停在审批门（批准后才调用模型）
+          <button class="link" @click="tab = 'ops'">去审批</button>
+        </div>
+        <div v-if="crashedRuns.length" class="alert warn">
+          {{ crashedRuns.length }} 个运行未正常结束（可从断点恢复）
           <button class="link" @click="tab = 'ops'">去处理</button>
         </div>
         <div v-if="backoffSources.length" class="alert info">
@@ -162,20 +166,27 @@
       <!-- 运维 -->
       <section v-if="tab === 'ops'" class="panel">
         <div class="toolbar">
-          <button @click="runOnce()" :disabled="action">{{ action === 'run' ? '运行中…（采集+分析，可能几十秒）' : '立即运行一次' }}</button>
+          <button @click="runOnce()" :disabled="Boolean(action)">{{ action === 'run' ? '运行中…（采集+分析，可能几十秒）' : '立即运行一次' }}</button>
           <span class="muted">{{ actionMessage }}</span>
         </div>
 
-        <h3>未完成的运行（可恢复）</h3>
+        <h3>未完成的运行（审批 / 恢复）</h3>
         <div v-if="!unfinished.length" class="empty">没有未完成的运行。</div>
         <table class="grid" v-else>
-          <thead><tr><th>运行</th><th>开始时间</th><th>状态</th><th></th></tr></thead>
+          <thead><tr><th>运行</th><th>开始时间</th><th>状态</th><th>说明</th><th></th></tr></thead>
           <tbody>
             <tr v-for="r in unfinished" :key="r.run_id">
               <td class="mono">{{ r.run_id }}</td>
               <td>{{ (r.started_at || '').slice(0, 19) }}</td>
-              <td>{{ r.status }}</td>
-              <td><button class="ghost" @click="resume(r.run_id)" :disabled="action">{{ action === 'resume:' + r.run_id ? '恢复中…' : '从断点恢复' }}</button></td>
+              <td><span class="chip" :class="r.status === 'awaiting_approval' ? 'warn' : 'dim'">{{ r.status }}</span></td>
+              <td class="muted">{{ runNote(r) }}</td>
+              <td>
+                <template v-if="r.status === 'awaiting_approval'">
+                  <button @click="decide(r.run_id, true)" :disabled="Boolean(action)">{{ action === 'decide:' + r.run_id ? '处理中…' : '批准并分析' }}</button>
+                  <button class="ghost" @click="decide(r.run_id, false)" :disabled="Boolean(action)">拒绝</button>
+                </template>
+                <button v-else class="ghost" @click="resume(r.run_id)" :disabled="Boolean(action)">{{ action === 'resume:' + r.run_id ? '恢复中…' : '从断点恢复' }}</button>
+              </td>
             </tr>
           </tbody>
         </table>
@@ -194,7 +205,7 @@
               <td>{{ s.avg_latency_ms == null ? '-' : Math.round(s.avg_latency_ms) + 'ms' }}</td>
               <td><span class="chip" :class="statusClass(s.status)">{{ s.status }}<template v-if="s.retry_in_seconds"> · {{ Math.ceil(s.retry_in_seconds / 60) }} 分钟</template></span></td>
               <td class="err">{{ (s.last_error || '').slice(0, 40) }}</td>
-              <td><button class="ghost" @click="resetSource(s.source_id)" :disabled="action">立即重试</button></td>
+              <td><button class="ghost" @click="resetSource(s.source_id)" :disabled="Boolean(action)">立即重试</button></td>
             </tr>
           </tbody>
         </table>
@@ -206,7 +217,7 @@
             <tr v-for="r in runs" :key="r.run_id">
               <td class="mono">{{ r.run_id }}</td>
               <td>{{ (r.finished_at || '').slice(0, 16) || '未结束' }}</td>
-              <td><span class="chip" :class="r.status === 'running' ? 'warn' : r.status === 'completed' ? 'ok' : 'dim'">{{ r.status }}</span></td>
+              <td><span class="chip" :class="r.status === 'completed' ? 'ok' : r.status === 'running' || r.status === 'awaiting_approval' ? 'warn' : 'dim'">{{ r.status }}</span></td>
               <td>{{ r.stats.raw_articles == null ? '-' : r.stats.raw_articles }}</td>
               <td>{{ r.stats.filtered_articles == null ? '-' : r.stats.filtered_articles }}</td>
               <td>{{ r.stats.events == null ? '-' : r.stats.events }}</td>

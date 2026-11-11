@@ -46,12 +46,22 @@ async function getJson(path) {
   return response.json();
 }
 
-async function postJson(path) {
-  const response = await fetch(path, { method: "POST", headers: { accept: "application/json", ...authHeaders() } });
-  const body = await response.json().catch(() => ({}));
+async function postJson(path, body) {
+  const init = { method: "POST", headers: { accept: "application/json", ...authHeaders() } };
+  if (body !== undefined) {
+    init.headers["content-type"] = "application/json";
+    init.body = JSON.stringify(body);
+  }
+  const response = await fetch(path, init);
+  const payload = await response.json().catch(() => ({}));
   if (response.status === 401) throw new UnauthorizedError("API 需要访问令牌");
-  if (!response.ok) throw new Error(body.detail || `${path} → HTTP ${response.status}`);
-  return body;
+  if (!response.ok) {
+    // A 409 for a paused run carries {message, approval}; surface the message, not [object Object].
+    const detail = payload.detail;
+    const text = typeof detail === "string" ? detail : detail && detail.message;
+    throw new Error(text || `${path} → HTTP ${response.status}`);
+  }
+  return payload;
 }
 
 const { createApp, ref, computed, onMounted, watch } = Vue;
@@ -148,10 +158,34 @@ createApp({
       try {
         const result = await postJson(`${api}/runs`);
         const stats = result.stats || {};
-        actionMessage.value = `运行 ${result.run_id} 完成：原始 ${stats.raw_articles ?? "-"} 条 · 事件 ${stats.events ?? "-"}`;
+        if (result.status === "awaiting_approval") {
+          const approval = result.approval || {};
+          actionMessage.value = `运行 ${result.run_id} 停在审批门：${approval.articles ?? "-"} 篇候选，批准后才调用模型`;
+        } else {
+          actionMessage.value = `运行 ${result.run_id} 完成：原始 ${stats.raw_articles ?? "-"} 条 · 事件 ${stats.events ?? "-"}`;
+        }
         await loadAll();
       } catch (error) {
         actionMessage.value = `运行失败：${error.message}`;
+      } finally {
+        action.value = "";
+      }
+    }
+
+    async function decide(runId, approved) {
+      const question = approved
+        ? `批准运行 ${runId}？将开始调用本地模型分析候选文章。`
+        : `拒绝运行 ${runId}？运行会停在分析前，不写入事件与日报。`;
+      if (!window.confirm(question)) return;
+      action.value = `decide:${runId}`;
+      try {
+        const result = await postJson(`${api}/runs/${encodeURIComponent(runId)}/approval`, { approved });
+        actionMessage.value = result.status === "rejected"
+          ? `运行 ${runId} 已拒绝，未进入分析`
+          : `运行 ${runId} 已批准并完成：事件 ${result.stats?.events ?? "-"}`;
+        await loadAll();
+      } catch (error) {
+        actionMessage.value = `审批失败：${error.message}`;
       } finally {
         action.value = "";
       }
@@ -254,7 +288,21 @@ createApp({
     const briefHtml = computed(() => renderBriefHtml(brief.value?.markdown));
 
     const backoffSources = computed(() => sourceHealth.value.filter((row) => row.status === "backoff"));
+    const pausedRuns = computed(() => unfinished.value.filter((row) => row.status === "awaiting_approval"));
+    const crashedRuns = computed(() => unfinished.value.filter((row) => row.status !== "awaiting_approval"));
     const statusClass = (status) => ({ healthy: "ok", degraded: "warn", backoff: "warn", due: "dim" })[status] || "dim";
+
+    /** One line describing what a paused or crashed run is waiting for. */
+    function runNote(run) {
+      const approval = run.stats && run.stats.approval;
+      if (run.status === "awaiting_approval" && approval) {
+        const parts = [`${approval.articles ?? 0} 篇候选`];
+        if (approval.source_count) parts.push(`${approval.source_count} 个信源`);
+        if (approval.top_titles && approval.top_titles.length) parts.push(approval.top_titles[0]);
+        return parts.join(" · ");
+      }
+      return "进程中断，从最后一个完成的节点继续";
+    }
 
     watch(selectedBrief, (date) => loadBrief(date));
     onMounted(async () => {
@@ -268,9 +316,9 @@ createApp({
       authRequired, needToken, tokenInput, authMessage, saveToken,
       events, articles, runs, unfinished, sourceHealth, healthSummary, briefs, brief,
       q, category, sortBy, selectedBrief, selectedRun,
-      loadAll, runOnce, resume, resetSource, loadBrief,
+      loadAll, runOnce, resume, resetSource, loadBrief, decide,
       categories, visibleEvents, groupedEvents, articlesByEvent, runsWithLlm, totals, pct,
-      selectedRunDetail, briefHtml, backoffSources, statusClass,
+      selectedRunDetail, briefHtml, backoffSources, statusClass, pausedRuns, crashedRuns, runNote,
     };
   },
 }).mount("#app");

@@ -4,34 +4,26 @@ import contextlib
 import signal
 import time
 from datetime import UTC, datetime
-from uuid import uuid4
 
 import uvicorn
 
 from app.config import get_settings
-from app.graph.workflow import get_graph, run_config
+from app.graph.runner import ApprovalRequired, RunNotFound, continue_run, inspect_run, start_run
 from app.sources.health import health_report
 from app.storage.database import Database
 
 ALL_SOURCES = "__all__"  # sentinel for `airadar sources --reset` without an id
 
 
-async def run_once() -> None:
-    settings = get_settings()
-    Database(settings.database_url).initialize()
-    run_id = uuid4().hex[:16]
-    started_at = datetime.now(UTC).isoformat()
-    # The run row is written before the graph starts so a crashed run stays discoverable.
-    Database(settings.database_url).begin_run(run_id, started_at)
-    result = await get_graph().ainvoke(
-        {"run_id": run_id, "started_at": started_at, "articles": [], "events": [], "errors": [], "stats": {}},
-        run_config(run_id),
-    )
-    _print_run(run_id, result)
+async def run_once() -> dict:
+    """Run the pipeline once; with REQUIRE_APPROVAL it stops before the model calls."""
+    result = await start_run()
+    _print_run(result)
+    return result
 
 
-async def resume_once(run_id: str | None) -> None:
-    """Continue an interrupted run from its last completed node."""
+async def resume_once(run_id: str | None, *, approve: bool | None = None, note: str = "") -> None:
+    """Continue an interrupted run, or decide one that is paused at the approval gate."""
     settings = get_settings()
     database = Database(settings.database_url)
     await asyncio.to_thread(database.initialize)
@@ -44,25 +36,51 @@ async def resume_once(run_id: str | None) -> None:
         others = ", ".join(str(row["run_id"]) for row in unfinished[1:])
         print(f"恢复最近的未完成运行 {run_id}（开始于 {unfinished[0]['started_at']}）" + (f"；其余未完成：{others}" if others else ""))
 
-    graph = get_graph()
-    config = run_config(run_id)
-    state = await graph.aget_state(config)
-    if not state.values:
+    snapshot = await inspect_run(run_id)
+    if not snapshot.has_checkpoint:
         print(f"运行 {run_id} 没有检查点记录，无法恢复（可能是 CHECKPOINT_PATH 变更或已被清理）。")
         return
-    pending = list(state.next or ())
-    if not pending:
+    decision = None if approve is None else {"approved": approve, "note": note}
+    if snapshot.approval is not None:
+        if decision is None:
+            _print_approval(snapshot.approval)
+            print(
+                f"运行 {run_id} 停在分析前，等待审批。批准：airadar resume {run_id} --approve；"
+                "拒绝：--reject；也可以在看板「运维」页操作。"
+            )
+            return
+    elif decision is not None:
+        print(f"运行 {run_id} 没有待审批的步骤，--approve/--reject 被忽略。")
+        decision = None
+    if not snapshot.next:
         print(f"运行 {run_id} 已完成，无需恢复。")
         return
-    # `state.next` names the next superstep; everything before it is already checkpointed
-    # and will not be re-executed (a node that was mid-flight when the process died re-runs).
-    print(f"从检查点恢复 {run_id}：检查点显示待执行 {', '.join(pending)}，之前的节点结果直接复用（采集与分析不会重跑）")
-    result = await graph.ainvoke(None, config)
-    _print_run(run_id, result)
+    if decision is None:
+        # `snapshot.next` names the next superstep; everything before it is already
+        # checkpointed and will not be re-executed (a node that was mid-flight re-runs).
+        print(f"从检查点恢复 {run_id}：检查点显示待执行 {', '.join(snapshot.next)}，之前的节点结果直接复用（采集与分析不会重跑）")
+    else:
+        print(f"提交审批（{'批准' if approve else '拒绝'}）：继续运行 {run_id}")
+    try:
+        result = await continue_run(run_id, decision=decision)
+    except RunNotFound:
+        print(f"运行 {run_id} 没有检查点记录，无法恢复（可能是 CHECKPOINT_PATH 变更或已被清理）。")
+        return
+    except ApprovalRequired as exc:
+        _print_approval(exc.approval)
+        print(f"运行 {run_id} 仍在等待审批：加 --approve 或 --reject 再试一次。")
+        return
+    _print_run(result)
 
 
-def _print_run(run_id: str, result: dict) -> None:
-    print(f"[{datetime.now(UTC).isoformat(timespec='seconds')}] Run: {run_id}")
+def _print_approval(payload: dict) -> None:
+    print(f"待审批：{payload.get('articles', 0)} 篇候选（{payload.get('source_count', 0)} 个信源）")
+    for title in payload.get("top_titles", []):
+        print(f" - {title}")
+
+
+def _print_run(result: dict) -> None:
+    print(f"[{datetime.now(UTC).isoformat(timespec='seconds')}] Run: {result['run_id']} → {result['status']}")
     stats = result.get("stats", {})
     llm = stats.get("llm")
     if llm:
@@ -83,6 +101,11 @@ def _print_run(run_id: str, result: dict) -> None:
         print(f"Warnings/errors: {len(result['errors'])}")
         for error in result["errors"][:10]:
             print(f" - {error}")
+    if result.get("status") == "awaiting_approval":
+        _print_approval(result.get("approval") or {})
+        print(f"运行停在分析前，未消耗模型算力；批准：airadar resume {result['run_id']} --approve")
+    elif result.get("status") == "rejected":
+        print("运行已被拒绝，未进入分析，也没有写入事件或日报。")
 
 
 async def run_schedule() -> None:
@@ -94,10 +117,15 @@ async def run_schedule() -> None:
         with contextlib.suppress(NotImplementedError):  # Windows loop; Ctrl-C still works
             loop.add_signal_handler(sig, stop.set)
     print(f"Scheduler started: one pipeline run every {interval_seconds // 60} minutes")
-    unfinished = Database(settings.database_url).list_unfinished_runs(3)
-    if unfinished:
-        ids = ", ".join(str(row["run_id"]) for row in unfinished)
-        print(f"提示：{len(unfinished)} 个运行未正常结束（{ids}）；可用 airadar resume <run_id> 从断点恢复")
+    unfinished = Database(settings.database_url).list_unfinished_runs(10)
+    waiting = [row for row in unfinished if row.get("status") == "awaiting_approval"]
+    crashed = [row for row in unfinished if row.get("status") != "awaiting_approval"]
+    if waiting:
+        ids = ", ".join(str(row["run_id"]) for row in waiting)
+        print(f"提示：{len(waiting)} 个运行在等审批（{ids}）；审批前每轮都会跳过，不会重复采集")
+    if crashed:
+        ids = ", ".join(str(row["run_id"]) for row in crashed)
+        print(f"提示：{len(crashed)} 个运行未正常结束（{ids}）；可用 airadar resume <run_id> 从断点恢复")
     parked = [
         row
         for row in health_report(
@@ -113,7 +141,19 @@ async def run_schedule() -> None:
     while not stop.is_set():
         started = time.monotonic()
         try:
-            await run_once()
+            waiting = [
+                row
+                for row in Database(settings.database_url).list_unfinished_runs(20)
+                if row.get("status") == "awaiting_approval"
+            ]
+            if waiting:
+                ids = ", ".join(str(row["run_id"]) for row in waiting)
+                print(
+                    f"[{datetime.now(UTC).isoformat(timespec='seconds')}] 跳过本轮：运行 {ids} 等待审批"
+                    "（看板「运维」页或 airadar resume <run_id> --approve）"
+                )
+            else:
+                await run_once()
         except Exception as exc:  # noqa: BLE001 - scheduler must survive failed runs
             print(f"[{datetime.now(UTC).isoformat(timespec='seconds')}] Run failed: {type(exc).__name__}: {exc}")
         delay = max(60.0, interval_seconds - (time.monotonic() - started))
@@ -164,8 +204,12 @@ def main() -> None:
     subparsers = parser.add_subparsers(dest="command", required=True)
     subparsers.add_parser("run", help="Run one intelligence collection and analysis cycle")
     subparsers.add_parser("schedule", help="Run the pipeline on SCHEDULE_INTERVAL_MINUTES until stopped")
-    resume = subparsers.add_parser("resume", help="Resume an interrupted run from its last completed node")
+    resume = subparsers.add_parser("resume", help="Resume an interrupted run, or decide a paused one")
     resume.add_argument("run_id", nargs="?", default=None, help="Run id to resume (default: newest unfinished run)")
+    decision = resume.add_mutually_exclusive_group()
+    decision.add_argument("--approve", action="store_true", help="Approve a run paused at the analysis gate")
+    decision.add_argument("--reject", action="store_true", help="Reject a paused run: it ends before analysis")
+    resume.add_argument("--note", default="", help="Note stored with the approval decision")
     sources = subparsers.add_parser("sources", help="Show per-source health, failures and backoff state")
     sources.add_argument(
         "--reset",
@@ -185,7 +229,8 @@ def main() -> None:
     elif args.command == "schedule":
         asyncio.run(run_schedule())
     elif args.command == "resume":
-        asyncio.run(resume_once(args.run_id))
+        approve = True if args.approve else False if args.reject else None
+        asyncio.run(resume_once(args.run_id, approve=approve, note=args.note))
     elif args.command == "sources":
         if args.reset == ALL_SOURCES:
             sources_command(reset_all=True)

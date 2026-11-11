@@ -73,7 +73,7 @@ await settle();
 
 console.log(`\nrender check against ${base}`);
 ok("mounted without errors", !window.JSDOM_ERROR, text(".banner.error"));
-ok("alert strip consistent with unfinished runs", $$(".alerts .alert").length <= 2);
+ok("alert strip consistent with unfinished runs", $$(".alerts .alert").length <= 3);
 ok("events rendered", $$(".event").length > 0, `${$$(".event").length} 个事件卡`);
 ok("timeline grouped by day", $$(".daygroup").length > 0, `${$$(".daygroup").length} 天`);
 ok("event chips show domains", text(".event .chips").includes("独立域名"));
@@ -121,6 +121,16 @@ const statusChips = $$(".chip").filter((chip) => /^(backoff|due|healthy|degraded
 ok("source health statuses rendered", statusChips.length >= 12, `${statusChips.length} 个信源状态`);
 ok("backoff or due visible", statusChips.some((chip) => /backoff|due/.test(chip.textContent)));
 ok("run history table populated", text("table.grid").includes("run") || $$("table.grid tbody tr").length > 0, `${$$("table.grid tbody tr").length} 行`);
+
+// `:disabled="action"` with action === "" is true for boolean attributes, which silently
+// disabled every mutating button once; this keeps that class of bug visible.
+const runButton = $$(".toolbar button").find((button) => button.textContent.includes("立即运行一次"));
+ok("ops action button enabled when idle", Boolean(runButton) && !runButton.disabled);
+const pausedChips = $$(".chip").filter((chip) => chip.textContent.trim() === "awaiting_approval");
+if (pausedChips.length) {
+  const hasApprove = $$("button").some((button) => button.textContent.includes("批准并分析"));
+  ok("paused run shows approve/reject buttons", hasApprove, `${pausedChips.length} 个待审批`);
+}
 
 console.log(failures.length ? `\n${failures.length} 项失败：${failures.join(", ")}` : "\n全部通过");
 process.exit(failures.length ? 1 : 0);

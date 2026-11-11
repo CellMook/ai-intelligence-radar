@@ -17,12 +17,14 @@ from app.config import get_settings
 from app.graph.checkpoint import ThreadedSqliteSaver
 from app.graph.nodes import (
     analyze_node,
+    approve_node,
     brief_node,
     cluster_node,
     collect_node,
     filter_node,
     normalize_articles,
     persist_node,
+    route_after_approval,
 )
 from app.graph.state import RadarState
 
@@ -39,6 +41,7 @@ def build_graph(checkpointer: Any | None = None):
     builder.add_node("collect", collect_node)
     builder.add_node("normalize", normalize_node)
     builder.add_node("filter", filter_node)
+    builder.add_node("approve", approve_node)
     builder.add_node("analyze", analyze_node)
     builder.add_node("cluster", cluster_node)
     builder.add_node("persist", persist_node)
@@ -47,7 +50,10 @@ def build_graph(checkpointer: Any | None = None):
     builder.add_edge(START, "collect")
     builder.add_edge("collect", "normalize")
     builder.add_edge("normalize", "filter")
-    builder.add_edge("filter", "analyze")
+    builder.add_edge("filter", "approve")
+    builder.add_conditional_edges(
+        "approve", route_after_approval, {"analyze": "analyze", END: END}
+    )
     builder.add_edge("analyze", "cluster")
     builder.add_edge("cluster", "persist")
     builder.add_edge("persist", "brief")

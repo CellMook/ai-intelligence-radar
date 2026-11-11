@@ -26,6 +26,10 @@ class Settings(BaseSettings):
     # scripts/evaluate.py sweeps it against the labelled eval set.
     title_cluster_threshold: float = 0.78
     reanalyze_known_articles: bool = False
+    # Stop before the analysis node and wait for a human decision. Off by default so the
+    # timer keeps working unattended; when on, a paused run is resumed from the dashboard
+    # (POST /runs/{id}/approval) or with `airadar resume <id> --approve`.
+    require_approval: bool = False
     checkpoint_enabled: bool = True
     checkpoint_path: str = "data/checkpoints.db"
     brief_window_hours: int = 24

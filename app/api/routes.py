@@ -1,10 +1,10 @@
-from datetime import UTC
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Query
+from pydantic import BaseModel
 
 from app.config import get_settings
-from app.graph.workflow import get_graph, run_config
+from app.graph.runner import ApprovalRequired, RunNotFound, continue_run, start_run
 from app.sources.health import health_report
 from app.storage.database import Database
 
@@ -15,6 +15,13 @@ def _db() -> Database:
     database = Database(get_settings().database_url)
     database.initialize()
     return database
+
+
+class ApprovalDecision(BaseModel):
+    """A human decision at the model-spend gate. Omitting the body means approve."""
+
+    approved: bool = True
+    note: str = ""
 
 
 @router.get("/health")
@@ -69,48 +76,50 @@ async def brief_by_date(brief_date: str):
 
 @router.post("/runs")
 async def run_once():
-    from datetime import datetime
-    from uuid import uuid4
-
-    run_id = uuid4().hex[:16]
-    started_at = datetime.now(UTC).isoformat()
-    _db().begin_run(run_id, started_at)
     try:
-        result = await get_graph().ainvoke(
-            {"run_id": run_id, "started_at": started_at, "articles": [], "events": [], "errors": [], "stats": {}},
-            run_config(run_id),
-        )
-        return {
-            "run_id": run_id,
-            "stats": result.get("stats", {}),
-            "errors": result.get("errors", []),
-        }
+        return await start_run()
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Workflow failed: {exc}") from exc
 
 
 @router.get("/runs/unfinished")
 def unfinished_runs(limit: int = 10):
-    """Runs that never recorded an end; each one can be resumed from its checkpoint."""
+    """Runs that never recorded an end: crashed ones, and runs paused for approval."""
     return _db().list_unfinished_runs(limit)
 
 
 @router.post("/runs/{run_id}/resume")
 async def resume_run(run_id: str):
-    graph = get_graph()
-    config = run_config(run_id)
-    state = await graph.aget_state(config)
-    if not state.values:
-        raise HTTPException(status_code=404, detail=f"No checkpoint found for run {run_id}")
-    if not state.next:
-        return {"run_id": run_id, "resumed": False, "stats": state.values.get("stats", {}), "errors": state.values.get("errors", [])}
-    result = await graph.ainvoke(None, config)
-    return {
-        "run_id": run_id,
-        "resumed": True,
-        "stats": result.get("stats", {}),
-        "errors": result.get("errors", []),
-    }
+    """Continue a crashed run. A paused run is refused: it needs an explicit decision."""
+    try:
+        result = await continue_run(run_id)
+    except RunNotFound as exc:
+        raise HTTPException(status_code=404, detail=f"No checkpoint found for run {run_id}") from exc
+    except ApprovalRequired as exc:
+        raise HTTPException(
+            status_code=409,
+            detail={"message": f"Run {run_id} is waiting for approval", "approval": exc.approval},
+        ) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return {**result, "resumed": result["status"] != "finished"}
+
+
+@router.post("/runs/{run_id}/approval")
+async def approve_run(run_id: str, decision: ApprovalDecision | None = None):
+    """Approve or reject the pending gate; approving continues the run inside this request."""
+    choice = decision or ApprovalDecision()
+    try:
+        result = await continue_run(run_id, decision={"approved": choice.approved, "note": choice.note})
+    except RunNotFound as exc:
+        raise HTTPException(status_code=404, detail=f"No checkpoint found for run {run_id}") from exc
+    except ApprovalRequired as exc:  # pragma: no cover - a decision was supplied
+        raise HTTPException(
+            status_code=409, detail={"message": "approval still pending", "approval": exc.approval}
+        ) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return {**result, "resumed": result["status"] != "finished"}
 
 
 @router.get("/sources/health")

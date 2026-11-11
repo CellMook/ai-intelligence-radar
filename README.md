@@ -16,13 +16,13 @@ A local-first technology intelligence pipeline built with **LangGraph**, SQLite,
 - Cross-run event continuity: clusters link to a stored event either by shared article IDs (within `EVENT_LINK_DAYS`) or, when a story re-appears under a new URL, by embedding similarity to the stored event vector.
 - Basic SSRF guard for configured feed URLs (scheme allow-list plus public-address check before the request).
 - A daily brief node that regenerates a Chinese Markdown brief per run (Qwen-written trend commentary when enabled, deterministic rules otherwise) and stores it in the database.
-- Durable runs: every node writes a LangGraph checkpoint to SQLite (`data/checkpoints.db`), each run is a checkpoint thread, and `airadar resume <run_id>` continues an interrupted run from its next node instead of collecting and analysing again. Runs that never finished stay visible in the `runs` table.
+- Durable runs: every node writes a LangGraph checkpoint to SQLite (`data/checkpoints.db`), each run is a checkpoint thread, and `airadar resume <run_id>` continues an interrupted run from its next node instead of collecting and analysing again. Runs that never finished stay visible in the `runs` table. An optional human approval gate (`REQUIRE_APPROVAL`) pauses a run before the analysis node via LangGraph `interrupt()` and resumes it with `Command(resume=...)`; rejection ends the run without persisting articles, events, or a brief.
 - Source health: per-source success/failure counters, latency, article counts and last error in the `source_health` table, plus automatic backoff — a source that fails `SOURCE_BACKOFF_AFTER_FAILURES` times in a row is skipped for `SOURCE_BACKOFF_SECONDS` instead of burning a request timeout every run.
 - SQLite persistence for articles, events, runs, and briefs.
 - FastAPI endpoints for health, articles, events, briefs, and triggering a run.
 - API access control sized for a local-first deployment: one shared bearer token (`API_TOKEN`) enforced by middleware over `/api/*` (health stays public), plus a same-site guard that refuses cross-site writes even when no token is set.
 - Built-in fixed-interval scheduler (`airadar schedule`) with graceful SIGINT/SIGTERM shutdown.
-- Web dashboard served by the same FastAPI process at `/`: event timeline with evidence chains, daily brief history, per-run LLM usage, and operations (resume unfinished runs, retry sources in backoff, trigger a run). No build step and no CDN — Vue is vendored under `web/vendor/` (MIT).
+- Web dashboard served by the same FastAPI process at `/`: event timeline with evidence chains, daily brief history, per-run LLM usage, and operations (approve/reject a paused run, resume unfinished runs, retry sources in backoff, trigger a run). No build step and no CDN — Vue is vendored under `web/vendor/` (MIT).
 - Pytest coverage for URL normalization, filtering, clustering, the URL guard, brief rendering/storage, offline end-to-end graph runs, checkpoint resume after a mid-run crash, source health backoff, and the evaluation harness (metric maths plus structural checks on the shipped dataset).
 - A measured quality baseline for filtering and clustering: `eval/labels.yaml` (hand-written judgements) → `eval/dataset.yaml` (97 articles: 84 real + 13 constructed cross-source copies) → `eval/report.md`. On that set the filter runs at precision 0.866 / recall 1.000 and pairwise event clustering at precision 1.000 / recall 1.000 with 0 labelled false merges; the same report shows what each threshold costs.
 
@@ -150,6 +150,29 @@ airadar resume <run_id>   # resume a specific run
 
 Set `CHECKPOINT_ENABLED=false` to run without persistence (nothing is resumable, and the checkpoint file stays untouched).
 
+### 人工审批门（可选）
+
+默认流水线一路跑完。设 `REQUIRE_APPROVAL=true` 后，运行会在**分析节点之前**暂停：采集、规范化、过滤已经完成并写入检查点，但不会调用模型，也不会写事件和日报。
+
+```bash
+REQUIRE_APPROVAL=true airadar run
+airadar resume <run_id> --approve                  # 批准：继续进入分析
+airadar resume <run_id> --reject --note "今天先不看"  # 拒绝：到此结束，什么都不写
+```
+
+也可以在看板「运维」页的待审批行上点「批准并分析」/「拒绝」，或直接调接口：
+
+```bash
+curl -X POST http://127.0.0.1:8000/api/v1/runs/<run_id>/approval \
+  -H 'content-type: application/json' -d '{"approved": true, "note": "..."}'
+```
+
+- 暂停用的是 LangGraph `interrupt()`，状态存在检查点里：进程重启后仍停在原地，等待期间不占算力。
+- `POST /runs/{id}/resume` 对暂停中的运行返回 **409**，不会隐式继续——否则审批门等于没有。
+- 拒绝会让运行在分析前走到 `END`，`runs` 表记为 `rejected`；已采集的文章不落库，也不生成日报。
+- `airadar schedule` / systemd timer 在存在待审批运行时**跳过整轮**，不会每个周期重复采集；处理完审批后下一轮恢复正常。
+- 决策（批准/拒绝、备注、候选数与来源预览）记在运行的 `stats.approval` 里，运维页的运行记录可以追溯。
+
 ## 6. Start the API
 
 ```bash
@@ -172,8 +195,9 @@ airadar serve --host 0.0.0.0 --port 8000
 | GET | `/api/v1/briefs/latest` | Latest daily brief (markdown + payload) |
 | GET | `/api/v1/briefs/{brief_date}` | One brief by date label |
 | POST | `/api/v1/runs` | Trigger one collection and analysis run |
-| GET | `/api/v1/runs/unfinished` | Runs that never recorded an end (resume candidates) |
-| POST | `/api/v1/runs/{run_id}/resume` | Resume an interrupted run from its checkpoint |
+| GET | `/api/v1/runs/unfinished` | Runs that never recorded an end: crashed, or paused for approval (each carries its `stats.approval` preview) |
+| POST | `/api/v1/runs/{run_id}/resume` | Resume a crashed run from its checkpoint; **409** if it is paused for approval |
+| POST | `/api/v1/runs/{run_id}/approval` | Approve (`{"approved": true}`, the default) or reject a paused run; approving continues it inside the request |
 | GET | `/api/v1/sources/health` | Per-source counters, latency and the backoff decision |
 | POST | `/api/v1/sources/reset?source_id=` | Clear one source's counters (or all, when omitted) |
 
@@ -201,9 +225,9 @@ python -c "import secrets; print(secrets.token_urlsafe(32))"
 | 事件时间线 | 按 `last_seen` 分组的事件卡，含重要性条、独立域名数、分类筛选、关键词搜索，以及展开后的证据链（该事件下的文章链接与模型给出的判断理由） |
 | 日报 | 按日期切换历史日报，渲染 brief 的 Markdown（转义优先的内置渲染器，不引入第三方 Markdown 库） |
 | LLM 用量 | 各次运行的调用数、失败数、prompt/completion token、模型总耗时与最长单次耗时，点击一行看 `by_purpose` 构成 |
-| 运维 | 未完成运行的「从断点恢复」、信源健康表（状态、连续失败、平均延迟、退避剩余时间、「立即重试」）、最近运行列表、「立即运行一次」 |
+| 运维 | 未完成运行的审批（批准/拒绝）与「从断点恢复」、信源健康表（状态、连续失败、平均延迟、退避剩余时间、「立即重试」）、最近运行列表、「立即运行一次」 |
 
-页面顶部会在有未完成运行或信源退避时给出提示条；服务端设了 `API_TOKEN` 时，页面顶部还会出现令牌输入框（`/api/v1/health` 告诉它需要令牌），保存后所有请求都带上 `Authorization` 头。所有数据来自上表接口，读写操作（恢复、重置、立即运行）都需要确认后才发出。
+页面顶部会在有待审批运行、未完成运行或信源退避时给出提示条；服务端设了 `API_TOKEN` 时，页面顶部还会出现令牌输入框（`/api/v1/health` 告诉它需要令牌），保存后所有请求都带上 `Authorization` 头。所有数据来自上表接口，读写操作（审批、恢复、重置、立即运行）都需要确认后才发出。
 
 `web/` 是纯静态文件：`index.html` + `app.js` + `markdown.js` + `styles.css`，加 `web/vendor/vue.global.prod.js`（Vue 3.5.13，MIT，许可证同目录）。没有 Node/npm 构建步骤，也不需要外网；改动 `web/` 后刷新页面即可生效。
 
@@ -225,7 +249,7 @@ airadar schedule   # one run every SCHEDULE_INTERVAL_MINUTES; SIGINT/SIGTERM sto
 pytest -q
 ```
 
-102 个测试覆盖：URL 规范化与去重、关键词过滤（词边界）、SSRF 守卫、五种信源解析与配置错误隔离、嵌入语义链接与阈值判定（含多轮链接）、日报渲染与存储、每次运行的 LLM 用量统计、检查点断点续跑（含模拟崩溃后 collect 不重跑）、信源健康计数与退避、看板静态资源与相关接口（含转义优先的 Markdown 渲染器）、API 令牌鉴权与跨站写防护（含"后加的接口也被中间件覆盖"）、评测脚本的指标数学与评测集结构校验（装了 node 时看板检查直接执行）。
+110 个测试覆盖：URL 规范化与去重、关键词过滤（词边界）、SSRF 守卫、五种信源解析与配置错误隔离、嵌入语义链接与阈值判定（含多轮链接）、日报渲染与存储、每次运行的 LLM 用量统计、检查点断点续跑（含模拟崩溃后 collect 不重跑）、人工审批门（暂停/批准/拒绝、拒绝不落库、暂停运行不被隐式恢复、API 与 CLI 决策路径）、信源健康计数与退避、看板静态资源与相关接口（含转义优先的 Markdown 渲染器）、API 令牌鉴权与跨站写防护（含"后加的接口也被中间件覆盖"）、评测脚本的指标数学与评测集结构校验（装了 node 时看板检查直接执行）。
 
 看板还有一份可选的浏览器级渲染检查（jsdom 挂载真实 Vue 组件，打到运行中的服务，只发 GET）：
 
@@ -236,7 +260,7 @@ node scripts/dashboard_render_check.mjs http://127.0.0.1:8000
 # 服务端设了 API_TOKEN 时，把令牌喂给检查（它会写进 jsdom 的 localStorage，跟真实页面一样）
 DASHBOARD_TOKEN=xxx node scripts/dashboard_render_check.mjs http://127.0.0.1:8000
 ```
-它在真实数据上验证 17 项：事件卡与按天分组、排序/分类/搜索联动、证据链展开、日报渲染、LLM 用量表与 `by_purpose` 明细、信源状态。没装 jsdom 时会直接提示并退出码 2。
+它在真实数据上验证 17 项基础行为：事件卡与按天分组、排序/分类/搜索联动、证据链展开、日报渲染、LLM 用量表与 `by_purpose` 明细、信源状态、运维页空闲时按钮可用；若当前有停在审批门的运行，再加验「批准并分析」/「拒绝」按钮（共 18 项）。没装 jsdom 时会直接提示并退出码 2。
 
 ## 9. 部署（原生 systemd，本项目不打包镜像）
 
@@ -268,6 +292,7 @@ journalctl -u airadar.service -f
 - 单元默认把 API 绑在 `127.0.0.1`；要从别的机器看看板，优先 SSH 隧道（`ssh -L 8000:127.0.0.1:8000 <host>`）。真要绑到网卡地址（`API_HOST=0.0.0.0`）之前，先在 `EnvironmentFile` 指向的 `.env` 里写 `API_TOKEN=`（单元已经加载它），否则 `POST /api/v1/runs` 谁都能触发本地推理；跨站写防护默认就生效，跟令牌无关。公网暴露还要自己加 TLS 与速率限制。
 - 单元带 `ProtectSystem=strict` + `ReadWritePaths=<repo>/data`，进程只能写数据目录。如果你的仓库路径不是 `/opt/ai-intelligence-radar`，`WorkingDirectory`、`EnvironmentFile`、`ExecStart`、`ReadWritePaths` 都要同步改。
 - 崩溃后的恢复：`sudo -u radar /opt/ai-intelligence-radar/.venv/bin/airadar resume`（每次运行都是检查点线程，未完成运行会留在 `runs` 表里）。
+- 若在 `.env` 里设了 `REQUIRE_APPROVAL=true`，timer 触发的运行会停在分析前等待审批；在有人处理之前，后续 timer 轮次会跳过采集。看板默认只在 `127.0.0.1`，用 SSH 隧道打开「运维」页审批，或在服务器上 `airadar resume <run_id> --approve`。
 
 ## 10. 过滤与聚类质量评测（精确率 / 召回率）
 
@@ -335,13 +360,13 @@ journalctl -u airadar.service -f
 
 1. Event clustering is two-stage: title-token similarity first, then embedding similarity plus model verification. The title pass is **version-aware**: two titles that both carry a release number and disagree about it are never merged, which removed all 16 measured false-merge pairs (6 of them labelled hard negatives, for example `langgraph-sdk==0.4.13` vs `0.4.12` at similarity 0.95). The rule is deliberately conservative — an article whose title names two different release numbers ("Claude 3.5 vs 3.7 compared") will not merge with either single-release story. Within-run semantic linking repeats at most `SEMANTIC_LINK_MAX_ROUNDS` rounds because greedy matching gives each cluster only one partner per round; a four-source story may still need more rounds. Event vectors are stored as JSON and compared in Python, which is comfortable up to a few thousand events; beyond that move to a real vector index.
 2. `publisher_domain` currently uses the article hostname; it does not yet resolve registrable domains (for example, `news.example.co.uk`) or publisher ownership groups. It is a first-pass independent-domain estimate, not a verified publisher identity.
-3. Cross-run event continuity links a new cluster to a stored event by article-ID overlap or, when a story re-appears under a new URL, by embedding similarity to the stored event vector. Runs are checkpointed per node, so a resume is **at-least-once at node granularity**: the node that was executing when the process died re-runs from its start (the analysis and vector caches make that re-run cheap). Human approval interrupts are not implemented yet.
+3. Cross-run event continuity links a new cluster to a stored event by article-ID overlap or, when a story re-appears under a new URL, by embedding similarity to the stored event vector. Runs are checkpointed per node, so a resume is **at-least-once at node granularity**: the node that was executing when the process died re-runs from its start (the analysis and vector caches make that re-run cheap). An optional approval gate (`REQUIRE_APPROVAL`) pauses before analysis using LangGraph `interrupt()`; it is a single gate on one node (not a general multi-step approval workflow), and while a run waits the scheduler skips its tick rather than collecting again.
 4. RSS feed URLs are checked before the request (scheme allow-list, DNS-resolved address must be public). Redirect targets are still not revalidated, so do not expose feed-URL submission to untrusted users until redirect revalidation lands.
 5. The database schema is intentionally small; migrations and retention policies are not included yet.
 6. The LLM fallback catches per-item errors and continues, but prompt-injection defenses and source-content trust boundaries need further hardening.
 7. The API has one shared bearer token (`API_TOKEN`) and a same-site guard on writes, but it has no user accounts, no per-endpoint authorization, and no rate limiting. An empty `API_TOKEN` means "open to whoever can reach the socket" — fine on loopback, not on a shared network. The token is a single secret: leaking it is full read/write access, and rotating it means editing `.env` and restarting. Public exposure still needs TLS, a reverse proxy that forwards `Host`, and rate limiting in front of it.
 8. GitHub collection is unauthenticated by default (60 requests/hour per IP) and Reddit rejects many datacenter IP ranges, so those two classes may record isolation errors until `GITHUB_TOKEN` is set or the network changes. Collection stays correct in the meantime — the other sources still complete the run. Source health now makes this visible and stops the repeated timeouts from costing time (`airadar sources`).
-9. The dashboard inherits limitation 7: there is no login of its own, it only holds the shared token in `localStorage`, and its buttons call the mutating endpoints (trigger a run, resume a run, reset a source). The same-site guard stops a stranger's web page from firing those, but anyone who has the token can. Bind it to localhost or a private network. It also loads at most 200 events and 300 articles per refresh and does not poll — press 刷新 to reload.
+9. The dashboard inherits limitation 7: there is no login of its own, it only holds the shared token in `localStorage`, and its buttons call the mutating endpoints (trigger a run, approve/reject a paused run, resume a run, reset a source). The same-site guard stops a stranger's web page from firing those, but anyone who has the token can. Bind it to localhost or a private network. It also loads at most 200 events and 300 articles per refresh and does not poll — press 刷新 to reload.
 10. The keyword filter is a measured recall-first gate: precision 0.866 / recall 1.000 at `MIN_RELEVANCE_SCORE=0.2`, and the residual noise is non-LLM ML papers from arXiv. Tightening the threshold is measurably worse overall (F1 0.928 → 0.789 at 0.5), so precision is expected to come from importance ranking and the brief's Top-15 cut rather than from the filter. The evaluation labels behind those numbers were written by an agent and are marked `待人工复核` in `eval/labels.yaml`.
 
 ## Optional settings
@@ -354,6 +379,7 @@ journalctl -u airadar.service -f
 | `SSRF_GUARD` | `true` | Reject feed URLs that are non-http(s) or resolve to non-public addresses |
 | `EVENT_LINK_DAYS` | `14` | How far back new clusters may link to stored events by article-ID overlap |
 | `REANALYZE_KNOWN_ARTICLES` | `false` | When `false`, articles already in the database reuse their stored analysis instead of triggering new model calls |
+| `REQUIRE_APPROVAL` | `false` | Pause every run before the analysis node and wait for a human decision (dashboard「运维」, `airadar resume --approve/--reject`, or `POST /api/v1/runs/{id}/approval`). Off by default so the timer runs unattended |
 | `BRIEF_WINDOW_HOURS` | `24` | Events considered by the daily brief |
 | `BRIEF_MAX_EVENTS` | `15` | Maximum events listed in the daily brief |
 | `BRIEF_TIMEZONE` | `UTC` | Timezone used for the brief's date label (for example `Asia/Shanghai`) |
@@ -387,7 +413,6 @@ It embeds stored articles and prints the similarity distribution plus the highes
 - Move event vectors into a proper vector index (or sqlite-vec) once the corpus outgrows in-process cosine comparison.
 - Extend the evaluation set beyond 97 articles and have a human confirm the labels in `eval/labels.yaml`; add cross-run continuity (stored events + event vectors) to the same pairwise measurement, which the current report does not cover.
 - Show the evaluation report and its threshold sweeps as a dashboard tab, so a threshold change is reviewed in the same place the pipeline is watched.
-- Add human approval interrupts (`interrupt_after`) on the expensive or irreversible nodes, now that checkpoints make a paused run resumable.
 - Add per-user tokens or a read-only role: today one shared `API_TOKEN` grants everything, so a colleague's laptop holds the same authority as the operator's.
 - Poll or push dashboard updates (SSE) and paginate the timeline beyond the current 200-event window.
 
