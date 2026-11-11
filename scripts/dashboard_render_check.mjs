@@ -116,6 +116,14 @@ if (llmRows.length) {
   ok("by_purpose breakdown opens", $$("table.grid").length >= 2, `${$$("table.grid").length} 张表`);
 }
 
+await clickTab("评测");
+const evalKeys = $$(".card .k").map((el) => el.textContent.trim());
+ok("evaluation summary cards rendered", evalKeys.includes("数据集") && evalKeys.includes("同事件对"), `${evalKeys.length} 张卡`);
+const evalTables = $$("table.grid");
+ok("evaluation sweep tables populated", evalTables.length >= 3, `${evalTables.length} 张表`);
+ok("evaluation marks the production rows", $$("tr.sel").length >= 3, `${$$("tr.sel").length} 行生产配置`);
+ok("evaluation end-to-end metrics rendered", evalKeys.includes("成对精确率") && evalKeys.includes("召回率"), evalKeys.join(" / "));
+
 await clickTab("运维");
 const statusChips = $$(".chip").filter((chip) => /^(backoff|due|healthy|degraded)/.test(chip.textContent.trim()));
 ok("source health statuses rendered", statusChips.length >= 12, `${statusChips.length} 个信源状态`);

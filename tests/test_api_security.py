@@ -43,6 +43,7 @@ def test_data_endpoints_require_the_token_when_configured(guarded):
     assert guarded.get("/api/v1/runs").status_code == 401
     assert guarded.get("/api/v1/briefs").status_code == 401
     assert guarded.get("/api/v1/sources/health").status_code == 401
+    assert guarded.get("/api/v1/evaluation").status_code == 401
     unauthorized = guarded.get("/api/v1/events")
     assert unauthorized.headers["www-authenticate"] == "Bearer"
     assert "API_TOKEN" in unauthorized.json()["detail"]

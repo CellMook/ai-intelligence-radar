@@ -1,3 +1,5 @@
+import json
+from datetime import UTC, datetime
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Query
@@ -31,6 +33,32 @@ async def health():
         return {"status": "ok", "auth_required": bool(get_settings().api_token), **_db().health()}
     except Exception as exc:
         raise HTTPException(status_code=503, detail=f"Database unavailable: {exc}") from exc
+
+
+@router.get("/evaluation")
+def evaluation():
+    """Latest `scripts/evaluate.py` report, for the dashboard's 评测 tab.
+
+    A missing report is a normal state on a fresh checkout, so it answers
+    `available: false` instead of 404 and the dashboard shows how to generate it.
+    """
+    settings = get_settings()
+    path = settings.eval_report_file
+    try:
+        modified_at = path.stat().st_mtime
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {"available": False, "path": settings.eval_report_path, "modified_at": None, "report": None}
+    except (OSError, json.JSONDecodeError) as exc:
+        raise HTTPException(status_code=500, detail=f"Cannot read evaluation report: {exc}") from exc
+    if not isinstance(payload, dict):
+        raise HTTPException(status_code=500, detail="Evaluation report is not a JSON object")
+    return {
+        "available": True,
+        "path": settings.eval_report_path,
+        "modified_at": datetime.fromtimestamp(modified_at, UTC).isoformat(timespec="seconds"),
+        "report": payload,
+    }
 
 
 @router.get("/articles")

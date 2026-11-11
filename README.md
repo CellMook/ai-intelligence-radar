@@ -19,10 +19,10 @@ A local-first technology intelligence pipeline built with **LangGraph**, SQLite,
 - Durable runs: every node writes a LangGraph checkpoint to SQLite (`data/checkpoints.db`), each run is a checkpoint thread, and `airadar resume <run_id>` continues an interrupted run from its next node instead of collecting and analysing again. Runs that never finished stay visible in the `runs` table. An optional human approval gate (`REQUIRE_APPROVAL`) pauses a run before the analysis node via LangGraph `interrupt()` and resumes it with `Command(resume=...)`; rejection ends the run without persisting articles, events, or a brief.
 - Source health: per-source success/failure counters, latency, article counts and last error in the `source_health` table, plus automatic backoff — a source that fails `SOURCE_BACKOFF_AFTER_FAILURES` times in a row is skipped for `SOURCE_BACKOFF_SECONDS` instead of burning a request timeout every run.
 - SQLite persistence for articles, events, runs, and briefs.
-- FastAPI endpoints for health, articles, events, briefs, and triggering a run.
+- FastAPI endpoints for health, articles, events, briefs, the evaluation report, and triggering a run.
 - API access control sized for a local-first deployment: one shared bearer token (`API_TOKEN`) enforced by middleware over `/api/*` (health stays public), plus a same-site guard that refuses cross-site writes even when no token is set.
 - Built-in fixed-interval scheduler (`airadar schedule`) with graceful SIGINT/SIGTERM shutdown.
-- Web dashboard served by the same FastAPI process at `/`: event timeline with evidence chains, daily brief history, per-run LLM usage, and operations (approve/reject a paused run, resume unfinished runs, retry sources in backoff, trigger a run). No build step and no CDN — Vue is vendored under `web/vendor/` (MIT).
+- Web dashboard served by the same FastAPI process at `/`: event timeline with evidence chains, daily brief history, per-run LLM usage, evaluation report with threshold sweeps, and operations (approve/reject a paused run, resume unfinished runs, retry sources in backoff, trigger a run). No build step and no CDN — Vue is vendored under `web/vendor/` (MIT).
 - Pytest coverage for URL normalization, filtering, clustering, the URL guard, brief rendering/storage, offline end-to-end graph runs, checkpoint resume after a mid-run crash, source health backoff, and the evaluation harness (metric maths plus structural checks on the shipped dataset).
 - A measured quality baseline for filtering and clustering: `eval/labels.yaml` (hand-written judgements) → `eval/dataset.yaml` (97 articles: 84 real + 13 constructed cross-source copies) → `eval/report.md`. On that set the filter runs at precision 0.866 / recall 1.000 and pairwise event clustering at precision 1.000 / recall 1.000 with 0 labelled false merges; the same report shows what each threshold costs.
 
@@ -194,6 +194,7 @@ airadar serve --host 0.0.0.0 --port 8000
 | GET | `/api/v1/briefs?limit=20` | Daily brief index |
 | GET | `/api/v1/briefs/latest` | Latest daily brief (markdown + payload) |
 | GET | `/api/v1/briefs/{brief_date}` | One brief by date label |
+| GET | `/api/v1/evaluation` | Latest `scripts/evaluate.py` report for the 评测 tab (`available: false` until it is generated) |
 | POST | `/api/v1/runs` | Trigger one collection and analysis run |
 | GET | `/api/v1/runs/unfinished` | Runs that never recorded an end: crashed, or paused for approval (each carries its `stats.approval` preview) |
 | POST | `/api/v1/runs/{run_id}/resume` | Resume a crashed run from its checkpoint; **409** if it is paused for approval |
@@ -225,6 +226,7 @@ python -c "import secrets; print(secrets.token_urlsafe(32))"
 | 事件时间线 | 按 `last_seen` 分组的事件卡，含重要性条、独立域名数、分类筛选、关键词搜索，以及展开后的证据链（该事件下的文章链接与模型给出的判断理由） |
 | 日报 | 按日期切换历史日报，渲染 brief 的 Markdown（转义优先的内置渲染器，不引入第三方 Markdown 库） |
 | LLM 用量 | 各次运行的调用数、失败数、prompt/completion token、模型总耗时与最长单次耗时，点击一行看 `by_purpose` 构成 |
+| 评测 | 读 `eval/report.md.json`：数据集规模、关键词过滤阈值扫描、标题/语义聚类扫描（生产行高亮）、生产配置端到端 P/R/F1、误留文章与合并对明细；报告未生成时显示生成命令 |
 | 运维 | 未完成运行的审批（批准/拒绝）与「从断点恢复」、信源健康表（状态、连续失败、平均延迟、退避剩余时间、「立即重试」）、最近运行列表、「立即运行一次」 |
 
 页面顶部会在有待审批运行、未完成运行或信源退避时给出提示条；服务端设了 `API_TOKEN` 时，页面顶部还会出现令牌输入框（`/api/v1/health` 告诉它需要令牌），保存后所有请求都带上 `Authorization` 头。所有数据来自上表接口，读写操作（审批、恢复、重置、立即运行）都需要确认后才发出。
@@ -249,7 +251,7 @@ airadar schedule   # one run every SCHEDULE_INTERVAL_MINUTES; SIGINT/SIGTERM sto
 pytest -q
 ```
 
-110 个测试覆盖：URL 规范化与去重、关键词过滤（词边界）、SSRF 守卫、五种信源解析与配置错误隔离、嵌入语义链接与阈值判定（含多轮链接）、日报渲染与存储、每次运行的 LLM 用量统计、检查点断点续跑（含模拟崩溃后 collect 不重跑）、人工审批门（暂停/批准/拒绝、拒绝不落库、暂停运行不被隐式恢复、API 与 CLI 决策路径）、信源健康计数与退避、看板静态资源与相关接口（含转义优先的 Markdown 渲染器）、API 令牌鉴权与跨站写防护（含"后加的接口也被中间件覆盖"）、评测脚本的指标数学与评测集结构校验（装了 node 时看板检查直接执行）。
+115 个测试覆盖：URL 规范化与去重、关键词过滤（词边界）、SSRF 守卫、五种信源解析与配置错误隔离、嵌入语义链接与阈值判定（含多轮链接）、日报渲染与存储、每次运行的 LLM 用量统计、检查点断点续跑（含模拟崩溃后 collect 不重跑）、人工审批门（暂停/批准/拒绝、拒绝不落库、暂停运行不被隐式恢复、API 与 CLI 决策路径）、信源健康计数与退避、看板静态资源与相关接口（含转义优先的 Markdown 渲染器）、评测报告接口（缺失/损坏/非对象/令牌保护）与评测页、API 令牌鉴权与跨站写防护（含"后加的接口也被中间件覆盖"）、评测脚本的指标数学与评测集结构校验（装了 node 时看板检查直接执行）。
 
 看板还有一份可选的浏览器级渲染检查（jsdom 挂载真实 Vue 组件，打到运行中的服务，只发 GET）：
 
@@ -260,7 +262,7 @@ node scripts/dashboard_render_check.mjs http://127.0.0.1:8000
 # 服务端设了 API_TOKEN 时，把令牌喂给检查（它会写进 jsdom 的 localStorage，跟真实页面一样）
 DASHBOARD_TOKEN=xxx node scripts/dashboard_render_check.mjs http://127.0.0.1:8000
 ```
-它在真实数据上验证 17 项基础行为：事件卡与按天分组、排序/分类/搜索联动、证据链展开、日报渲染、LLM 用量表与 `by_purpose` 明细、信源状态、运维页空闲时按钮可用；若当前有停在审批门的运行，再加验「批准并分析」/「拒绝」按钮（共 18 项）。没装 jsdom 时会直接提示并退出码 2。
+它在真实数据上验证 21 项基础行为：事件卡与按天分组、排序/分类/搜索联动、证据链展开、日报渲染、LLM 用量表与 `by_purpose` 明细、评测页的汇总卡/三张扫描表/生产行高亮、信源状态、运维页空闲时按钮可用；若当前有停在审批门的运行，再加验「批准并分析」/「拒绝」按钮（共 22 项）。没装 jsdom 时会直接提示并退出码 2。
 
 ## 9. 部署（原生 systemd，本项目不打包镜像）
 
@@ -311,6 +313,8 @@ journalctl -u airadar.service -f
 | `eval/labels.yaml` | 唯一手写判定层：哪些不相关、同事件组、困难负例、构造副本。判定标准写在文件头 |
 | `eval/dataset.yaml` | 生成物：按 id 从数据库**原样复制**正文/URL/信源，再加构造副本；自包含，评测时不连库 |
 | `eval/report.md` | 测量输出（同名 `.json` 是原始数据，给回归对比用） |
+
+看板「评测」页直接读这份 `eval/report.md.json`（`GET /api/v1/evaluation`），把过滤/标题/语义三张阈值扫描表、生产行和端到端 P/R/F1 放在同一页；报告还没生成时页面会显示 `scripts/evaluate.py` 的生成命令。标签的 `待人工复核` 提示也会显示在页面上，避免把基线数字当成最终质量结论。
 
 数据集：97 篇 = 84 篇真实快照 + 13 篇**构造的跨源副本**（同一事件换成别的发布方视角／中文标题，域名一律 `*.example.*`）。构造是必需的：现网快照里跨源重复为 0（日报显示「多源印证 0 个」），不构造就测不出召回。规模：12 个同事件组 → 14 个必须合并的对；9 个困难负例（相邻版本、兄弟包）明确禁止合并。
 
@@ -384,6 +388,7 @@ journalctl -u airadar.service -f
 | `BRIEF_MAX_EVENTS` | `15` | Maximum events listed in the daily brief |
 | `BRIEF_TIMEZONE` | `UTC` | Timezone used for the brief's date label (for example `Asia/Shanghai`) |
 | `SCHEDULE_INTERVAL_MINUTES` | `360` | Interval between runs in `airadar schedule` (minimum 15) |
+| `EVAL_REPORT_PATH` | `eval/report.md.json` | Report read by the dashboard's 评测 tab (`GET /api/v1/evaluation`); relative paths prefer the working directory, then the project root |
 | `SOURCE_BACKOFF_AFTER_FAILURES` | `3` | Consecutive failures before a source is skipped; `0` disables backoff |
 | `SOURCE_BACKOFF_SECONDS` | `3600` | How long a failing source stays skipped before it is retried |
 | `LLM_MAX_TOKENS` | `1024` | Completion cap per model call; the main cost guard for local inference |
@@ -412,7 +417,6 @@ It embeds stored articles and prints the similarity distribution plus the highes
 - Add a registrable-domain resolver and publisher ownership mapping.
 - Move event vectors into a proper vector index (or sqlite-vec) once the corpus outgrows in-process cosine comparison.
 - Extend the evaluation set beyond 97 articles and have a human confirm the labels in `eval/labels.yaml`; add cross-run continuity (stored events + event vectors) to the same pairwise measurement, which the current report does not cover.
-- Show the evaluation report and its threshold sweeps as a dashboard tab, so a threshold change is reviewed in the same place the pipeline is watched.
 - Add per-user tokens or a read-only role: today one shared `API_TOKEN` grants everything, so a colleague's laptop holds the same authority as the operator's.
 - Poll or push dashboard updates (SSE) and paginate the timeline beyond the current 200-event window.
 

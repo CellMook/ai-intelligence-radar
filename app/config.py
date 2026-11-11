@@ -36,6 +36,8 @@ class Settings(BaseSettings):
     brief_max_events: int = 15
     brief_timezone: str = "UTC"
     schedule_interval_minutes: int = 360
+    # Machine-readable output of scripts/evaluate.py, shown by the dashboard's 评测 tab.
+    eval_report_path: str = "eval/report.md.json"
 
     # Source health: after this many consecutive failures a source is skipped for
     # backoff_seconds, so a permanently unreachable feed stops costing a timeout each run.
@@ -76,6 +78,17 @@ class Settings(BaseSettings):
         path = Path(self.sources_config)
         if path.is_absolute():
             return path
+        return Path(__file__).resolve().parent.parent / path
+
+    @property
+    def eval_report_file(self) -> Path:
+        """Relative paths prefer the working directory, then the project root."""
+        path = Path(self.eval_report_path)
+        if path.is_absolute():
+            return path
+        working_copy = Path.cwd() / path
+        if working_copy.exists():
+            return working_copy
         return Path(__file__).resolve().parent.parent / path
 
     @property

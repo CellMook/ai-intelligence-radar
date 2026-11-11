@@ -54,6 +54,7 @@
         <button :class="{ on: tab === 'events' }" @click="tab = 'events'">事件时间线</button>
         <button :class="{ on: tab === 'brief' }" @click="tab = 'brief'">日报</button>
         <button :class="{ on: tab === 'llm' }" @click="tab = 'llm'">LLM 用量</button>
+        <button :class="{ on: tab === 'eval' }" @click="tab = 'eval'">评测</button>
         <button :class="{ on: tab === 'ops' }" @click="tab = 'ops'">运维</button>
       </nav>
 
@@ -161,6 +162,90 @@
             </tbody>
           </table>
         </div>
+      </section>
+
+      <!-- 评测 -->
+      <section v-if="tab === 'eval'" class="panel">
+        <div v-if="evaluationError" class="banner error">评测报告加载失败：{{ evaluationError }}</div>
+        <div v-else-if="!evaluation || !evaluation.available" class="empty">
+          还没有评测报告。先在项目目录运行 <code>python scripts/evaluate.py</code> 生成
+          <code>{{ evaluation ? evaluation.path : 'eval/report.md.json' }}</code>，再刷新。
+        </div>
+        <template v-else>
+          <div class="cards">
+            <div class="card"><span class="k">数据集</span><span class="v">{{ evalStats.articles }}</span><span class="muted">{{ evalStats.real }} 真实 + {{ evalStats.constructed }} 构造</span></div>
+            <div class="card"><span class="k">同事件对</span><span class="v">{{ evalStats.same_event_pairs }}</span><span class="muted">{{ evalStats.event_groups }} 个事件组</span></div>
+            <div class="card"><span class="k">困难负例</span><span class="v">{{ evalStats.hard_negative_pairs }}</span><span class="muted">明确禁止合并</span></div>
+            <div class="card"><span class="k">向量覆盖</span><span class="v">{{ evalCoverage[0] }}/{{ evalCoverage[1] }}</span><span class="muted">{{ evalCoverage[2] }} 次新算</span></div>
+          </div>
+          <p class="muted note">
+            报告 <code>{{ evaluation.path }}</code> · 文件时间 {{ (evaluation.modified_at || '').slice(0, 16).replace('T', ' ') }} UTC ·
+            生产配置：MIN_RELEVANCE_SCORE={{ evalConfig.min_relevance_score }}、TITLE_CLUSTER_THRESHOLD={{ evalConfig.title_cluster_threshold }}、
+            SEMANTIC_AUTO_THRESHOLD={{ evalConfig.semantic_auto_threshold }}、SEMANTIC_REVIEW_THRESHOLD={{ evalConfig.semantic_review_threshold }}。
+            标签由 agent 判定、<strong>待人工复核</strong>；数字用于回归对比，不是统计显著的质量保证。
+          </p>
+
+          <h3>关键词过滤阈值扫描</h3>
+          <table class="grid">
+            <thead><tr><th>阈值</th><th>保留</th><th>精确率</th><th>召回率</th><th>F1</th><th>误留</th><th>漏掉</th></tr></thead>
+            <tbody>
+              <tr v-for="row in filterRows" :key="row.threshold" :class="{ sel: isProdThreshold(row.threshold, evalConfig.min_relevance_score) }">
+                <td>{{ fmt(row.threshold, 2) }} <span v-if="isProdThreshold(row.threshold, evalConfig.min_relevance_score)" class="chip ok">生产</span></td>
+                <td>{{ row.kept }}</td><td>{{ fmt(row.precision) }}</td><td>{{ fmt(row.recall) }}</td><td>{{ fmt(row.f1) }}</td><td>{{ row.fp }}</td><td>{{ row.fn }}</td>
+              </tr>
+            </tbody>
+          </table>
+          <details v-if="(evalFilter.kept_but_irrelevant || []).length">
+            <summary>生产阈值下误留的 {{ evalFilter.kept_but_irrelevant.length }} 篇不相关文章</summary>
+            <ul class="reasons"><li v-for="item in evalFilter.kept_but_irrelevant" :key="item">{{ item }}</li></ul>
+          </details>
+
+          <h3>事件聚类 · 标题通道</h3>
+          <table class="grid">
+            <thead><tr><th>阈值</th><th>精确率</th><th>召回率</th><th>F1</th><th>误合并</th><th>漏合并</th></tr></thead>
+            <tbody>
+              <tr v-for="row in titleRows" :key="row.threshold" :class="{ sel: isProdThreshold(row.threshold, evalConfig.title_cluster_threshold) }">
+                <td>{{ fmt(row.threshold, 2) }} <span v-if="isProdThreshold(row.threshold, evalConfig.title_cluster_threshold)" class="chip ok">生产</span></td>
+                <td>{{ fmt(row.precision) }}</td><td>{{ fmt(row.recall) }}</td><td>{{ fmt(row.f1) }}</td><td>{{ row.fp }}</td><td>{{ row.fn }}</td>
+              </tr>
+            </tbody>
+          </table>
+
+          <h3>事件聚类 · 语义通道</h3>
+          <table class="grid">
+            <thead><tr><th>自动阈值</th><th>自动链接</th><th>复核询问</th><th>模型链接</th><th>模型否决</th><th>簇数</th><th>精确率</th><th>召回率</th><th>F1</th></tr></thead>
+            <tbody>
+              <tr v-for="row in semanticRows" :key="row.auto_threshold" :class="{ sel: isProdThreshold(row.auto_threshold, evalConfig.semantic_auto_threshold) }">
+                <td>{{ fmt(row.auto_threshold, 2) }} <span v-if="isProdThreshold(row.auto_threshold, evalConfig.semantic_auto_threshold)" class="chip ok">生产</span></td>
+                <td>{{ row.auto_linked }}</td><td>{{ row.reviewed_pairs }}</td><td>{{ row.model_linked }}</td><td>{{ row.model_rejected }}</td>
+                <td>{{ row.clusters }}</td><td>{{ fmt(row.precision) }}</td><td>{{ fmt(row.recall) }}</td><td>{{ fmt(row.f1) }}</td>
+              </tr>
+            </tbody>
+          </table>
+
+          <h3>生产配置端到端</h3>
+          <div class="cards" v-if="evalProduction">
+            <div class="card"><span class="k">成对精确率</span><span class="v">{{ fmt(evalProdMetrics.precision) }}</span><span class="muted">TP {{ evalProdMetrics.tp }} / FP {{ evalProdMetrics.fp }}</span></div>
+            <div class="card"><span class="k">召回率</span><span class="v">{{ fmt(evalProdMetrics.recall) }}</span><span class="muted">FN {{ evalProdMetrics.fn }}</span></div>
+            <div class="card"><span class="k">F1</span><span class="v">{{ fmt(evalProdMetrics.f1) }}</span><span class="muted">{{ evalProdInfo.rounds }} 轮语义链接</span></div>
+            <div class="card"><span class="k">簇数</span><span class="v">{{ evalProdInfo.clusters_after_merge }}</span><span class="muted">标题后 {{ evalProdInfo.clusters_after_title }} → 语义后 {{ evalProdInfo.clusters_after_merge }}</span></div>
+          </div>
+          <p class="muted note" v-if="evalProduction">
+            自动链接 {{ evalProdInfo.auto_linked }} 对，询问模型 {{ evalProdInfo.reviewed_pairs }} 对，模型判定链接 {{ evalProdInfo.model_linked }} 对、否决 {{ evalProdInfo.model_rejected }} 对。
+          </p>
+          <details v-if="(evalProduction && evalProduction.linked_pairs || []).length">
+            <summary>已正确合并的 {{ evalProduction.linked_pairs.length }} 对</summary>
+            <ul class="reasons"><li v-for="item in evalProduction.linked_pairs" :key="item">{{ item }}</li></ul>
+          </details>
+          <details v-if="(evalProduction && evalProduction.false_merges || []).length">
+            <summary>误合并 {{ evalProduction.false_merges.length }} 对</summary>
+            <ul class="reasons"><li v-for="item in evalProduction.false_merges" :key="item">{{ item }}</li></ul>
+          </details>
+          <details v-if="(evalProduction && evalProduction.missed_links || []).length">
+            <summary>漏合并 {{ evalProduction.missed_links.length }} 对</summary>
+            <ul class="reasons"><li v-for="item in evalProduction.missed_links" :key="item">{{ item }}</li></ul>
+          </details>
+        </template>
       </section>
 
       <!-- 运维 -->

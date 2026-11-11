@@ -86,6 +86,8 @@ createApp({
     const healthSummary = ref({ healthy: 0, degraded: 0, backoff: 0, due: 0, sources: 0 });
     const briefs = ref([]);
     const brief = ref(null);
+    const evaluation = ref(null);
+    const evaluationError = ref("");
 
     const q = ref("");
     const category = ref("");
@@ -116,6 +118,14 @@ createApp({
         if (!selectedBrief.value && briefs.value.length) selectedBrief.value = briefs.value[0].brief_date;
         if (!selectedRun.value && runs.value.length) selectedRun.value = runs.value[0].run_id;
         await loadBrief(selectedBrief.value);
+        try {
+          evaluation.value = await getJson(`${api}/evaluation`);
+          evaluationError.value = "";
+        } catch (error) {
+          // The report is optional build output; do not fail the whole dashboard over it.
+          evaluationError.value = error.message;
+          evaluation.value = { available: false, report: null };
+        }
         clock.value = new Date().toISOString().slice(0, 16).replace("T", " ") + " UTC";
       } catch (error) {
         loadError.value = error.message;
@@ -287,6 +297,21 @@ createApp({
     const selectedRunDetail = computed(() => runsWithLlm.value.find((run) => run.run_id === selectedRun.value)?.llm || null);
     const briefHtml = computed(() => renderBriefHtml(brief.value?.markdown));
 
+    const evalReport = computed(() => evaluation.value?.report || null);
+    const evalStats = computed(() => evalReport.value?.dataset_stats || {});
+    const evalConfig = computed(() => evalReport.value?.config || {});
+    const evalFilter = computed(() => evalReport.value?.filter || {});
+    const filterRows = computed(() => evalFilter.value.rows || []);
+    const titleRows = computed(() => evalReport.value?.clustering?.title_rows || []);
+    const semanticRows = computed(() => evalReport.value?.clustering?.semantic_rows || []);
+    const evalProduction = computed(() => evalReport.value?.clustering?.production || null);
+    const evalProdInfo = computed(() => evalProduction.value?.info || {});
+    const evalProdMetrics = computed(() => evalProduction.value?.metrics || {});
+    const evalCoverage = computed(() => evalReport.value?.vector_coverage || [0, 0, 0]);
+    const fmt = (value, digits = 3) => (typeof value === "number" && Number.isFinite(value) ? value.toFixed(digits) : "-");
+    const isProdThreshold = (value, production) =>
+      typeof value === "number" && typeof production === "number" && Math.abs(value - production) < 1e-9;
+
     const backoffSources = computed(() => sourceHealth.value.filter((row) => row.status === "backoff"));
     const pausedRuns = computed(() => unfinished.value.filter((row) => row.status === "awaiting_approval"));
     const crashedRuns = computed(() => unfinished.value.filter((row) => row.status !== "awaiting_approval"));
@@ -315,10 +340,13 @@ createApp({
       tab, busy, action, actionMessage, loadError, clock,
       authRequired, needToken, tokenInput, authMessage, saveToken,
       events, articles, runs, unfinished, sourceHealth, healthSummary, briefs, brief,
+      evaluation, evaluationError,
       q, category, sortBy, selectedBrief, selectedRun,
       loadAll, runOnce, resume, resetSource, loadBrief, decide,
       categories, visibleEvents, groupedEvents, articlesByEvent, runsWithLlm, totals, pct,
       selectedRunDetail, briefHtml, backoffSources, statusClass, pausedRuns, crashedRuns, runNote,
+      evalStats, evalConfig, evalFilter, filterRows, titleRows, semanticRows,
+      evalProduction, evalProdInfo, evalProdMetrics, evalCoverage, fmt, isProdThreshold,
     };
   },
 }).mount("#app");
