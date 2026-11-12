@@ -33,6 +33,10 @@ airadar = "app.cli:main"
 [tool.setuptools.packages.find]
 include = ["app*"]
 
+# The Public Suffix List snapshot is data, not Python: include it in wheels/sdists.
+[tool.setuptools.package-data]
+app = ["data/*.dat"]
+
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"

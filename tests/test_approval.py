@@ -80,7 +80,7 @@ async def test_run_stops_before_analysis_and_records_the_preview(approval_env, m
         monkeypatch,
         [
             _article("a1", TITLE, "https://a.example.com/1", "a.example.com"),
-            _article("a2", TITLE, "https://b.example.com/2", "b.example.com"),
+            _article("a2", TITLE, "https://b.example.net/2", "b.example.net"),
         ],
     )
     result = await start_run()
@@ -109,7 +109,7 @@ async def test_approval_continues_without_collecting_again(approval_env, monkeyp
         monkeypatch,
         [
             _article("a1", TITLE, "https://a.example.com/1", "a.example.com"),
-            _article("a2", TITLE, "https://b.example.com/2", "b.example.com"),
+            _article("a2", TITLE, "https://b.example.net/2", "b.example.net"),
         ],
     )
     started = await start_run()

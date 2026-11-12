@@ -6,6 +6,7 @@ from urllib.parse import urljoin, urlparse
 
 import httpx
 
+from app.domains import registrable_domain_from_url
 from app.models import Article
 from app.security import UnsafeURL, ensure_public_http_url
 from app.sources.base import BaseSource
@@ -90,7 +91,7 @@ class RSSSource(BaseSource):
         import feedparser
 
         feed = feedparser.parse(response.text)
-        host = (urlparse(self.url).hostname or "").lower().removeprefix("www.")
+        host = registrable_domain_from_url(self.url)
         articles: list[Article] = []
         for entry in feed.entries:
             title = str(entry.get("title") or "").strip()
@@ -107,7 +108,7 @@ class RSSSource(BaseSource):
                     url=url,
                     source_id=self.source_id,
                     source_name=self.source_name,
-                    publisher_domain=(urlparse(url).hostname or host).lower().removeprefix("www."),
+                    publisher_domain=registrable_domain_from_url(url) or host,
                     content=content[:12000],
                     author=entry.get("author"),
                     published_at=_parse_date(entry),

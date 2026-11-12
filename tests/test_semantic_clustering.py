@@ -168,8 +168,8 @@ async def test_third_copublisher_finishes_joining_on_the_second_round(semantic_e
     needs a second round. Eval measurement: 1 of the 12 correct links only appeared that way."""
     articles = [
         _payload("a1", "Alpha model release", "one.example.com", "alpha"),
-        _payload("a2", "Alpha model: what changed", "two.example.com", "alpha"),
-        _payload("a3", "Team ships the Alpha model", "three.example.com", "alpha"),
+        _payload("a2", "Alpha model: what changed", "two.example.net", "alpha"),
+        _payload("a3", "Team ships the Alpha model", "three.example.org", "alpha"),
     ]
     monkeypatch.setenv("SEMANTIC_LINK_MAX_ROUNDS", "1")
     get_settings.cache_clear()
@@ -191,7 +191,7 @@ async def test_linking_rounds_stop_when_nothing_more_links(semantic_env):
     """Unrelated topics must not burn every allowed round."""
     articles = [
         _payload("a1", "Alpha model release", "one.example.com", "alpha"),
-        _payload("a2", "Gamma benchmark paper", "two.example.com", "gamma"),
+        _payload("a2", "Gamma benchmark paper", "two.example.net", "gamma"),
     ]
     result = await _cluster(articles)
     info = result["stats"]["semantic"]

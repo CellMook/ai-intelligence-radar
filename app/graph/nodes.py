@@ -16,6 +16,7 @@ from langgraph.graph import END
 from langgraph.types import interrupt
 
 from app.config import get_settings
+from app.domains import registrable_domain, registrable_domain_from_url
 from app.embeddings import EmbeddingClient, centroid, cosine_similarity, embedding_text
 from app.graph.state import RadarState
 from app.models import AnalysisResult, Article, Event
@@ -244,8 +245,10 @@ def normalize_articles(articles: list[dict[str, Any]]) -> list[dict[str, Any]]:
         if fingerprint in seen:
             continue
         seen.add(fingerprint)
-        if not article.publisher_domain:
-            article.publisher_domain = (urlparse(article.url).hostname or "").lower().removeprefix("www.")
+        # Publisher identity is derived from the article URL, not the feed URL: two
+        # feeds on one host are still one publisher, and subdomains collapse to their
+        # registrable domain (news.example.co.uk -> example.co.uk).
+        article.publisher_domain = registrable_domain_from_url(article.url)
         normalized.append(article.model_dump(mode="json"))
     return normalized
 
@@ -650,7 +653,7 @@ def _assemble_events(
     updated_articles: list[dict[str, Any]] = []
     for index, group in enumerate(clusters):
         primary = max(group, key=lambda a: a.importance_score)
-        domains = sorted({a.publisher_domain for a in group if a.publisher_domain})
+        domains = {a.publisher_domain for a in group if a.publisher_domain}
         timestamps = [a.published_at for a in group if a.published_at]
         first_seen = min(timestamps) if timestamps else primary.fetched_at
         last_seen = max(timestamps) if timestamps else primary.fetched_at
@@ -675,7 +678,7 @@ def _assemble_events(
             event_id = match.id
             matched_ids.add(event_id)
             member_ids = list(dict.fromkeys(match.article_ids + member_ids))
-            domains = sorted(set(match.source_domains) | set(domains))
+            domains |= set(match.source_domains)
             first_seen = min(match.first_seen, first_seen)
             last_seen = max(match.last_seen, last_seen)
             merge_info["linked_events"] += 1
@@ -688,6 +691,10 @@ def _assemble_events(
         else:
             event_id = hashlib.sha256("|".join(sorted(member_ids)).encode()).hexdigest()[:20]
 
+        # Normalize here too: direct callers and events stored before this resolver
+        # existed may still carry host-level domains, and independent counting must
+        # not treat news.example.com and blog.example.com as two publishers.
+        domains = sorted({registrable_domain(domain) for domain in domains if domain})
         score = min(1.0, primary.importance_score * 0.8 + min(len(domains), 4) * 0.05)
         event = Event(
             id=event_id,

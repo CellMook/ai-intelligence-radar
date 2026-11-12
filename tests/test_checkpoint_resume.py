@@ -91,7 +91,7 @@ def _db() -> Database:
 async def test_interrupted_run_resumes_without_re_running_completed_nodes(crash_env, monkeypatch):
     counter = _counting_rss(monkeypatch, [
         _article("a1", TITLE, "https://a.example.com/1", "a.example.com"),
-        _article("a2", TITLE, "https://b.example.com/2", "b.example.com"),
+        _article("a2", TITLE, "https://b.example.net/2", "b.example.net"),
     ])
     _flaky_normalize(monkeypatch)
 
@@ -149,8 +149,8 @@ async def test_checkpoints_are_isolated_per_run_thread(crash_env, monkeypatch):
         run_config(first_run),
     )
     _counting_rss(monkeypatch, [
-        _article("b1", "Vector store integration for agent memory", "https://c.example.com/1", "c.example.com"),
-        _article("b2", "Vector store integration for agent memory", "https://d.example.com/2", "d.example.com"),
+        _article("b1", "Vector store integration for agent memory", "https://c.example.net/1", "c.example.net"),
+        _article("b2", "Vector store integration for agent memory", "https://d.example.org/2", "d.example.org"),
     ])
     second = await graph.ainvoke(
         {"run_id": second_run, "started_at": "2026-11-10T01:00:00+00:00", "articles": [], "events": [], "errors": [], "stats": {}},

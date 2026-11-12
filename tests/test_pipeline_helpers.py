@@ -53,13 +53,13 @@ def test_cluster_articles_counts_independent_domains_not_article_rows():
             summary="Stable release", importance_score=0.8,
         ).model_dump(mode="json"),
         Article(
-            id="2", title="Open source agent framework reaches stable release", url="https://b.example.com/2",
-            source_id="feed-b", source_name="Feed B", publisher_domain="b.example.com",
+            id="2", title="Open source agent framework reaches stable release", url="https://b.example.net/2",
+            source_id="feed-b", source_name="Feed B", publisher_domain="b.example.net",
             summary="Stable release", importance_score=0.7,
         ).model_dump(mode="json"),
         Article(
-            id="3", title="Open source agent framework reaches stable release", url="https://b.example.com/3",
-            source_id="feed-b-2", source_name="Feed B duplicate feed", publisher_domain="b.example.com",
+            id="3", title="Open source agent framework reaches stable release", url="https://b.example.net/3",
+            source_id="feed-b-2", source_name="Feed B duplicate feed", publisher_domain="b.example.net",
             summary="Stable release", importance_score=0.6,
         ).model_dump(mode="json"),
     ]
@@ -68,6 +68,60 @@ def test_cluster_articles_counts_independent_domains_not_article_rows():
     assert events[0]["source_count"] == 2
     assert len(events[0]["article_ids"]) == 3
     assert all(item["event_id"] == events[0]["id"] for item in updated)
+
+
+def test_normalize_articles_assigns_registrable_publisher_domains():
+    common = {"source_id": "feed", "source_name": "Feed", "content": "A new model was released."}
+    articles = [
+        Article(
+            id="1", title="Release one", url="https://news.example.co.uk/post",
+            publisher_domain="news.example.co.uk", **common,
+        ).model_dump(mode="json"),
+        Article(
+            id="2", title="Release two", url="https://blog.example.co.uk/other",
+            publisher_domain="", **common,
+        ).model_dump(mode="json"),
+    ]
+    normalized = normalize_articles(articles)
+    assert [item["publisher_domain"] for item in normalized] == ["example.co.uk", "example.co.uk"]
+
+
+def test_cluster_articles_collapses_subdomains_to_one_publisher():
+    articles = [
+        Article(
+            id="1", title="Open source agent framework reaches stable release", url="https://news.example.com/1",
+            source_id="feed-a", source_name="Feed A", publisher_domain="news.example.com",
+            importance_score=0.8,
+        ).model_dump(mode="json"),
+        Article(
+            id="2", title="Open source agent framework reaches stable release", url="https://blog.example.com/2",
+            source_id="feed-b", source_name="Feed B", publisher_domain="blog.example.com",
+            importance_score=0.7,
+        ).model_dump(mode="json"),
+    ]
+    _, events, _ = cluster_articles(articles)
+    assert len(events) == 1
+    assert events[0]["source_count"] == 1
+    assert events[0]["source_domains"] == ["example.com"]
+
+
+def test_cluster_articles_keeps_private_suffix_hosts_separate():
+    articles = [
+        Article(
+            id="1", title="Open source agent framework reaches stable release", url="https://foo.github.io/1",
+            source_id="feed-a", source_name="Feed A", publisher_domain="foo.github.io",
+            importance_score=0.8,
+        ).model_dump(mode="json"),
+        Article(
+            id="2", title="Open source agent framework reaches stable release", url="https://bar.github.io/2",
+            source_id="feed-b", source_name="Feed B", publisher_domain="bar.github.io",
+            importance_score=0.7,
+        ).model_dump(mode="json"),
+    ]
+    _, events, _ = cluster_articles(articles)
+    assert len(events) == 1
+    assert events[0]["source_count"] == 2
+    assert events[0]["source_domains"] == ["bar.github.io", "foo.github.io"]
 
 
 def test_adjacent_releases_are_never_merged_by_the_title_pass():
@@ -167,7 +221,7 @@ def test_cluster_articles_links_members_to_known_events():
             "id": "known-event",
             "title": "Open source agent framework reaches stable release",
             "article_ids": ["1", "2"],
-            "source_domains": ["a.example.com", "b.example.com"],
+            "source_domains": ["a.example.com", "b.example.net"],
             "importance_score": 0.6,
             "first_seen": "2026-11-01T00:00:00+00:00",
             "last_seen": "2026-11-05T00:00:00+00:00",
@@ -179,15 +233,15 @@ def test_cluster_articles_links_members_to_known_events():
             source_id="feed-a", source_name="Feed A", publisher_domain="a.example.com", importance_score=0.8,
         ).model_dump(mode="json"),
         Article(
-            id="3", title="Open source agent framework reaches stable release", url="https://c.example.com/3",
-            source_id="feed-c", source_name="Feed C", publisher_domain="c.example.com", importance_score=0.7,
+            id="3", title="Open source agent framework reaches stable release", url="https://c.example.org/3",
+            source_id="feed-c", source_name="Feed C", publisher_domain="c.example.org", importance_score=0.7,
         ).model_dump(mode="json"),
     ]
     updated, events, merge_info = cluster_articles(articles, known_events=known)
     assert len(events) == 1
     assert events[0]["id"] == "known-event"
     assert sorted(events[0]["article_ids"]) == ["1", "2", "3"]
-    assert sorted(events[0]["source_domains"]) == ["a.example.com", "b.example.com", "c.example.com"]
+    assert sorted(events[0]["source_domains"]) == ["example.com", "example.net", "example.org"]
     assert events[0]["first_seen"].startswith("2026-11-01T00:00:00")
     assert merge_info["linked_events"] == 1
     assert all(item["event_id"] == "known-event" for item in updated)

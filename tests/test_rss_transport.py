@@ -83,7 +83,7 @@ async def test_feed_without_redirect_still_parses(monkeypatch):
     assert requests == [FEED]
     assert len(articles) == 1
     assert articles[0].title == "New embedding model beats benchmarks"
-    assert articles[0].publisher_domain == "blog.example.com"
+    assert articles[0].publisher_domain == "example.com"  # registrable domain, not host
     assert articles[0].metadata["feed_url"] == FEED
 
 

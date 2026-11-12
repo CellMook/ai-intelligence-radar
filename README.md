@@ -12,7 +12,7 @@ A local-first technology intelligence pipeline built with **LangGraph**, SQLite,
 - Optional Qwen analysis through an OpenAI-compatible API; previously analyzed articles reuse stored results instead of re-calling the model (`REANALYZE_KNOWN_ARTICLES=false` by default).
 - Per-run LLM usage accounting: token totals, call/failure counts by purpose, and latency persisted with each run record.
 - Title-based event clustering (version-aware: two titles that disagree about a release number are never merged), then an optional semantic pass: article embeddings (OpenAI-compatible `/v1/embeddings`, cached in SQLite) link clusters that the title pass keeps apart, in up to `SEMANTIC_LINK_MAX_ROUNDS` rounds. Near-identical pairs link blind; everything in the review band below is decided by the model in one batched call per round, and any model failure leaves events unlinked.
-- Independent publisher-domain counting.
+- Independent publisher-domain counting with a vendored Public Suffix List: `news.example.co.uk` and `blog.example.co.uk` count once (`example.co.uk`), while `foo.github.io` and `bar.github.io` stay separate because private-section rules are included. Resolution is offline, deterministic, and adds no runtime dependency.
 - Cross-run event continuity: clusters link to a stored event either by shared article IDs (within `EVENT_LINK_DAYS`) or, when a story re-appears under a new URL, by embedding similarity to the stored event vector.
 - SSRF guard for feed fetches: configured URLs are checked before the request, RSS redirects are followed manually so every hop is revalidated (scheme allow-list plus public-address check) and capped, and requests to one host are spaced by a limiter shared across all RSS feeds.
 - A daily brief node that regenerates a Chinese Markdown brief per run (Qwen-written trend commentary when enabled, deterministic rules otherwise) and stores it in the database.
@@ -23,7 +23,7 @@ A local-first technology intelligence pipeline built with **LangGraph**, SQLite,
 - API access control sized for a local-first deployment: one shared bearer token (`API_TOKEN`) enforced by middleware over `/api/*` (health stays public), plus a same-site guard that refuses cross-site writes even when no token is set.
 - Built-in fixed-interval scheduler (`airadar schedule`) with graceful SIGINT/SIGTERM shutdown.
 - Web dashboard served by the same FastAPI process at `/`: event timeline with evidence chains, daily brief history, per-run LLM usage, evaluation report with threshold sweeps, and operations (approve/reject a paused run, resume unfinished runs, retry sources in backoff, trigger a run). No build step and no CDN — Vue is vendored under `web/vendor/` (MIT).
-- Pytest coverage for URL normalization, filtering, clustering, the URL guard and RSS redirect/rate-limit transport, brief rendering/storage, offline end-to-end graph runs, checkpoint resume after a mid-run crash, source health backoff, and the evaluation harness (metric maths plus structural checks on the shipped dataset).
+- Pytest coverage for URL normalization, registrable-domain resolution (PSL exact/wildcard/exception rules, IDN forms, private suffixes), filtering, clustering, the URL guard and RSS redirect/rate-limit transport, brief rendering/storage, offline end-to-end graph runs, checkpoint resume after a mid-run crash, source health backoff, and the evaluation harness (metric maths plus structural checks on the shipped dataset).
 - A measured quality baseline for filtering and clustering: `eval/labels.yaml` (hand-written judgements) → `eval/dataset.yaml` (97 articles: 84 real + 13 constructed cross-source copies) → `eval/report.md`. On that set the filter runs at precision 0.866 / recall 1.000 and pairwise event clustering at precision 1.000 / recall 1.000 with 0 labelled false merges; the same report shows what each threshold costs.
 
 ## Architecture
@@ -253,7 +253,7 @@ airadar schedule   # one run every SCHEDULE_INTERVAL_MINUTES; SIGINT/SIGTERM sto
 pytest -q
 ```
 
-129 个测试覆盖：URL 规范化与去重、关键词过滤（词边界）、SSRF 守卫与 RSS 传输（手动重定向、逐跳校验、跳数上限、同主机限速）、五种信源解析与配置错误隔离、嵌入语义链接与阈值判定（含多轮链接）、日报渲染与存储、每次运行的 LLM 用量统计、检查点断点续跑（含模拟崩溃后 collect 不重跑）、人工审批门（暂停/批准/拒绝、拒绝不落库、暂停运行不被隐式恢复、API 与 CLI 决策路径）、信源健康计数与退避、看板静态资源与相关接口（含转义优先的 Markdown 渲染器）、评测报告接口（缺失/损坏/非对象/令牌保护）与评测页、API 令牌鉴权与跨站写防护（含"后加的接口也被中间件覆盖"）、评测脚本的指标数学与评测集结构校验（装了 node 时看板检查直接执行）。
+162 个测试覆盖：URL 规范化与去重、可注册域名解析（PSL 精确/通配/例外规则、IDN、私有后缀）、关键词过滤（词边界）、SSRF 守卫与 RSS 传输（手动重定向、逐跳校验、跳数上限、同主机限速）、五种信源解析与配置错误隔离、嵌入语义链接与阈值判定（含多轮链接）、日报渲染与存储、每次运行的 LLM 用量统计、检查点断点续跑（含模拟崩溃后 collect 不重跑）、人工审批门（暂停/批准/拒绝、拒绝不落库、暂停运行不被隐式恢复、API 与 CLI 决策路径）、信源健康计数与退避、看板静态资源与相关接口（含转义优先的 Markdown 渲染器）、评测报告接口（缺失/损坏/非对象/令牌保护）与评测页、API 令牌鉴权与跨站写防护（含"后加的接口也被中间件覆盖"）、评测脚本的指标数学与评测集结构校验（装了 node 时看板检查直接执行）。
 
 看板还有一份可选的浏览器级渲染检查（jsdom 挂载真实 Vue 组件，打到运行中的服务，只发 GET）：
 
@@ -365,7 +365,7 @@ journalctl -u airadar.service -f
 ## Known limitations before production
 
 1. Event clustering is two-stage: title-token similarity first, then embedding similarity plus model verification. The title pass is **version-aware**: two titles that both carry a release number and disagree about it are never merged, which removed all 16 measured false-merge pairs (6 of them labelled hard negatives, for example `langgraph-sdk==0.4.13` vs `0.4.12` at similarity 0.95). The rule is deliberately conservative — an article whose title names two different release numbers ("Claude 3.5 vs 3.7 compared") will not merge with either single-release story. Within-run semantic linking repeats at most `SEMANTIC_LINK_MAX_ROUNDS` rounds because greedy matching gives each cluster only one partner per round; a four-source story may still need more rounds. Event vectors are stored as JSON and compared in Python, which is comfortable up to a few thousand events; beyond that move to a real vector index.
-2. `publisher_domain` currently uses the article hostname; it does not yet resolve registrable domains (for example, `news.example.co.uk`) or publisher ownership groups. It is a first-pass independent-domain estimate, not a verified publisher identity.
+2. `publisher_domain` resolves to the registrable domain (eTLD+1) with a vendored Public Suffix List snapshot, so subdomains of one site count once and private suffixes such as `github.io` keep user pages separate. It still does not map publisher ownership groups: two registrable domains owned by the same company, or a syndicated copy on another domain, count as independent. It remains a first-pass estimate, not a verified publisher identity. Refresh the snapshot from publicsuffix.org when TLD rules change.
 3. Cross-run event continuity links a new cluster to a stored event by article-ID overlap or, when a story re-appears under a new URL, by embedding similarity to the stored event vector. Runs are checkpointed per node, so a resume is **at-least-once at node granularity**: the node that was executing when the process died re-runs from its start (the analysis and vector caches make that re-run cheap). An optional approval gate (`REQUIRE_APPROVAL`) pauses before analysis using LangGraph `interrupt()`; it is a single gate on one node (not a general multi-step approval workflow), and while a run waits the scheduler skips its tick rather than collecting again.
 4. RSS feed URLs are checked before the request, and every redirect hop is revalidated (scheme allow-list, DNS-resolved address must be public) with the chain capped at `RSS_MAX_REDIRECTS`. The check is a pre-request DNS lookup, not a pinned connection, so a hostile resolver can still rebind between the check and the request; the other source adapters still let httpx follow redirects. Do not expose feed-URL submission to untrusted users yet.
 5. The database schema is intentionally small; migrations and retention policies are not included yet.
@@ -417,7 +417,7 @@ It embeds stored articles and prints the similarity distribution plus the highes
 
 ## Next engineering milestones
 
-- Add a registrable-domain resolver and publisher ownership mapping.
+- Add publisher ownership mapping (group registrable domains by owner) on top of the registrable-domain resolver.
 - Move event vectors into a proper vector index (or sqlite-vec) once the corpus outgrows in-process cosine comparison.
 - Extend the evaluation set beyond 97 articles and have a human confirm the labels in `eval/labels.yaml`; add cross-run continuity (stored events + event vectors) to the same pairwise measurement, which the current report does not cover.
 - Add per-user tokens or a read-only role: today one shared `API_TOKEN` grants everything, so a colleague's laptop holds the same authority as the operator's.
@@ -432,3 +432,11 @@ Vendored third-party file (needed because the dashboard must work offline):
 | File | Project | License |
 |---|---|---|
 | `web/vendor/vue.global.prod.js` | Vue 3.5.13 (runtime + template compiler, production build) | MIT — full text in `web/vendor/LICENSE-vue.txt` |
+| `app/data/public_suffix_list.dat` | Public Suffix List snapshot, VERSION `2026-11-11_13-52-29_UTC`, COMMIT `7786aac` | MPL 2.0 — header in the file; source https://publicsuffix.org/list/public_suffix_list.dat |
+
+The PSL snapshot is data, not code. Refresh it with:
+
+```bash
+curl -fsSL https://publicsuffix.org/list/public_suffix_list.dat -o app/data/public_suffix_list.dat
+.venv/bin/python -m pytest -q tests/test_domains.py
+```

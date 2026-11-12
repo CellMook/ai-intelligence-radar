@@ -1,10 +1,10 @@
 import hashlib
 from datetime import UTC, datetime
 from typing import Any
-from urllib.parse import urlparse
 
 import httpx
 
+from app.domains import registrable_domain_from_url
 from app.models import Article
 from app.sources.base import BaseSource
 
@@ -42,7 +42,7 @@ class HackerNewsSource(BaseSource):
             if not title or not object_id:
                 continue
             url = story_url or f"https://news.ycombinator.com/item?id={object_id}"
-            host = (urlparse(url).hostname or "news.ycombinator.com").lower().removeprefix("www.")
+            host = registrable_domain_from_url(url) or "ycombinator.com"
             created = hit.get("created_at")
             try:
                 published_at = datetime.fromisoformat(str(created))

@@ -95,10 +95,10 @@ def _db() -> Database:
 async def test_graph_end_to_end_offline(offline_env, monkeypatch):
     rss = [
         _article("a1", TITLE, "https://a.example.com/post?utm_source=x", "a.example.com"),
-        _article("a2", TITLE, "https://b.example.com/post?utm_source=y", "b.example.com"),
+        _article("a2", TITLE, "https://b.example.net/post?utm_source=y", "b.example.net"),
         _article("a3", "Weekly sports roundup", "https://a.example.com/sports", "a.example.com", content="Scores and fixtures from the weekend."),
     ]
-    hn = [_article("a2", TITLE, "https://b.example.com/post?utm_source=hn", "b.example.com")]
+    hn = [_article("a2", TITLE, "https://b.example.net/post?utm_source=hn", "b.example.net")]
     result = await _run_graph(monkeypatch, rss, hn)
 
     stats = result["stats"]
@@ -165,7 +165,7 @@ async def test_llm_metrics_recorded_end_to_end(offline_env, monkeypatch):
 
     rss = [
         _article("a1", TITLE, "https://a.example.com/1", "a.example.com"),
-        _article("a2", TITLE, "https://b.example.com/2", "b.example.com"),
+        _article("a2", TITLE, "https://b.example.net/2", "b.example.net"),
     ]
     result = await _run_graph(monkeypatch, rss, [])
 
@@ -186,7 +186,7 @@ async def test_llm_metrics_recorded_end_to_end(offline_env, monkeypatch):
 async def test_cross_run_event_continuity(offline_env, monkeypatch):
     first = [
         _article("a1", TITLE, "https://a.example.com/1", "a.example.com"),
-        _article("a2", TITLE, "https://b.example.com/2", "b.example.com"),
+        _article("a2", TITLE, "https://b.example.net/2", "b.example.net"),
     ]
     result_one = await _run_graph(monkeypatch, first, [])
     event_one_id = _db().list_events()[0]["id"]
@@ -194,7 +194,7 @@ async def test_cross_run_event_continuity(offline_env, monkeypatch):
 
     second = [
         _article("a1", TITLE, "https://a.example.com/1", "a.example.com"),
-        _article("a3", TITLE, "https://c.example.com/3", "c.example.com"),
+        _article("a3", TITLE, "https://c.example.org/3", "c.example.org"),
     ]
     result_two = await _run_graph(monkeypatch, second, [])
 

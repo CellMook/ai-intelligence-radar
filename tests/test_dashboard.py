@@ -66,7 +66,7 @@ def seeded(tmp_path, monkeypatch):
             "category": "product_update",
             "article_ids": ["art-2"],
             "source_count": 2,
-            "source_domains": ["a.example.com", "b.example.com"],
+            "source_domains": ["a.example.com", "b.example.net"],
             "importance_score": 0.3,
             "first_seen": "2026-11-09T00:00:00+00:00",
             "last_seen": "2026-11-09T00:00:00+00:00",
