@@ -3,10 +3,9 @@ import re
 from datetime import UTC, datetime
 from typing import Any
 
-import httpx
-
 from app.models import Article
 from app.sources.base import BaseSource
+from app.sources.client import source_client
 
 REPO_RE = re.compile(r"^[A-Za-z0-9._-]{1,100}/[A-Za-z0-9._-]{1,100}$")
 
@@ -72,7 +71,7 @@ class GitHubSource(BaseSource):
         headers = {"Accept": "application/vnd.github+json", "User-Agent": "AI-Intelligence-Radar/0.1"}
         if self.token:
             headers["Authorization"] = f"Bearer {self.token}"
-        async with httpx.AsyncClient(timeout=self.timeout, follow_redirects=True) as client:
+        async with source_client(timeout=self.timeout, follow_redirects=True) as client:
             response = await client.get(
                 f"https://api.github.com/repos/{self.repo}/releases",
                 headers=headers,

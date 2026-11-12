@@ -10,6 +10,7 @@ from app.domains import registrable_domain_from_url
 from app.models import Article
 from app.security import UnsafeURL, ensure_public_http_url
 from app.sources.base import BaseSource
+from app.sources.client import source_client
 from app.sources.limiter import HostRateLimiter, get_host_limiter
 
 REDIRECT_STATUSES = frozenset({301, 302, 303, 307, 308})
@@ -85,7 +86,7 @@ class RSSSource(BaseSource):
         raise UnsafeURL(f"too many redirects (max {self.max_redirects}) from {self.url}")
 
     async def fetch(self) -> list[Article]:
-        async with httpx.AsyncClient(timeout=self.timeout, follow_redirects=False) as client:
+        async with source_client(timeout=self.timeout, follow_redirects=False) as client:
             response = await self._get_feed(client)
 
         import feedparser

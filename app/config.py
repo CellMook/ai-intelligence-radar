@@ -26,6 +26,11 @@ class Settings(BaseSettings):
     # signal; this is the freshness cost of that choice.
     stream_poll_seconds: float = 5.0
     request_timeout: float = 20.0
+    # Optional proxy for source traffic only (RSS/GitHub/Reddit/arXiv/HN):
+    # e.g. http://127.0.0.1:7890 or socks5://127.0.0.1:1080 pointing at a local
+    # proxy client. Empty (default) = direct connections. LLM/embedding endpoints
+    # are never proxied.
+    fetch_proxy: str = ""
     max_concurrency: int = 4
     llm_concurrency: int = 1
     min_relevance_score: float = 0.20

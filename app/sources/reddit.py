@@ -3,10 +3,9 @@ import re
 from datetime import UTC, datetime
 from typing import Any
 
-import httpx
-
 from app.models import Article
 from app.sources.base import BaseSource
+from app.sources.client import source_client
 
 SUBREDDIT_RE = re.compile(r"^[A-Za-z0-9_]{2,30}$")
 SORTS = {"hot", "new", "top"}
@@ -80,7 +79,7 @@ class RedditSource(BaseSource):
 
     async def fetch(self) -> list[Article]:
         url = f"https://www.reddit.com/r/{self.subreddit}/{self.sort}.json"
-        async with httpx.AsyncClient(timeout=self.timeout, follow_redirects=True) as client:
+        async with source_client(timeout=self.timeout, follow_redirects=True) as client:
             response = await client.get(url, params={"limit": self.limit, "raw_json": 1}, headers={"User-Agent": USER_AGENT})
             response.raise_for_status()
             payload = response.json()

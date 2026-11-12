@@ -2,11 +2,10 @@ import hashlib
 from datetime import UTC, datetime
 from typing import Any
 
-import httpx
-
 from app.domains import registrable_domain_from_url
 from app.models import Article
 from app.sources.base import BaseSource
+from app.sources.client import source_client
 
 
 class HackerNewsSource(BaseSource):
@@ -26,7 +25,7 @@ class HackerNewsSource(BaseSource):
 
     async def fetch(self) -> list[Article]:
         endpoint = "https://hn.algolia.com/api/v1/search_by_date"
-        async with httpx.AsyncClient(timeout=self.timeout) as client:
+        async with source_client(timeout=self.timeout) as client:
             response = await client.get(
                 endpoint,
                 params={"query": self.query, "tags": "story", "hitsPerPage": self.max_results},

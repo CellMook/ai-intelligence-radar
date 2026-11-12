@@ -3,10 +3,9 @@ import re
 from datetime import UTC, datetime
 from xml.etree import ElementTree
 
-import httpx
-
 from app.models import Article
 from app.sources.base import BaseSource
+from app.sources.client import source_client
 
 ATOM = "{http://www.w3.org/2005/Atom}"
 ARXIV_NS = "{http://arxiv.org/schemas/atom}"
@@ -93,7 +92,7 @@ class ArxivSource(BaseSource):
             "start": 0,
             "max_results": self.max_results,
         }
-        async with httpx.AsyncClient(timeout=self.timeout, follow_redirects=True) as client:
+        async with source_client(timeout=self.timeout, follow_redirects=True) as client:
             response = await client.get(self.API_URL, params=params, headers={"User-Agent": "AI-Intelligence-Radar/0.1"})
             response.raise_for_status()
         return parse_arxiv_feed(response.text, self.category)

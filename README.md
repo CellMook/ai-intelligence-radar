@@ -146,6 +146,24 @@ owners:
 - 这是**人工维护的事实表**，不是实体识别：未收录的域名、跨域转载仍会各算一个发布方。改动后无需重启，下一次事件装配会按文件 mtime 重新加载。
 - 历史事件不会自动回填 `source_count`/`source_owners`；新运行或与新事件合并时按当前映射重算。需要统一历史数据时，重新跑一次覆盖窗口的运行或自行迁移。
 
+### 境外信源与代理（FETCH_PROXY）
+
+部分信源（Reddit、某些 RSS/CDN）从某些网络环境直连不稳定。项目的做法是**只留标准代理接口，不内置任何代理/翻墙组件**：抓取层（RSS/GitHub/Reddit/arXiv/HN）全部走 `app/sources/client.py` 的统一工厂，设一个 `FETCH_PROXY` 就整体生效，代理客户端随便选（Xray/v2ray、Clash 等都会在本机开 HTTP/SOCKS5 混合端口，社区一键包同理）。
+
+```bash
+# .env：指向本机代理客户端的端口（端口以所用客户端为准）
+FETCH_PROXY=http://127.0.0.1:7890     # HTTP（Clash 类混合端口）
+FETCH_PROXY=socks5://127.0.0.1:1080   # SOCKS5
+```
+
+边界与语义：
+
+- **只管信源**。`LLM_BASE_URL` / `EMBEDDING_BASE_URL`（通常是本机 Ollama/vLLM）从不走代理——把 localhost 绕出境只会坏掉模型调用；这条不变量有静态测试守着。
+- **分流规则归代理客户端**。哪些域名直连、哪些走代理，由代理客户端自己的规则模式决定；radar 只负责把信源流量交给本地端口。不建议在 radar 里再做一套 per-source 代理开关，两层的开关叠起来排查更困难。
+- **SSRF 守卫仍然生效，但语义变了一点**：字面私有地址与每一跳重定向照旧拒绝（含代理启用时），可目标域名的 DNS 是在代理出口解析的，本地解析结果与出口解析结果可能不一致。因此信源列表（`configs/sources.yaml`）保持只放可信信源；守卫防的是恶意 feed 把流水线引向内网，不是防代理本身。
+- **健康/退避照常工作**：代理不通时的失败同样进入 `SOURCE_BACKOFF_*` 计数，代理恢复后用 `airadar sources --reset <id>` 立即重试。
+- **是否访问境外网络、用什么工具，请按你所在地的法律法规自行判断与选择**。本项目的代码与仓库不包含任何代理工具、节点或配置。
+
 ## 5. Run once
 
 ```bash
@@ -279,7 +297,7 @@ airadar schedule   # one run every SCHEDULE_INTERVAL_MINUTES; SIGINT/SIGTERM sto
 pytest -q
 ```
 
-197 个测试覆盖：URL 规范化与去重、可注册域名解析（PSL 精确/通配/例外规则、IDN、私有后缀）、发布方归属映射（配置校验、域名/URL 归一化、按 owner 重算事件独立信源数）、关键词过滤（词边界）、SSRF 守卫与 RSS 传输（手动重定向、逐跳校验、跳数上限、同主机限速）、五种信源解析与配置错误隔离、嵌入语义链接与阈值判定（含多轮链接、历史链接在运行内合并后的索引重映射、簇与历史事件索引空间不串扰）、sqlite-vec 事件向量索引（KNN、时间窗、懒回填、删除清理、JSON 回退）、日报渲染与存储、每次运行的 LLM 用量统计、检查点断点续跑（含模拟崩溃后 collect 不重跑）、人工审批门（暂停/批准/拒绝、拒绝不落库、暂停运行不被隐式恢复、API 与 CLI 决策路径）、信源健康计数与退避、看板静态资源与相关接口（含转义优先的 Markdown 渲染器）、评测报告接口（缺失/损坏/非对象/令牌保护）与评测页、API 令牌鉴权与跨站写防护（含"后加的接口也被中间件覆盖"、per-user 令牌的角色：viewer 读全部/写全部 403、users.yaml 格式错误 fail closed、`whoami` 映射、只有用户令牌时 API 同样受保护）、事件与文章的分页（tie-break 全序保证窗口不丢不重、`total` 正确）、SSE 变更流（基线帧、变化推送、令牌保护、fingerprint 随运行/日报移动且稳定时不变）、评测脚本的指标数学（含跨运行接续测量）与评测集结构校验（含 cross_run 切分）（装了 node 时看板检查直接执行）。
+197 个测试覆盖：URL 规范化与去重、可注册域名解析（PSL 精确/通配/例外规则、IDN、私有后缀）、发布方归属映射（配置校验、域名/URL 归一化、按 owner 重算事件独立信源数）、关键词过滤（词边界）、SSRF 守卫与 RSS 传输（手动重定向、逐跳校验、跳数上限、同主机限速）、五种信源解析与配置错误隔离、嵌入语义链接与阈值判定（含多轮链接、历史链接在运行内合并后的索引重映射、簇与历史事件索引空间不串扰）、sqlite-vec 事件向量索引（KNN、时间窗、懒回填、删除清理、JSON 回退）、日报渲染与存储、每次运行的 LLM 用量统计、检查点断点续跑（含模拟崩溃后 collect 不重跑）、人工审批门（暂停/批准/拒绝、拒绝不落库、暂停运行不被隐式恢复、API 与 CLI 决策路径）、信源健康计数与退避、看板静态资源与相关接口（含转义优先的 Markdown 渲染器）、评测报告接口（缺失/损坏/非对象/令牌保护）与评测页、API 令牌鉴权与跨站写防护（含"后加的接口也被中间件覆盖"、per-user 令牌的角色：viewer 读全部/写全部 403、users.yaml 格式错误 fail closed、`whoami` 映射、只有用户令牌时 API 同样受保护）、事件与文章的分页（tie-break 全序保证窗口不丢不重、`total` 正确）、SSE 变更流（基线帧、变化推送、令牌保护、fingerprint 随运行/日报移动且稳定时不变）、`FETCH_PROXY` 只作用于信源抓取（默认真连、代理参数贯通到真实信源代码路径、模型/嵌入客户端永不走代理的静态不变量）、评测脚本的指标数学（含跨运行接续测量）与评测集结构校验（含 cross_run 切分）（装了 node 时看板检查直接执行）。
 
 看板还有一份可选的浏览器级渲染检查（jsdom 挂载真实 Vue 组件，打到运行中的服务，只发 GET）：
 
@@ -420,6 +438,7 @@ journalctl -u airadar.service -f
 | `API_TOKEN` | *(empty)* | Operator bearer token for every `/api/*` endpoint except `/api/v1/health`. Empty means open to whoever can reach the socket; cross-site writes are refused either way |
 | `USERS_CONFIG` | `configs/users.yaml` | Named per-user tokens under `API_TOKEN`: `role: viewer` reads everything but cannot mutate, `role: admin` matches the operator. Missing file = operator token only; a malformed file fails the API closed (see `configs/users.example.yaml`) |
 | `SSRF_GUARD` | `true` | Reject feed URLs and RSS redirect targets that are non-http(s) or resolve to non-public addresses |
+| `FETCH_PROXY` | *(empty)* | Proxy for source traffic only (`http://` or `socks5://` URL of a local proxy client). Empty = direct; LLM/embedding endpoints are never proxied |
 | `RSS_MAX_REDIRECTS` | `5` | Maximum redirect hops for one RSS fetch; each hop is revalidated by `SSRF_GUARD` |
 | `RSS_HOST_MIN_INTERVAL` | `1.0` | Minimum seconds between requests to the same host, shared by all RSS feeds and their redirect hops (`0` disables spacing) |
 | `EVENT_LINK_DAYS` | `14` | How far back new clusters may link to stored events by article-ID overlap |
