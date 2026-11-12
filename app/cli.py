@@ -11,6 +11,7 @@ from app.config import get_settings
 from app.graph.runner import ApprovalRequired, RunNotFound, continue_run, inspect_run, start_run
 from app.sources.health import health_report
 from app.storage.database import Database
+from app.users import UsersConfigError, load_api_users
 
 ALL_SOURCES = "__all__"  # sentinel for `airadar sources --reset` without an id
 
@@ -40,7 +41,7 @@ async def resume_once(run_id: str | None, *, approve: bool | None = None, note: 
     if not snapshot.has_checkpoint:
         print(f"运行 {run_id} 没有检查点记录，无法恢复（可能是 CHECKPOINT_PATH 变更或已被清理）。")
         return
-    decision = None if approve is None else {"approved": approve, "note": note}
+    decision = None if approve is None else {"approved": approve, "note": note, "actor": "cli"}
     if snapshot.approval is not None:
         if decision is None:
             _print_approval(snapshot.approval)
@@ -240,8 +241,16 @@ def main() -> None:
             sources_command()
     elif args.command == "serve":
         settings = get_settings()
+        try:
+            users = load_api_users()
+        except UsersConfigError as exc:
+            print(f"错误：{exc}")
+            raise SystemExit(1)
         host = args.host or settings.api_host
         port = args.port or settings.api_port
+        if users:
+            viewers = sum(1 for user in users if user.role == "viewer")
+            print(f"用户令牌：{len(users)} 个（{viewers} 个只读），配置在 {settings.users_config}")
         if host not in {"127.0.0.1", "localhost", "::1"}:
             if settings.api_token:
                 print(f"注意：绑定 {host}，API 已启用令牌保护（API_TOKEN），看板首次打开需要输入令牌")

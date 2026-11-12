@@ -28,6 +28,8 @@ const web = process.argv[3] || join(dirname(fileURLToPath(import.meta.url)), "..
 // Set DASHBOARD_TOKEN when the server has API_TOKEN configured: it is put into the
 // jsdom localStorage before app.js runs, which is exactly how the real page gets a token.
 const token = process.env.DASHBOARD_TOKEN || "";
+// Set DASHBOARD_EXPECT_ROLE=viewer to verify the role-gated dashboard for a viewer token.
+const expectRole = process.env.DASHBOARD_EXPECT_ROLE || "";
 
 const failures = [];
 const ok = (label, condition, detail = "") => {
@@ -147,8 +149,24 @@ ok("run history table populated", text("table.grid").includes("run") || $$("tabl
 
 // `:disabled="action"` with action === "" is true for boolean attributes, which silently
 // disabled every mutating button once; this keeps that class of bug visible.
-const runButton = $$(".toolbar button").find((button) => button.textContent.includes("立即运行一次"));
-ok("ops action button enabled when idle", Boolean(runButton) && !runButton.disabled);
+if (expectRole === "viewer") {
+  // A viewer token must not see the mutating controls at all (the API would 403 them,
+  // but hiding them is the point of the role).
+  const anyRunButton = $$(".toolbar button").some((button) => button.textContent.includes("立即运行一次"));
+  ok("viewer dashboard hides the run button", !anyRunButton, text(".toolbar"));
+  ok("viewer dashboard shows the read-only hint", text(".panel").includes("只读"));
+  const anyRetryButton = $$("button").some((button) => button.textContent.includes("立即重试"));
+  ok("viewer dashboard hides source retry buttons", !anyRetryButton);
+  const roleChip = $$(".topbar .chip").find((chip) => chip.textContent.includes("只读"));
+  ok("viewer role chip visible in topbar", Boolean(roleChip), roleChip?.textContent.trim() || "");
+} else {
+  const runButton = $$(".toolbar button").find((button) => button.textContent.includes("立即运行一次"));
+  ok("ops action button enabled when idle", Boolean(runButton) && !runButton.disabled);
+  if (expectRole) {
+    const roleChip = $$(".topbar .chip").find((chip) => chip.textContent.includes("操作者"));
+    ok("operator role chip visible in topbar", Boolean(roleChip), roleChip?.textContent.trim() || "");
+  }
+}
 const pausedChips = $$(".chip").filter((chip) => chip.textContent.trim() === "awaiting_approval");
 if (pausedChips.length) {
   const hasApprove = $$("button").some((button) => button.textContent.includes("批准并分析"));

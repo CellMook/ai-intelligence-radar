@@ -1,0 +1,20 @@
+# Per-user API tokens (copy to users.yaml and fill in; users.yaml is not shipped).
+#
+# API_TOKEN in .env stays the operator token: it always works and is not replaced
+# by this file. Entries here are named tokens underneath it:
+#
+#   - `role: viewer`  may read everything (events, briefs, runs, evaluation) but no
+#     mutation: no run trigger, no approval, no resume, no health reset.
+#   - `role: admin`   same authority as API_TOKEN, but the audit entry records the name.
+#
+# Generate a token per person: `openssl rand -hex 24`.
+# The file is read live (no restart needed); a malformed file makes the API refuse
+# requests instead of silently guessing roles.
+#
+# users:
+#   - name: "chen"
+#     token: "REPLACE-ME-1"
+#     role: viewer
+#   - name: "li"
+#     token: "REPLACE-ME-2"
+#     role: admin

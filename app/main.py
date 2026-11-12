@@ -5,9 +5,10 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.api.routes import router
-from app.api.security import check_request
+from app.api.security import authenticate, check_request
 from app.config import get_settings
 from app.storage.database import Database
+from app.users import load_api_users
 
 # The dashboard is plain static files (vendored Vue, no build step) so a local
 # deployment needs nothing but this process.
@@ -27,18 +28,28 @@ app.include_router(router, prefix="/api/v1")
 
 @app.middleware("http")
 async def api_guard(request: Request, call_next):
-    """Token + same-site guard, applied as middleware so a future endpoint cannot forget it."""
+    """Token/role + same-site guard, applied as middleware so a future endpoint cannot forget it."""
+    settings = get_settings()
+    # A malformed users.yaml raises: answering "open" would silently grant everything,
+    # so let the request fail (500) until the operator fixes the file.
+    users = load_api_users()
     decision = check_request(
         request.url.path,
         request.method,
         request.headers,
         str(request.base_url),
-        get_settings().api_token,
+        settings.api_token,
+        users,
     )
     if decision is not None:
         status, detail = decision
         headers = {"WWW-Authenticate": "Bearer"} if status == 401 else {}
         return JSONResponse(status_code=status, content={"detail": detail}, headers=headers)
+    if request.url.path.startswith("/api/"):
+        # check_request above already rejected unknown tokens when any are configured,
+        # so authenticate() cannot return None here; open mode is anonymous admin.
+        principal = authenticate(request.headers, settings.api_token, users)
+        request.state.principal = principal or ("anonymous", "admin")
     return await call_next(request)
 
 

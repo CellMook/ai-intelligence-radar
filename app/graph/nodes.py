@@ -346,7 +346,14 @@ def approve_node(state: RadarState) -> dict[str, Any]:
     decision = interrupt(preview)
     approved = bool(decision.get("approved")) if isinstance(decision, dict) else bool(decision)
     note = str(decision.get("note", "")) if isinstance(decision, dict) else ""
-    record = {**preview, "approved": approved, "note": note, "decided_at": datetime.now(UTC).isoformat()}
+    actor = str(decision.get("actor", "")) if isinstance(decision, dict) else ""
+    record = {
+        **preview,
+        "approved": approved,
+        "note": note,
+        "actor": actor,
+        "decided_at": datetime.now(UTC).isoformat(),
+    }
     stats = dict(state.get("stats", {}))
     stats["approval"] = record
     return {"approval": record, "stats": stats}

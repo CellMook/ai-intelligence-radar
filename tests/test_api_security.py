@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 from app.api.security import check_request, extract_token, is_same_site, token_matches
 from app.config import get_settings
 from app.main import app, apply_bearer_scheme
+from app.users import UsersConfigError, load_api_users
 
 TOKEN = "s3cret-Radar-Token"
 
@@ -19,6 +20,7 @@ TOKEN = "s3cret-Radar-Token"
 def api(tmp_path, monkeypatch):
     monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path / 'radar.db'}")
     monkeypatch.delenv("API_TOKEN", raising=False)
+    monkeypatch.setenv("USERS_CONFIG", str(tmp_path / "no-users.yaml"))
     get_settings.cache_clear()
     with TestClient(app) as client:
         yield client
@@ -29,6 +31,7 @@ def guarded(tmp_path, monkeypatch):
     """Same client, but the server requires a token."""
     monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path / 'radar.db'}")
     monkeypatch.setenv("API_TOKEN", TOKEN)
+    monkeypatch.setenv("USERS_CONFIG", str(tmp_path / "no-users.yaml"))
     get_settings.cache_clear()
     with TestClient(app) as client:
         yield client
@@ -157,5 +160,116 @@ def test_openapi_declares_the_bearer_scheme():
     schema = apply_bearer_scheme({"paths": {}}, token_required=True)
     assert schema["components"]["securitySchemes"]["bearerAuth"] == {"type": "http", "scheme": "bearer"}
     assert schema["security"] == [{"bearerAuth": []}]
+
+
+# ------------------------------------------------- per-user tokens and roles ---
+
+VIEWER = "vv-token-for-viewer-77"
+NAMED_ADMIN = "aa-token-for-admin-88"
+
+
+def _bearer(token: str) -> dict[str, str]:
+    return {"authorization": f"Bearer {token}"}
+
+
+@pytest.fixture()
+def with_users(tmp_path, monkeypatch):
+    """API_TOKEN plus a users.yaml holding one viewer and one named admin."""
+    users_file = tmp_path / "users.yaml"
+    users_file.write_text(
+        "users:\n"
+        f"  - name: chen\n    token: {VIEWER}\n    role: viewer\n"
+        f"  - name: li\n    token: {NAMED_ADMIN}\n    role: admin\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path / 'radar.db'}")
+    monkeypatch.setenv("API_TOKEN", TOKEN)
+    monkeypatch.setenv("USERS_CONFIG", str(users_file))
+    get_settings.cache_clear()
+    with TestClient(app) as client:
+        yield client
+
+
+def test_whoami_maps_each_token_to_its_principal(with_users):
+    assert with_users.get("/api/v1/whoami", headers=_bearer(TOKEN)).json() == {"name": "operator", "role": "admin"}
+    assert with_users.get("/api/v1/whoami", headers=_bearer(VIEWER)).json() == {"name": "chen", "role": "viewer"}
+    assert with_users.get("/api/v1/whoami", headers=_bearer(NAMED_ADMIN)).json() == {"name": "li", "role": "admin"}
+    assert with_users.get("/api/v1/whoami").status_code == 401  # a newly added endpoint is still guarded
+
+
+def test_open_mode_whoami_is_anonymous_admin(api):
+    assert api.get("/api/v1/whoami").json() == {"name": "anonymous", "role": "admin"}
+
+
+def test_viewer_token_reads_everything_but_mutates_nothing(with_users):
+    for path in (
+        "/api/v1/events",
+        "/api/v1/articles",
+        "/api/v1/runs",
+        "/api/v1/briefs",
+        "/api/v1/sources/health",
+        "/api/v1/evaluation",
+    ):
+        assert with_users.get(path, headers=_bearer(VIEWER)).status_code == 200
+    refused = with_users.post("/api/v1/sources/reset", headers=_bearer(VIEWER))
+    assert refused.status_code == 403 and "Read-only" in refused.json()["detail"]
+    # 403 (not 404): the role check fires before any route runs.
+    assert with_users.post("/api/v1/runs/nope/resume", headers=_bearer(VIEWER)).status_code == 403
+    assert with_users.post("/api/v1/runs/nope/approval", headers=_bearer(VIEWER)).status_code == 403
+
+
+def test_named_admin_token_has_operator_authority(with_users):
+    ok = with_users.post("/api/v1/sources/reset", headers=_bearer(NAMED_ADMIN))
+    assert ok.status_code == 200 and ok.json() == {"reset_sources": 0}
+
+
+def test_users_file_alone_protects_the_api(tmp_path, monkeypatch):
+    users_file = tmp_path / "users.yaml"
+    users_file.write_text(f"users:\n  - name: chen\n    token: {VIEWER}\n", encoding="utf-8")
+    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path / 'radar.db'}")
+    monkeypatch.delenv("API_TOKEN", raising=False)
+    monkeypatch.setenv("USERS_CONFIG", str(users_file))
+    get_settings.cache_clear()
+    with TestClient(app) as client:
+        assert client.get("/api/v1/events").status_code == 401
+        assert client.get("/api/v1/health").json()["auth_required"] is True
+        assert client.get("/api/v1/events", headers=_bearer(VIEWER)).status_code == 200
+        assert client.post("/api/v1/sources/reset", headers=_bearer(VIEWER)).status_code == 403
+        assert client.get("/api/v1/whoami", headers=_bearer(VIEWER)).json() == {"name": "chen", "role": "viewer"}
+
+
+def test_malformed_users_file_fails_closed(tmp_path, monkeypatch):
+    users_file = tmp_path / "users.yaml"
+    users_file.write_text("users:\n  - name: chen\n    token: x\n    role: superuser\n", encoding="utf-8")
+    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path / 'radar.db'}")
+    monkeypatch.setenv("USERS_CONFIG", str(users_file))
+    get_settings.cache_clear()
+    with TestClient(app, raise_server_exceptions=False) as client:
+        assert client.get("/api/v1/events").status_code == 500
+        assert client.get("/api/v1/health").status_code == 500
+
+
+def test_load_api_users_parses_defaults_and_rejects_bad_entries(tmp_path):
+    good = tmp_path / "users.yaml"
+    good.write_text(
+        "users:\n"
+        "  - name: a\n    token: t1\n"
+        "  - name: b\n    token: t2\n    role: admin\n",
+        encoding="utf-8",
+    )
+    users = load_api_users(good)
+    assert [(user.name, user.role) for user in users] == [("a", "viewer"), ("b", "admin")]
+
+    bad_role = tmp_path / "bad-role.yaml"
+    bad_role.write_text("users:\n  - name: a\n    token: t\n    role: owner\n", encoding="utf-8")
+    with pytest.raises(UsersConfigError):
+        load_api_users(bad_role)
+
+    dupe = tmp_path / "dupe.yaml"
+    dupe.write_text("users:\n  - name: a\n    token: t\n  - name: b\n    token: t\n", encoding="utf-8")
+    with pytest.raises(UsersConfigError):
+        load_api_users(dupe)
+
+    assert load_api_users(tmp_path / "does-not-exist.yaml") == ()
     open_schema = apply_bearer_scheme({"paths": {}}, token_required=False)
     assert "security" not in open_schema

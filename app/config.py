@@ -11,12 +11,15 @@ class Settings(BaseSettings):
     # Hand-maintained domain -> owner map used to count independent publishers.
     # Missing file means every registrable domain is its own publisher.
     publishers_config: str = "configs/publishers.yaml"
+    # Named per-user API tokens (viewer/admin). Missing file means only API_TOKEN works.
+    users_config: str = "configs/users.yaml"
     dashboard_dir: str = "web"
     # Loopback by default: the API has no authentication, so exposing it is deliberate.
     api_host: str = "127.0.0.1"
     api_port: int = 8000
     # Shared bearer token for every /api/v1 endpoint except /health. Empty means the API is
-    # open to whoever can reach the socket, which is only safe on loopback.
+    # open to whoever can reach the socket, which is only safe on loopback. When set, it is
+    # the operator (full-authority) token; see USERS_CONFIG for named lower-privilege tokens.
     api_token: str = ""
     request_timeout: float = 20.0
     max_concurrency: int = 4
@@ -94,6 +97,13 @@ class Settings(BaseSettings):
     @property
     def publishers_path(self) -> Path:
         path = Path(self.publishers_config)
+        if path.is_absolute():
+            return path
+        return Path(__file__).resolve().parent.parent / path
+
+    @property
+    def users_path(self) -> Path:
+        path = Path(self.users_config)
         if path.is_absolute():
             return path
         return Path(__file__).resolve().parent.parent / path

@@ -2,13 +2,14 @@ import json
 from datetime import UTC, datetime
 from typing import Literal
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel
 
 from app.config import get_settings
 from app.graph.runner import ApprovalRequired, RunNotFound, continue_run, start_run
 from app.sources.health import health_report
 from app.storage.database import Database
+from app.users import load_api_users
 
 router = APIRouter()
 
@@ -17,6 +18,10 @@ def _db() -> Database:
     database = Database(get_settings().database_url)
     database.initialize()
     return database
+
+
+def _principal(request: Request) -> tuple[str, str]:
+    return getattr(request.state, "principal", None) or ("anonymous", "admin")
 
 
 class ApprovalDecision(BaseModel):
@@ -29,10 +34,19 @@ class ApprovalDecision(BaseModel):
 @router.get("/health")
 async def health():
     """Liveness plus whether the API is token-protected (the dashboard shows a token box on demand)."""
+    settings = get_settings()
+    auth_required = bool(settings.api_token) or bool(load_api_users())
     try:
-        return {"status": "ok", "auth_required": bool(get_settings().api_token), **_db().health()}
+        return {"status": "ok", "auth_required": auth_required, **_db().health()}
     except Exception as exc:
         raise HTTPException(status_code=503, detail=f"Database unavailable: {exc}") from exc
+
+
+@router.get("/whoami")
+async def whoami(request: Request):
+    """Who the caller's token maps to: name plus role (viewer tokens cannot mutate)."""
+    name, role = _principal(request)
+    return {"name": name, "role": role}
 
 
 @router.get("/evaluation")
@@ -134,11 +148,18 @@ async def resume_run(run_id: str):
 
 
 @router.post("/runs/{run_id}/approval")
-async def approve_run(run_id: str, decision: ApprovalDecision | None = None):
-    """Approve or reject the pending gate; approving continues the run inside this request."""
+async def approve_run(run_id: str, request: Request, decision: ApprovalDecision | None = None):
+    """Approve or reject the pending gate; approving continues the run inside this request.
+
+    The deciding principal is recorded with the gate ("who approved this"), so a viewer
+    can never be the audit entry — the middleware already refused their write.
+    """
     choice = decision or ApprovalDecision()
+    name, _role = _principal(request)
     try:
-        result = await continue_run(run_id, decision={"approved": choice.approved, "note": choice.note})
+        result = await continue_run(
+            run_id, decision={"approved": choice.approved, "note": choice.note, "actor": name}
+        )
     except RunNotFound as exc:
         raise HTTPException(status_code=404, detail=f"No checkpoint found for run {run_id}") from exc
     except ApprovalRequired as exc:  # pragma: no cover - a decision was supplied

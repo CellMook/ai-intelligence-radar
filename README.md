@@ -20,11 +20,11 @@ A local-first technology intelligence pipeline built with **LangGraph**, SQLite,
 - Source health: per-source success/failure counters, latency, article counts and last error in the `source_health` table, plus automatic backoff — a source that fails `SOURCE_BACKOFF_AFTER_FAILURES` times in a row is skipped for `SOURCE_BACKOFF_SECONDS` instead of burning a request timeout every run.
 - SQLite persistence for articles, events, runs, and briefs.
 - FastAPI endpoints for health, articles, events, briefs, the evaluation report, and triggering a run.
-- API access control sized for a local-first deployment: one shared bearer token (`API_TOKEN`) enforced by middleware over `/api/*` (health stays public), plus a same-site guard that refuses cross-site writes even when no token is set.
+- API access control sized for a local-first deployment: a shared operator bearer token (`API_TOKEN`) plus optional named per-user tokens (`configs/users.yaml`: `viewer` = read-only, `admin` = operator with a name in the audit), enforced by middleware over `/api/*` (health stays public), with a same-site guard that refuses cross-site writes even when no token is set.
 - Built-in fixed-interval scheduler (`airadar schedule`) with graceful SIGINT/SIGTERM shutdown.
 - Web dashboard served by the same FastAPI process at `/`: event timeline with evidence chains, daily brief history, per-run LLM usage, evaluation report with threshold sweeps, and operations (approve/reject a paused run, resume unfinished runs, retry sources in backoff, trigger a run). No build step and no CDN — Vue is vendored under `web/vendor/` (MIT).
 - Pytest coverage for URL normalization, registrable-domain resolution (PSL exact/wildcard/exception rules, IDN forms, private suffixes), publisher ownership grouping (config validation, subdomain/URL normalization, owner-based event counts), filtering, clustering, the URL guard and RSS redirect/rate-limit transport, sqlite-vec event-vector indexing (KNN, recency window, lazy backfill, deletion cleanup, JSON fallback), brief rendering/storage, offline end-to-end graph runs, checkpoint resume after a mid-run crash, source health backoff, and the evaluation harness (metric maths plus structural checks on the shipped dataset).
-- A measured quality baseline for filtering and clustering: `eval/labels.yaml` (hand-written judgements) → `eval/dataset.yaml` (97 articles: 84 real + 13 constructed cross-source copies) → `eval/report.md`. On that set the filter runs at precision 0.866 / recall 1.000 and pairwise event clustering at precision 1.000 / recall 1.000 with 0 labelled false merges; the same report shows what each threshold costs.
+- A measured quality baseline for filtering and clustering: `eval/labels.yaml` (hand-written judgements) → `eval/dataset.yaml` (117 articles: 104 real + 13 constructed cross-source copies) → `eval/report.md`. On that set the filter runs at precision 0.889 / recall 1.000, within-run pairwise event clustering at precision 1.000 / recall 1.000 with 0 labelled false merges, and cross-run continuity (stored events → a fresh run) at 1.000 / 1.000 over 16 labelled pairs; the same report shows what each threshold costs.
 
 ## Architecture
 
@@ -206,11 +206,12 @@ airadar serve --host 0.0.0.0 --port 8000
 
 打开 `http://127.0.0.1:8000/docs`。
 
-下表除 `/api/v1/health` 之外，配置了 `API_TOKEN` 后都要带令牌：
+下表除 `/api/v1/health` 之外，配置了令牌（`API_TOKEN` 或 `USERS_CONFIG` 里的用户令牌）后都要带令牌；写操作（POST）还需要 operator/admin 角色：
 
 | Method | Endpoint | Purpose |
 |---|---|---|
 | GET | `/api/v1/health` | Database and record counts |
+| GET | `/api/v1/whoami` | Which principal the caller's token maps to (`{name, role}`) |
 | GET | `/api/v1/articles?limit=50` | Recent articles |
 | GET | `/api/v1/events?limit=50&sort=importance\|recent` | Ranked events, or newest first for the timeline |
 | GET | `/api/v1/runs?limit=20` | Recent execution history |
@@ -225,18 +226,21 @@ airadar serve --host 0.0.0.0 --port 8000
 | GET | `/api/v1/sources/health` | Per-source counters, latency and the backoff decision |
 | POST | `/api/v1/sources/reset?source_id=` | Clear one source's counters (or all, when omitted) |
 
-### 访问令牌与跨站写防护
+### 访问令牌、用户角色与跨站写防护
 
 ```bash
-# 生成一个令牌，写进 .env（API_TOKEN=...）后重启服务
+# 生成一个 operator 令牌，写进 .env（API_TOKEN=...）后重启服务
 python -c "import secrets; print(secrets.token_urlsafe(32))"
+# 要给同事发只读令牌：复制 configs/users.example.yaml 为 configs/users.yaml，每人一行
 ```
 
-- 令牌是**共享密钥**，不是账号：`API_TOKEN` 只有一个值，拿到它就能读写全部数据。对本地/内网单人或小团队够用，多用户授权不在范围内。
+- `API_TOKEN` 是 **operator 令牌**（相当于 `role: admin`），它不会被下面的用户文件替代。`configs/users.yaml`（`USERS_CONFIG` 可改路径）在它之下追加**具名令牌**：`role: viewer` 能读全部数据但任何写操作都 403（运行、审批、恢复、重置都不行）；`role: admin` 与 operator 权限相同，只是审批记录里会留下名字。`role` 不写默认 viewer。
+- 用户文件**没有就是没有**（只剩 `API_TOKEN`）；但格式错误、role 拼错、令牌或名字重复都会让 API 直接拒绝请求（fail closed），而不是静默忽略后放行——配置写错时悄悄改变"谁能写"比报错危险。文件实时读取（缓存键含 mtime），改完不用重启。`GET /api/v1/whoami` 告诉你手里的令牌是谁、什么角色，看板据此把「立即运行一次」等按钮换成只读提示。
+- 令牌是**共享密钥**，不是账号体系：没有登录、会话或过期，`whoami` 只认令牌本身。审计粒度到"哪个具名令牌"（审批记录里的 `actor`；CLI 决策记 `cli`，operator 记 `operator`），不到"哪个人坐在那台机器前"。
 - 两种请求头都认：`Authorization: Bearer <token>`（curl、脚本）或 `X-API-Token: <token>`；`/docs` 右上角的 Authorize 框填的就是它。
 - 不要令牌的只有：`/api/v1/health`（给监控探针，顺带返回 `auth_required` 告诉看板要不要弹令牌框）、看板静态文件本身（`/`、`/styles.css`、`/app.js` 等，页面里没有数据）、`/docs` 与 `/openapi.json`（描述接口，不含数据）。
 - 判定写在中间件里、按 `/api/` 前缀生效（`app/api/security.py`）：以后新增的接口自动被覆盖，不存在"忘了加鉴权"这条路；规则与绕过用例都在 `tests/test_api_security.py`。
-- 跨站写请求一律 403，**即使没配令牌**：浏览器只会藏起响应，不会挡住请求，同一局域网里的任意网页都能对你的 `POST /api/v1/runs` 发请求，而每次运行都要烧本地推理。判定看 `Sec-Fetch-Site` / `Origin` / `Referer`；没有这些标记的客户端（curl、脚本、监控）不受影响。
+- 跨站写请求一律 403，**即使没配令牌**：浏览器只会藏起响应，不会挡住请求，同一局域网里的任意网页都能对你的 `POST /api/v1/runs` 发请求，而每次运行都要烧本地推理。判定看 `Sec-Fetch-Site` / `Origin` / `Referer`；没有这些标记的客户端（curl、脚本、监控）不受影响。viewer 令牌的写请求同样是 403（在跨站判定之后、路由之前拒绝，所以不会出现"先 404 再发现没权限"）。
 - 反向代理要把原始 Host 传进来（`proxy_set_header Host $host;`，或转发 `X-Forwarded-Host`），否则 https 的 `Origin` 跟内网 http 地址比对会被判成跨站而 403。
 - 看板遇到 401 会显示令牌输入框，令牌只存在这台浏览器的 `localStorage`；换浏览器或清站点数据后要重新输入。
 
@@ -252,7 +256,7 @@ python -c "import secrets; print(secrets.token_urlsafe(32))"
 | 评测 | 读 `eval/report.md.json`：数据集规模、关键词过滤阈值扫描、标题/语义聚类扫描（生产行高亮）、生产配置端到端 P/R/F1、跨运行事件接续（历史事件 → 当前运行）的成对 P/R/F1 与漏合并/误合并明细、误留文章与合并对明细；报告未生成时显示生成命令 |
 | 运维 | 未完成运行的审批（批准/拒绝）与「从断点恢复」、信源健康表（状态、连续失败、平均延迟、退避剩余时间、「立即重试」）、最近运行列表、「立即运行一次」 |
 
-页面顶部会在有待审批运行、未完成运行或信源退避时给出提示条；服务端设了 `API_TOKEN` 时，页面顶部还会出现令牌输入框（`/api/v1/health` 告诉它需要令牌），保存后所有请求都带上 `Authorization` 头。所有数据来自上表接口，读写操作（审批、恢复、重置、立即运行）都需要确认后才发出。
+页面顶部会在有待审批运行、未完成运行或信源退避时给出提示条；服务端设了 `API_TOKEN` 或 `configs/users.yaml` 时，页面顶部还会出现令牌输入框（`/api/v1/health` 告诉它需要令牌），保存后所有请求都带上 `Authorization` 头。看板还会调 `GET /api/v1/whoami` 确认手里的令牌是谁：operator/admin 令牌在右上角显示「operator · 操作者」，viewer 令牌显示「名字 · 只读」并把「立即运行一次」「批准/拒绝」「从断点恢复」「立即重试」换成只读提示（服务端本来就会 403，隐藏只是少踩一次错误）。所有数据来自上表接口，读写操作（审批、恢复、重置、立即运行）都需要确认后才发出。
 
 `web/` 是纯静态文件：`index.html` + `app.js` + `markdown.js` + `styles.css`，加 `web/vendor/vue.global.prod.js`（Vue 3.5.13，MIT，许可证同目录）。没有 Node/npm 构建步骤，也不需要外网；改动 `web/` 后刷新页面即可生效。
 
@@ -274,7 +278,7 @@ airadar schedule   # one run every SCHEDULE_INTERVAL_MINUTES; SIGINT/SIGTERM sto
 pytest -q
 ```
 
-185 个测试覆盖：URL 规范化与去重、可注册域名解析（PSL 精确/通配/例外规则、IDN、私有后缀）、发布方归属映射（配置校验、域名/URL 归一化、按 owner 重算事件独立信源数）、关键词过滤（词边界）、SSRF 守卫与 RSS 传输（手动重定向、逐跳校验、跳数上限、同主机限速）、五种信源解析与配置错误隔离、嵌入语义链接与阈值判定（含多轮链接、历史链接在运行内合并后的索引重映射、簇与历史事件索引空间不串扰）、sqlite-vec 事件向量索引（KNN、时间窗、懒回填、删除清理、JSON 回退）、日报渲染与存储、每次运行的 LLM 用量统计、检查点断点续跑（含模拟崩溃后 collect 不重跑）、人工审批门（暂停/批准/拒绝、拒绝不落库、暂停运行不被隐式恢复、API 与 CLI 决策路径）、信源健康计数与退避、看板静态资源与相关接口（含转义优先的 Markdown 渲染器）、评测报告接口（缺失/损坏/非对象/令牌保护）与评测页、API 令牌鉴权与跨站写防护（含"后加的接口也被中间件覆盖"）、评测脚本的指标数学（含跨运行接续测量）与评测集结构校验（含 cross_run 切分）（装了 node 时看板检查直接执行）。
+192 个测试覆盖：URL 规范化与去重、可注册域名解析（PSL 精确/通配/例外规则、IDN、私有后缀）、发布方归属映射（配置校验、域名/URL 归一化、按 owner 重算事件独立信源数）、关键词过滤（词边界）、SSRF 守卫与 RSS 传输（手动重定向、逐跳校验、跳数上限、同主机限速）、五种信源解析与配置错误隔离、嵌入语义链接与阈值判定（含多轮链接、历史链接在运行内合并后的索引重映射、簇与历史事件索引空间不串扰）、sqlite-vec 事件向量索引（KNN、时间窗、懒回填、删除清理、JSON 回退）、日报渲染与存储、每次运行的 LLM 用量统计、检查点断点续跑（含模拟崩溃后 collect 不重跑）、人工审批门（暂停/批准/拒绝、拒绝不落库、暂停运行不被隐式恢复、API 与 CLI 决策路径）、信源健康计数与退避、看板静态资源与相关接口（含转义优先的 Markdown 渲染器）、评测报告接口（缺失/损坏/非对象/令牌保护）与评测页、API 令牌鉴权与跨站写防护（含"后加的接口也被中间件覆盖"、per-user 令牌的角色：viewer 读全部/写全部 403、users.yaml 格式错误 fail closed、`whoami` 映射、只有用户令牌时 API 同样受保护）、评测脚本的指标数学（含跨运行接续测量）与评测集结构校验（含 cross_run 切分）（装了 node 时看板检查直接执行）。
 
 看板还有一份可选的浏览器级渲染检查（jsdom 挂载真实 Vue 组件，打到运行中的服务，只发 GET）：
 
@@ -282,10 +286,12 @@ pytest -q
 airadar serve --port 8000 &      # 先起服务
 npm i jsdom                      # 仅开发检查，不是项目依赖
 node scripts/dashboard_render_check.mjs http://127.0.0.1:8000
-# 服务端设了 API_TOKEN 时，把令牌喂给检查（它会写进 jsdom 的 localStorage，跟真实页面一样）
-DASHBOARD_TOKEN=xxx node scripts/dashboard_render_check.mjs http://127.0.0.1:8000
+# 服务端设了 API_TOKEN 或用户令牌时，把令牌喂给检查（它会写进 jsdom 的 localStorage，跟真实页面一样）
+DASHBOARD_TOKEN=xxx DASHBOARD_EXPECT_ROLE=admin node scripts/dashboard_render_check.mjs http://127.0.0.1:8000
+# 用 viewer 令牌跑，改验只读看板（见下）
+DASHBOARD_TOKEN=<viewer令牌> DASHBOARD_EXPECT_ROLE=viewer node scripts/dashboard_render_check.mjs http://127.0.0.1:8000
 ```
-它在真实数据上验证 22 项基础行为：事件卡与按天分组、排序/分类/搜索联动、证据链展开、日报渲染、LLM 用量表与 `by_purpose` 明细、评测页的汇总卡/三张扫描表/生产行高亮/跨运行接续区块（报告里有 `cross_run` 时验卡片，没有时验提示文案）、信源状态、运维页空闲时按钮可用；若当前有停在审批门的运行，再加验「批准并分析」/「拒绝」按钮（共 23 项）。没装 jsdom 时会直接提示并退出码 2。
+它在真实数据上验证 22 项基础行为：事件卡与按天分组、排序/分类/搜索联动、证据链展开、日报渲染、LLM 用量表与 `by_purpose` 明细、评测页的汇总卡/三张扫描表/生产行高亮/跨运行接续区块（报告里有 `cross_run` 时验卡片，没有时验提示文案）、信源状态；运维页按令牌角色分叉——operator 令牌验「立即运行一次」可用与右上角「操作者」角标（共 24 项），`DASHBOARD_EXPECT_ROLE=viewer` 改验 4 项只读行为：运行按钮与「立即重试」消失、只读提示与「只读」角标出现（共 26 项）；若当前有停在审批门的运行，operator 模式再加验「批准并分析」/「拒绝」按钮。没装 jsdom 时会直接提示并退出码 2。
 
 ## 9. 部署（原生 systemd，本项目不打包镜像）
 
@@ -397,9 +403,9 @@ journalctl -u airadar.service -f
 4. RSS feed URLs are checked before the request, and every redirect hop is revalidated (scheme allow-list, DNS-resolved address must be public) with the chain capped at `RSS_MAX_REDIRECTS`. The check is a pre-request DNS lookup, not a pinned connection, so a hostile resolver can still rebind between the check and the request; the other source adapters still let httpx follow redirects. Do not expose feed-URL submission to untrusted users yet.
 5. The database schema is intentionally small; migrations and retention policies are not included yet.
 6. The LLM fallback catches per-item errors and continues, but prompt-injection defenses and source-content trust boundaries need further hardening.
-7. The API has one shared bearer token (`API_TOKEN`) and a same-site guard on writes, but it has no user accounts, no per-endpoint authorization, and no rate limiting. An empty `API_TOKEN` means "open to whoever can reach the socket" — fine on loopback, not on a shared network. The token is a single secret: leaking it is full read/write access, and rotating it means editing `.env` and restarting. Public exposure still needs TLS, a reverse proxy that forwards `Host`, and rate limiting in front of it.
+7. The API guards every `/api/*` endpoint except `/api/v1/health` with bearer tokens and refuses cross-site writes, but it is not an account system: `API_TOKEN` is the operator secret and `configs/users.yaml` adds named tokens under it (`role: viewer` reads everything, every mutation answers 403; `role: admin` matches the operator and records the name in approval audits). There is no login, session, expiry or per-endpoint authorization beyond that, and no rate limiting — `whoami` trusts the token itself, and "who approved this" is audited at token granularity, not human granularity. An empty `API_TOKEN` with no users file means "open to whoever can reach the socket" — fine on loopback, not on a shared network. Leaking a token is full read (or read/write) access, and rotating it means editing `.env`/`users.yaml`. A malformed users file fails closed (the API answers 500 until it is fixed). Public exposure still needs TLS, a reverse proxy that forwards `Host`, and rate limiting in front of it.
 8. GitHub collection is unauthenticated by default (60 requests/hour per IP) and Reddit rejects many datacenter IP ranges, so those two classes may record isolation errors until `GITHUB_TOKEN` is set or the network changes. Collection stays correct in the meantime — the other sources still complete the run. Source health now makes this visible and stops the repeated timeouts from costing time (`airadar sources`).
-9. The dashboard inherits limitation 7: there is no login of its own, it only holds the shared token in `localStorage`, and its buttons call the mutating endpoints (trigger a run, approve/reject a paused run, resume a run, reset a source). The same-site guard stops a stranger's web page from firing those, but anyone who has the token can. Bind it to localhost or a private network. It also loads at most 200 events and 300 articles per refresh and does not poll — press 刷新 to reload.
+9. The dashboard inherits limitation 7: there is no login of its own, it only holds your token in `localStorage`, and its buttons call the mutating endpoints (trigger a run, approve/reject a paused run, resume a run, reset a source). A viewer token hides those buttons, but the real refusal is server-side. The same-site guard stops a stranger's web page from firing them, but anyone holding an admin token can. Bind it to localhost or a private network. It also loads at most 200 events and 300 articles per refresh and does not poll — press 刷新 to reload.
 10. The keyword filter is a measured recall-first gate: precision 0.889 / recall 1.000 at `MIN_RELEVANCE_SCORE=0.2`, and the residual noise is mostly non-LLM ML papers from arXiv. Tightening the threshold is measurably worse overall (F1 0.941 → 0.723 at 0.5), so precision is expected to come from importance ranking and the brief's Top-15 cut rather than from the filter. The evaluation labels behind those numbers were written by an agent and are marked `待人工复核` in `eval/labels.yaml`.
 
 ## Optional settings
@@ -409,7 +415,8 @@ journalctl -u airadar.service -f
 | `DASHBOARD_DIR` | `web` | Static dashboard directory served at `/`; set to a missing directory to disable the dashboard |
 | `PUBLISHERS_CONFIG` | `configs/publishers.yaml` | Domain → owner map used for independent-publisher counts; a missing file means every registrable domain is its own publisher |
 | `API_HOST` / `API_PORT` | `127.0.0.1` / `8000` | Default bind for `airadar serve` (loopback: keep it there unless you set a token) |
-| `API_TOKEN` | *(empty)* | Shared bearer token for every `/api/*` endpoint except `/api/v1/health`. Empty means open to whoever can reach the socket; cross-site writes are refused either way |
+| `API_TOKEN` | *(empty)* | Operator bearer token for every `/api/*` endpoint except `/api/v1/health`. Empty means open to whoever can reach the socket; cross-site writes are refused either way |
+| `USERS_CONFIG` | `configs/users.yaml` | Named per-user tokens under `API_TOKEN`: `role: viewer` reads everything but cannot mutate, `role: admin` matches the operator. Missing file = operator token only; a malformed file fails the API closed (see `configs/users.example.yaml`) |
 | `SSRF_GUARD` | `true` | Reject feed URLs and RSS redirect targets that are non-http(s) or resolve to non-public addresses |
 | `RSS_MAX_REDIRECTS` | `5` | Maximum redirect hops for one RSS fetch; each hop is revalidated by `SSRF_GUARD` |
 | `RSS_HOST_MIN_INTERVAL` | `1.0` | Minimum seconds between requests to the same host, shared by all RSS feeds and their redirect hops (`0` disables spacing) |
@@ -447,7 +454,6 @@ It embeds stored articles and prints the similarity distribution plus the highes
 ## Next engineering milestones
 
 - Have a human confirm the labels in `eval/labels.yaml` (still marked `待人工复核`). The set itself has since grown to 117 articles / 14 event groups, and cross-run continuity (stored events + event vectors) is now measured in the same pairwise frame as section 4 of the report — only the human review is outstanding.
-- Add per-user tokens or a read-only role: today one shared `API_TOKEN` grants everything, so a colleague's laptop holds the same authority as the operator's.
 - Poll or push dashboard updates (SSE) and paginate the timeline beyond the current 200-event window.
 
 ## License

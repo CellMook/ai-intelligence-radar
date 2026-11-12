@@ -88,6 +88,7 @@ createApp({
     const brief = ref(null);
     const evaluation = ref(null);
     const evaluationError = ref("");
+    const me = ref(null);  // GET /whoami: {name, role}; null until resolved (assume writable)
 
     const q = ref("");
     const category = ref("");
@@ -145,11 +146,21 @@ createApp({
       }
     }
 
+    /** Which token am I? A viewer token hides the mutating buttons instead of 403ing them. */
+    async function loadWhoAmI() {
+      try {
+        me.value = await getJson(`${api}/whoami`);
+      } catch {
+        me.value = null;  // older server or no access: loadAll() surfaces real failures
+      }
+    }
+
     async function saveToken() {
       rememberToken(tokenInput.value);
       authMessage.value = session.token ? "令牌已保存（只存在这台浏览器里）" : "已清除令牌";
       needToken.value = false;
       loadError.value = "";
+      await loadWhoAmI();
       await loadAll();
     }
 
@@ -316,6 +327,7 @@ createApp({
       typeof value === "number" && typeof production === "number" && Math.abs(value - production) < 1e-9;
 
     const backoffSources = computed(() => sourceHealth.value.filter((row) => row.status === "backoff"));
+    const canWrite = computed(() => !me.value || me.value.role !== "viewer");
     const pausedRuns = computed(() => unfinished.value.filter((row) => row.status === "awaiting_approval"));
     const crashedRuns = computed(() => unfinished.value.filter((row) => row.status !== "awaiting_approval"));
     const statusClass = (status) => ({ healthy: "ok", degraded: "warn", backoff: "warn", due: "dim" })[status] || "dim";
@@ -335,13 +347,14 @@ createApp({
     watch(selectedBrief, (date) => loadBrief(date));
     onMounted(async () => {
       await probeAuth();
+      await loadWhoAmI();
       await loadAll();
     });
 
     return {
       vueVersion: Vue.version,
       tab, busy, action, actionMessage, loadError, clock,
-      authRequired, needToken, tokenInput, authMessage, saveToken,
+      authRequired, needToken, tokenInput, authMessage, saveToken, me, canWrite,
       events, articles, runs, unfinished, sourceHealth, healthSummary, briefs, brief,
       evaluation, evaluationError,
       q, category, sortBy, selectedBrief, selectedRun,

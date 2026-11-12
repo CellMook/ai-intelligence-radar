@@ -19,6 +19,12 @@
         </div>
         <div class="actions">
           <span v-if="busy" class="spinner" title="加载中"></span>
+          <span
+            v-if="me && authRequired"
+            class="chip"
+            :class="{ warn: !canWrite }"
+            :title="canWrite ? '该令牌可执行操作' : '只读令牌：运行/审批/恢复/重置需要 operator 令牌'"
+          >{{ me.name }} · {{ canWrite ? '操作者' : '只读' }}</span>
           <button class="ghost" @click="loadAll()" :disabled="busy">刷新</button>
         </div>
       </header>
@@ -28,7 +34,7 @@
       <!-- Token box: shown when the API reports auth_required or answers 401. -->
       <div v-if="needToken || authRequired" class="banner auth">
         <span>
-          {{ needToken ? "API 已启用令牌保护（服务端 API_TOKEN），请输入访问令牌：" : "此 API 需要访问令牌，当前已提供。留空并保存可清除。" }}
+          {{ needToken ? "API 已启用令牌保护（服务端 API_TOKEN 或 configs/users.yaml），请输入访问令牌：" : "此 API 需要访问令牌，当前已提供。留空并保存可清除。" }}
         </span>
         <input v-model="tokenInput" type="password" :placeholder="needToken ? '粘贴令牌后回车' : '更换令牌'" @keyup.enter="saveToken()" />
         <button @click="saveToken()">保存并重载</button>
@@ -280,7 +286,8 @@
       <!-- 运维 -->
       <section v-if="tab === 'ops'" class="panel">
         <div class="toolbar">
-          <button @click="runOnce()" :disabled="Boolean(action)">{{ action === 'run' ? '运行中…（采集+分析，可能几十秒）' : '立即运行一次' }}</button>
+          <button v-if="canWrite" @click="runOnce()" :disabled="Boolean(action)">{{ action === 'run' ? '运行中…（采集+分析，可能几十秒）' : '立即运行一次' }}</button>
+          <span v-else class="muted">当前令牌只读：运行、审批、恢复、重试需要 operator（admin）令牌。</span>
           <span class="muted">{{ actionMessage }}</span>
         </div>
 
@@ -296,10 +303,13 @@
               <td class="muted">{{ runNote(r) }}</td>
               <td>
                 <template v-if="r.status === 'awaiting_approval'">
-                  <button @click="decide(r.run_id, true)" :disabled="Boolean(action)">{{ action === 'decide:' + r.run_id ? '处理中…' : '批准并分析' }}</button>
-                  <button class="ghost" @click="decide(r.run_id, false)" :disabled="Boolean(action)">拒绝</button>
+                  <template v-if="canWrite">
+                    <button @click="decide(r.run_id, true)" :disabled="Boolean(action)">{{ action === 'decide:' + r.run_id ? '处理中…' : '批准并分析' }}</button>
+                    <button class="ghost" @click="decide(r.run_id, false)" :disabled="Boolean(action)">拒绝</button>
+                  </template>
+                  <span v-else class="muted">需要 operator 令牌</span>
                 </template>
-                <button v-else class="ghost" @click="resume(r.run_id)" :disabled="Boolean(action)">{{ action === 'resume:' + r.run_id ? '恢复中…' : '从断点恢复' }}</button>
+                <button v-else-if="canWrite" class="ghost" @click="resume(r.run_id)" :disabled="Boolean(action)">{{ action === 'resume:' + r.run_id ? '恢复中…' : '从断点恢复' }}</button>
               </td>
             </tr>
           </tbody>
@@ -319,7 +329,7 @@
               <td>{{ s.avg_latency_ms == null ? '-' : Math.round(s.avg_latency_ms) + 'ms' }}</td>
               <td><span class="chip" :class="statusClass(s.status)">{{ s.status }}<template v-if="s.retry_in_seconds"> · {{ Math.ceil(s.retry_in_seconds / 60) }} 分钟</template></span></td>
               <td class="err">{{ (s.last_error || '').slice(0, 40) }}</td>
-              <td><button class="ghost" @click="resetSource(s.source_id)" :disabled="Boolean(action)">立即重试</button></td>
+              <td><button v-if="canWrite" class="ghost" @click="resetSource(s.source_id)" :disabled="Boolean(action)">立即重试</button></td>
             </tr>
           </tbody>
         </table>
