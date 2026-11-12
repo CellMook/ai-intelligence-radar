@@ -12,7 +12,7 @@ A local-first technology intelligence pipeline built with **LangGraph**, SQLite,
 - Optional Qwen analysis through an OpenAI-compatible API; previously analyzed articles reuse stored results instead of re-calling the model (`REANALYZE_KNOWN_ARTICLES=false` by default).
 - Per-run LLM usage accounting: token totals, call/failure counts by purpose, and latency persisted with each run record.
 - Title-based event clustering (version-aware: two titles that disagree about a release number are never merged), then an optional semantic pass: article embeddings (OpenAI-compatible `/v1/embeddings`, cached in SQLite) link clusters that the title pass keeps apart, in up to `SEMANTIC_LINK_MAX_ROUNDS` rounds. Near-identical pairs link blind; everything in the review band below is decided by the model in one batched call per round, and any model failure leaves events unlinked.
-- Independent publisher-domain counting with a vendored Public Suffix List: `news.example.co.uk` and `blog.example.co.uk` count once (`example.co.uk`), while `foo.github.io` and `bar.github.io` stay separate because private-section rules are included. Resolution is offline, deterministic, and adds no runtime dependency.
+- Independent-publisher counting in two layers: a vendored Public Suffix List collapses subdomains (`news.example.co.uk` and `blog.example.co.uk` count once as `example.co.uk`, while `foo.github.io` and `bar.github.io` stay separate because private-section rules are included), then an optional `configs/publishers.yaml` ownership map groups domains controlled by the same organization (`google.com` + `blog.google` → one publisher). Both layers are offline, deterministic, and add no runtime dependency; `source_domains` keeps the raw domain evidence behind every count.
 - Cross-run event continuity: clusters link to a stored event either by shared article IDs (within `EVENT_LINK_DAYS`) or, when a story re-appears under a new URL, by embedding similarity to the stored event vector.
 - SSRF guard for feed fetches: configured URLs are checked before the request, RSS redirects are followed manually so every hop is revalidated (scheme allow-list plus public-address check) and capped, and requests to one host are spaced by a limiter shared across all RSS feeds.
 - A daily brief node that regenerates a Chinese Markdown brief per run (Qwen-written trend commentary when enabled, deterministic rules otherwise) and stores it in the database.
@@ -23,7 +23,7 @@ A local-first technology intelligence pipeline built with **LangGraph**, SQLite,
 - API access control sized for a local-first deployment: one shared bearer token (`API_TOKEN`) enforced by middleware over `/api/*` (health stays public), plus a same-site guard that refuses cross-site writes even when no token is set.
 - Built-in fixed-interval scheduler (`airadar schedule`) with graceful SIGINT/SIGTERM shutdown.
 - Web dashboard served by the same FastAPI process at `/`: event timeline with evidence chains, daily brief history, per-run LLM usage, evaluation report with threshold sweeps, and operations (approve/reject a paused run, resume unfinished runs, retry sources in backoff, trigger a run). No build step and no CDN — Vue is vendored under `web/vendor/` (MIT).
-- Pytest coverage for URL normalization, registrable-domain resolution (PSL exact/wildcard/exception rules, IDN forms, private suffixes), filtering, clustering, the URL guard and RSS redirect/rate-limit transport, brief rendering/storage, offline end-to-end graph runs, checkpoint resume after a mid-run crash, source health backoff, and the evaluation harness (metric maths plus structural checks on the shipped dataset).
+- Pytest coverage for URL normalization, registrable-domain resolution (PSL exact/wildcard/exception rules, IDN forms, private suffixes), publisher ownership grouping (config validation, subdomain/URL normalization, owner-based event counts), filtering, clustering, the URL guard and RSS redirect/rate-limit transport, brief rendering/storage, offline end-to-end graph runs, checkpoint resume after a mid-run crash, source health backoff, and the evaluation harness (metric maths plus structural checks on the shipped dataset).
 - A measured quality baseline for filtering and clustering: `eval/labels.yaml` (hand-written judgements) → `eval/dataset.yaml` (97 articles: 84 real + 13 constructed cross-source copies) → `eval/report.md`. On that set the filter runs at precision 0.866 / recall 1.000 and pairwise event clustering at precision 1.000 / recall 1.000 with 0 labelled false merges; the same report shows what each threshold costs.
 
 ## Architecture
@@ -125,6 +125,27 @@ airadar sources --reset             # clear all counters
 
 The included feed URLs are starter examples, not a guarantee that every upstream feed will remain available. Check each source's current feed URL and usage policy before production use.
 
+### 发布方归属映射
+
+`configs/publishers.yaml` 把同一组织控制的多个可注册域名归到一个 owner 下。事件里的 `source_count` 是**归属分组后的独立发布方数**，`source_owners` 是分组标签，`source_domains` 保留原始域名证据；未配置的域名各自算一个发布方。
+
+```yaml
+owners:
+  Google:
+    - google.com
+    - blog.google
+    - deepmind.com
+  OpenAI:
+    - openai.com
+```
+
+- 只匹配可注册域名（eTLD+1），子域自动折叠，不需要逐条写 `news.google.com`；带 scheme 的 URL 也会归一化。
+- 同一域名写进两个 owner 会在加载时报错，而不是悄悄选一个。
+- 平台域名（`github.com`、`arxiv.org`、`reddit.com`）默认不并入其母公司：平台承载的是独立发布者；公司自有的独立博客域名（如 `github.blog`）可以归组。
+- 文件缺失等于“没有配置归属”，每个域名各自计数；文件格式错误会让本轮运行失败，避免产生看似合理但错误的独立信源数。
+- 这是**人工维护的事实表**，不是实体识别：未收录的域名、跨域转载仍会各算一个发布方。改动后无需重启，下一次事件装配会按文件 mtime 重新加载。
+- 历史事件不会自动回填 `source_count`/`source_owners`；新运行或与新事件合并时按当前映射重算。需要统一历史数据时，重新跑一次覆盖窗口的运行或自行迁移。
+
 ## 5. Run once
 
 ```bash
@@ -225,7 +246,7 @@ python -c "import secrets; print(secrets.token_urlsafe(32))"
 
 | 标签页 | 内容 |
 |---|---|
-| 事件时间线 | 按 `last_seen` 分组的事件卡，含重要性条、独立域名数、分类筛选、关键词搜索，以及展开后的证据链（该事件下的文章链接与模型给出的判断理由） |
+| 事件时间线 | 按 `last_seen` 分组的事件卡，含重要性条、独立发布方数（域名作为证据）、分类筛选、关键词搜索，以及展开后的证据链（发布方/域名、该事件下的文章链接与模型给出的判断理由） |
 | 日报 | 按日期切换历史日报，渲染 brief 的 Markdown（转义优先的内置渲染器，不引入第三方 Markdown 库） |
 | LLM 用量 | 各次运行的调用数、失败数、prompt/completion token、模型总耗时与最长单次耗时，点击一行看 `by_purpose` 构成 |
 | 评测 | 读 `eval/report.md.json`：数据集规模、关键词过滤阈值扫描、标题/语义聚类扫描（生产行高亮）、生产配置端到端 P/R/F1、误留文章与合并对明细；报告未生成时显示生成命令 |
@@ -253,7 +274,7 @@ airadar schedule   # one run every SCHEDULE_INTERVAL_MINUTES; SIGINT/SIGTERM sto
 pytest -q
 ```
 
-162 个测试覆盖：URL 规范化与去重、可注册域名解析（PSL 精确/通配/例外规则、IDN、私有后缀）、关键词过滤（词边界）、SSRF 守卫与 RSS 传输（手动重定向、逐跳校验、跳数上限、同主机限速）、五种信源解析与配置错误隔离、嵌入语义链接与阈值判定（含多轮链接）、日报渲染与存储、每次运行的 LLM 用量统计、检查点断点续跑（含模拟崩溃后 collect 不重跑）、人工审批门（暂停/批准/拒绝、拒绝不落库、暂停运行不被隐式恢复、API 与 CLI 决策路径）、信源健康计数与退避、看板静态资源与相关接口（含转义优先的 Markdown 渲染器）、评测报告接口（缺失/损坏/非对象/令牌保护）与评测页、API 令牌鉴权与跨站写防护（含"后加的接口也被中间件覆盖"）、评测脚本的指标数学与评测集结构校验（装了 node 时看板检查直接执行）。
+170 个测试覆盖：URL 规范化与去重、可注册域名解析（PSL 精确/通配/例外规则、IDN、私有后缀）、发布方归属映射（配置校验、域名/URL 归一化、按 owner 重算事件独立信源数）、关键词过滤（词边界）、SSRF 守卫与 RSS 传输（手动重定向、逐跳校验、跳数上限、同主机限速）、五种信源解析与配置错误隔离、嵌入语义链接与阈值判定（含多轮链接）、日报渲染与存储、每次运行的 LLM 用量统计、检查点断点续跑（含模拟崩溃后 collect 不重跑）、人工审批门（暂停/批准/拒绝、拒绝不落库、暂停运行不被隐式恢复、API 与 CLI 决策路径）、信源健康计数与退避、看板静态资源与相关接口（含转义优先的 Markdown 渲染器）、评测报告接口（缺失/损坏/非对象/令牌保护）与评测页、API 令牌鉴权与跨站写防护（含"后加的接口也被中间件覆盖"）、评测脚本的指标数学与评测集结构校验（装了 node 时看板检查直接执行）。
 
 看板还有一份可选的浏览器级渲染检查（jsdom 挂载真实 Vue 组件，打到运行中的服务，只发 GET）：
 
@@ -365,7 +386,7 @@ journalctl -u airadar.service -f
 ## Known limitations before production
 
 1. Event clustering is two-stage: title-token similarity first, then embedding similarity plus model verification. The title pass is **version-aware**: two titles that both carry a release number and disagree about it are never merged, which removed all 16 measured false-merge pairs (6 of them labelled hard negatives, for example `langgraph-sdk==0.4.13` vs `0.4.12` at similarity 0.95). The rule is deliberately conservative — an article whose title names two different release numbers ("Claude 3.5 vs 3.7 compared") will not merge with either single-release story. Within-run semantic linking repeats at most `SEMANTIC_LINK_MAX_ROUNDS` rounds because greedy matching gives each cluster only one partner per round; a four-source story may still need more rounds. Event vectors are stored as JSON and compared in Python, which is comfortable up to a few thousand events; beyond that move to a real vector index.
-2. `publisher_domain` resolves to the registrable domain (eTLD+1) with a vendored Public Suffix List snapshot, so subdomains of one site count once and private suffixes such as `github.io` keep user pages separate. It still does not map publisher ownership groups: two registrable domains owned by the same company, or a syndicated copy on another domain, count as independent. It remains a first-pass estimate, not a verified publisher identity. Refresh the snapshot from publicsuffix.org when TLD rules change.
+2. Publisher identity is a two-layer estimate, not verified entity resolution. `publisher_domain` resolves to the registrable domain (eTLD+1) with a vendored Public Suffix List snapshot, so subdomains of one site count once and private suffixes such as `github.io` keep user pages separate. `configs/publishers.yaml` then groups domains by owner, and that hand-maintained map decides the event's `source_count`; unlisted domains and syndicated copies on unrelated domains still count as independent, and the shipped map covers common AI vendors only. Events written before the map existed are not backfilled (new runs and merges recompute them), and platform domains are intentionally not folded into their corporate parent. Refresh the PSL snapshot from publicsuffix.org when TLD rules change.
 3. Cross-run event continuity links a new cluster to a stored event by article-ID overlap or, when a story re-appears under a new URL, by embedding similarity to the stored event vector. Runs are checkpointed per node, so a resume is **at-least-once at node granularity**: the node that was executing when the process died re-runs from its start (the analysis and vector caches make that re-run cheap). An optional approval gate (`REQUIRE_APPROVAL`) pauses before analysis using LangGraph `interrupt()`; it is a single gate on one node (not a general multi-step approval workflow), and while a run waits the scheduler skips its tick rather than collecting again.
 4. RSS feed URLs are checked before the request, and every redirect hop is revalidated (scheme allow-list, DNS-resolved address must be public) with the chain capped at `RSS_MAX_REDIRECTS`. The check is a pre-request DNS lookup, not a pinned connection, so a hostile resolver can still rebind between the check and the request; the other source adapters still let httpx follow redirects. Do not expose feed-URL submission to untrusted users yet.
 5. The database schema is intentionally small; migrations and retention policies are not included yet.
@@ -380,6 +401,7 @@ journalctl -u airadar.service -f
 | Variable | Default | Purpose |
 |---|---|---|
 | `DASHBOARD_DIR` | `web` | Static dashboard directory served at `/`; set to a missing directory to disable the dashboard |
+| `PUBLISHERS_CONFIG` | `configs/publishers.yaml` | Domain → owner map used for independent-publisher counts; a missing file means every registrable domain is its own publisher |
 | `API_HOST` / `API_PORT` | `127.0.0.1` / `8000` | Default bind for `airadar serve` (loopback: keep it there unless you set a token) |
 | `API_TOKEN` | *(empty)* | Shared bearer token for every `/api/*` endpoint except `/api/v1/health`. Empty means open to whoever can reach the socket; cross-site writes are refused either way |
 | `SSRF_GUARD` | `true` | Reject feed URLs and RSS redirect targets that are non-http(s) or resolve to non-public addresses |
@@ -417,7 +439,6 @@ It embeds stored articles and prints the similarity distribution plus the highes
 
 ## Next engineering milestones
 
-- Add publisher ownership mapping (group registrable domains by owner) on top of the registrable-domain resolver.
 - Move event vectors into a proper vector index (or sqlite-vec) once the corpus outgrows in-process cosine comparison.
 - Extend the evaluation set beyond 97 articles and have a human confirm the labels in `eval/labels.yaml`; add cross-run continuity (stored events + event vectors) to the same pairwise measurement, which the current report does not cover.
 - Add per-user tokens or a read-only role: today one shared `API_TOKEN` grants everything, so a colleague's laptop holds the same authority as the operator's.

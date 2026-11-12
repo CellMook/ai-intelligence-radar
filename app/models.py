@@ -34,8 +34,11 @@ class Event(BaseModel):
     summary: str = ""
     category: str = "general"
     article_ids: list[str] = Field(default_factory=list)
+    # Independent publishers after ownership grouping; source_domains keeps the
+    # raw registrable-domain evidence behind that count.
     source_count: int = 0
     source_domains: list[str] = Field(default_factory=list)
+    source_owners: list[str] = Field(default_factory=list)
     importance_score: float = 0.0
     first_seen: datetime = Field(default_factory=utc_now)
     last_seen: datetime = Field(default_factory=utc_now)

@@ -83,7 +83,7 @@
               <div class="chips">
                 <span class="chip cat">{{ ev.category }}</span>
                 <span class="chip" :class="ev.source_count > 1 ? 'ok' : 'dim'">
-                  独立域名 {{ (ev.source_domains || []).length }}
+                  独立发布方 {{ ev.source_count }}
                 </span>
                 <span class="chip" :class="ev.importance_score >= 0.7 ? 'hot' : 'dim'">
                   重要性 {{ ev.importance_score.toFixed(2) }}
@@ -97,7 +97,8 @@
             <details v-if="articlesByEvent[ev.id] || (ev.reasons || []).length">
               <summary>
                 证据链 · {{ (articlesByEvent[ev.id] || []).length }} 篇文章
-                <span class="muted" v-if="(ev.source_domains || []).length">· {{ (ev.source_domains || []).join(' / ') }}</span>
+                <span class="muted" v-if="(ev.source_owners || []).length">· 发布方 {{ (ev.source_owners || []).join(' / ') }}</span>
+                <span class="muted" v-if="(ev.source_domains || []).length">· 域名 {{ (ev.source_domains || []).join(' / ') }}</span>
               </summary>
               <ul class="links">
                 <li v-for="a in articlesByEvent[ev.id] || []" :key="a.id">

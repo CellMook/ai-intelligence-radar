@@ -76,7 +76,7 @@ ok("mounted without errors", !window.JSDOM_ERROR, text(".banner.error"));
 ok("alert strip consistent with unfinished runs", $$(".alerts .alert").length <= 3);
 ok("events rendered", $$(".event").length > 0, `${$$(".event").length} 个事件卡`);
 ok("timeline grouped by day", $$(".daygroup").length > 0, `${$$(".daygroup").length} 天`);
-ok("event chips show domains", text(".event .chips").includes("独立域名"));
+ok("event chips show independent publishers", text(".event .chips").includes("独立发布方"));
 ok("evidence chain available", $$("details").length > 0, `${$$("details").length} 个可展开证据链`);
 
 const firstBefore = text(".event h3");

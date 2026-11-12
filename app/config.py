@@ -8,6 +8,9 @@ class Settings(BaseSettings):
     app_name: str = "AI Intelligence Radar"
     database_url: str = "sqlite:///./data/radar.db"
     sources_config: str = "configs/sources.yaml"
+    # Hand-maintained domain -> owner map used to count independent publishers.
+    # Missing file means every registrable domain is its own publisher.
+    publishers_config: str = "configs/publishers.yaml"
     dashboard_dir: str = "web"
     # Loopback by default: the API has no authentication, so exposing it is deliberate.
     api_host: str = "127.0.0.1"
@@ -81,6 +84,13 @@ class Settings(BaseSettings):
     @property
     def sources_path(self) -> Path:
         path = Path(self.sources_config)
+        if path.is_absolute():
+            return path
+        return Path(__file__).resolve().parent.parent / path
+
+    @property
+    def publishers_path(self) -> Path:
+        path = Path(self.publishers_config)
         if path.is_absolute():
             return path
         return Path(__file__).resolve().parent.parent / path

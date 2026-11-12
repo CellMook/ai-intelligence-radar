@@ -20,6 +20,7 @@ from app.domains import registrable_domain, registrable_domain_from_url
 from app.embeddings import EmbeddingClient, centroid, cosine_similarity, embedding_text
 from app.graph.state import RadarState
 from app.models import AnalysisResult, Article, Event
+from app.publishers import load_publishers
 from app.reporting import build_brief_markdown, fallback_commentary
 from app.security import ensure_public_http_url
 from app.sources.arxiv import ArxivSource
@@ -645,6 +646,7 @@ def _assemble_events(
     history_links: dict[int, str] | None = None,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str, Any]]:
     known = [Event.model_validate(payload) for payload in known_events or []]
+    publishers = load_publishers()
     merge_info: dict[str, Any] = {"linked_events": 0, "absorbed_event_ids": [], "history_linked_by_embedding": 0}
     absorbed: set[str] = set()
     matched_ids: set[str] = set()
@@ -695,19 +697,24 @@ def _assemble_events(
         # existed may still carry host-level domains, and independent counting must
         # not treat news.example.com and blog.example.com as two publishers.
         domains = sorted({registrable_domain(domain) for domain in domains if domain})
-        score = min(1.0, primary.importance_score * 0.8 + min(len(domains), 4) * 0.05)
+        # Ownership grouping is the counting unit: two domains of one company are
+        # corroboration of a different kind than two independent publishers.
+        owners = publishers.owners_for(domains)
+        score = min(1.0, primary.importance_score * 0.8 + min(len(owners), 4) * 0.05)
         event = Event(
             id=event_id,
             title=primary.title,
             summary=primary.summary,
             category=primary.category,
             article_ids=member_ids,
-            source_count=len(domains),
+            source_count=len(owners),
             source_domains=domains,
+            source_owners=owners,
             importance_score=score,
             first_seen=first_seen,
             last_seen=last_seen,
-            reasons=primary.reasons + (["multiple_independent_domains"] if len(domains) > 1 else []),
+            reasons=primary.reasons
+            + (["multiple_independent_publishers"] if len(owners) > 1 else []),
         )
         events.append(event.model_dump(mode="json"))
         for article in group:
@@ -1024,6 +1031,13 @@ async def cluster_node(state: RadarState) -> dict[str, Any]:
         stats["llm"] = _merge_llm_metrics(deepcopy(stats.get("llm") or _new_llm_metrics()), metrics)
     stats["events"] = len(events)
     stats["unique_publisher_domains"] = len({domain for event in events for domain in event["source_domains"]})
+    stats["unique_publishers"] = len(
+        {
+            owner
+            for event in events
+            for owner in (event.get("source_owners") or event.get("source_domains") or [])
+        }
+    )
     stats["events_linked_to_history"] = merge_info["linked_events"]
     stats["absorbed_event_ids"] = merge_info["absorbed_event_ids"]
     stats["semantic"] = info

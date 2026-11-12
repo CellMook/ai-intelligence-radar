@@ -1,0 +1,62 @@
+# Publisher ownership map: group registrable domains controlled by one organization.
+#
+# Lookup happens after the PSL resolver, so entries must be registrable domains
+# (eTLD+1). Subdomains never need their own entry: news.google.com -> google.com.
+# Domains not listed here count as one independent publisher each.
+#
+# Keep platform domains out of corporate groups when the platform hosts independent
+# publishers. github.com, arxiv.org and reddit.com are distribution platforms, not
+# the publisher identity of every item they carry. A corporate blog on its own
+# registrable domain (for example github.blog) can still be grouped.
+#
+# This starter map covers common AI vendors. It is a set of operator-recorded
+# facts, not verified entity resolution; extend it for the sources you follow.
+owners:
+  Google:
+    - google.com
+    - googleblog.com
+    - blog.google
+    - ai.google
+    - research.google
+    - deepmind.com
+  Microsoft:
+    - microsoft.com
+    - microsoftresearch.com
+    - azure.com
+    - github.blog
+  Meta:
+    - meta.com
+    - fb.com
+  Amazon:
+    - amazon.com
+    - amazon.science
+  Apple:
+    - apple.com
+  NVIDIA:
+    - nvidia.com
+  OpenAI:
+    - openai.com
+  Anthropic:
+    - anthropic.com
+  Hugging Face:
+    - huggingface.co
+  Mistral AI:
+    - mistral.ai
+  Cohere:
+    - cohere.com
+  xAI:
+    - x.ai
+  DeepSeek:
+    - deepseek.com
+  Alibaba:
+    - alibaba.com
+    - alibabacloud.com
+    - qwen.ai
+    - modelscope.cn
+  Tencent:
+    - tencent.com
+  Baidu:
+    - baidu.com
+  ByteDance:
+    - bytedance.com
+    - volcengine.com

@@ -109,6 +109,7 @@ async def test_graph_end_to_end_offline(offline_env, monkeypatch):
     assert stats["events"] == 1
     assert stats["analysis_reused"] == 0
     assert stats["unique_publisher_domains"] == 2
+    assert stats["unique_publishers"] == 2
     assert stats["brief_events"] == 1
     assert stats["brief_commentary_source"] == "rule_based"
 
@@ -117,6 +118,7 @@ async def test_graph_end_to_end_offline(offline_env, monkeypatch):
     event = db.list_events()[0]
     assert sorted(event["article_ids"]) == ["a1", "a2"]
     assert event["source_count"] == 2
+    assert event["source_owners"] == ["example.com", "example.net"]
 
     brief = db.get_latest_brief()
     assert brief is not None
