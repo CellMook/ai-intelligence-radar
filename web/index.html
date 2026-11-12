@@ -82,12 +82,13 @@
 
         <div v-if="!visibleEvents.length" class="empty">没有匹配的事件。跑一次 <code>airadar run</code> 后再看。</div>
 
-        <div v-for="group in groupedEvents" :key="group.day" class="daygroup">
-          <h2 class="day">{{ group.day }} <span class="muted">· {{ group.items.length }} 个事件</span></h2>
+        <div v-for="group in groupedEvents" :key="group.flat ? 'flat-' + group.items[0].id : group.day" class="daygroup">
+          <h2 v-if="!group.flat" class="day">{{ group.day }} <span class="muted">· {{ group.items.length }} 个事件</span></h2>
           <article v-for="ev in group.items" :key="ev.id" class="event">
             <div class="ev-head">
               <h3>{{ ev.title || '（无标题）' }}</h3>
               <div class="chips">
+                <span v-if="group.flat" class="chip dim">{{ group.day }}</span>
                 <span class="chip cat">{{ ev.category }}</span>
                 <span class="chip" :class="ev.source_count > 1 ? 'ok' : 'dim'">
                   独立发布方 {{ ev.source_count }}

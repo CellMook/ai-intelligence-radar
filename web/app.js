@@ -335,11 +335,19 @@ createApp({
       );
     });
 
+    const eventDay = (event) => String(event.last_seen || "").slice(0, 10) || "未知日期";
+
     const groupedEvents = computed(() => {
+      if (sortBy.value !== "recent") {
+        // Importance mode is a flat global ranking: grouping by day there scrambles
+        // the date headers out of order and pulls far-apart events under one header.
+        // Each card shows its own date chip instead.
+        return visibleEvents.value.map((event) => ({ day: eventDay(event), items: [event], flat: true }));
+      }
       const groups = [];
       const index = new Map();
       for (const event of visibleEvents.value) {
-        const day = String(event.last_seen || "").slice(0, 10) || "未知日期";
+        const day = eventDay(event);
         if (!index.has(day)) {
           index.set(day, { day, items: [] });
           groups.push(index.get(day));

@@ -79,6 +79,30 @@ ok("alert strip consistent with unfinished runs", $$(".alerts .alert").length <=
 ok("events rendered", $$(".event").length > 0, `${$$(".event").length} 个事件卡`);
 ok("timeline grouped by day", $$(".daygroup").length > 0, `${$$(".daygroup").length} 天`);
 ok("event chips show independent publishers", text(".event .chips").includes("独立发布方"));
+
+// Importance mode must render as a flat ranking: no day headers, dates on cards.
+{
+  const selects = $$("select");
+  const sortEl = selects.find((s) => [...s.options].some((o) => o.value === "importance"));
+  sortEl.value = "importance";
+  sortEl.dispatchEvent(new window.Event("change"));
+  await settle(150);
+  ok("importance mode has no day headers", $$(".daygroup h2.day").length === 0);
+  const importances = $$(".event .chip")
+    .map((chip) => /重要性 ([0-9.]+)/.exec(chip.textContent)?.[1])
+    .filter(Boolean)
+    .map(Number);
+  ok(
+    "importance mode renders a descending ranking",
+    importances.length > 5 && importances.every((value, i) => i === 0 || value <= importances[i - 1]),
+    `${importances.length} 张卡`
+  );
+  ok("importance cards carry a date chip", /\d{4}-\d{2}-\d{2}/.test(text(".event .chips")));
+  sortEl.value = "recent";
+  sortEl.dispatchEvent(new window.Event("change"));
+  await settle(150);
+  ok("recent mode regroups by day", $$(".daygroup h2.day").length > 0, `${$$(".daygroup h2.day").length} 天`);
+}
 ok("evidence chain available", $$("details").length > 0, `${$$("details").length} 个可展开证据链`);
 
 // SSE auto-refresh: the chip appears once the stream from /api/v1/stream connects.
