@@ -51,6 +51,7 @@ class RSSSource(BaseSource):
         ssrf_guard: bool = True,
         limiter: HostRateLimiter | None = None,
         fallback_urls: Sequence[str] | None = None,
+        redirect_override: str | None = None,
     ) -> None:
         self.source_id = source_id
         self.source_name = source_name
@@ -62,13 +63,18 @@ class RSSSource(BaseSource):
         self.ssrf_guard = ssrf_guard
         self.limiter = limiter or get_host_limiter()
         self.fallback_urls: list[str] = list(dict.fromkeys(u.strip() for u in fallback_urls or [] if u.strip()))
-        # Final URL the last successful fetch actually read from (after redirects).
-        # Only set once a fetch succeeds; the collect node learns redirects from it.
+        # Address learned from a previous run's successful redirect (feed_overrides
+        # table); tried before the configured URL while the primary keeps redirecting.
+        self.redirect_override = redirect_override
+        # What the last successful fetch actually read from, for the collect node
+        # to learn (or forget) redirects. Only set once a fetch succeeds.
+        self.last_used_url: str | None = None
         self.last_final_url: str | None = None
 
     def _candidate_urls(self) -> list[str]:
-        """Primary URL first, then configured fallbacks, deduplicated."""
-        return list(dict.fromkeys([self.url, *self.fallback_urls]))
+        """Learned redirect target first, then primary, then fallbacks; deduplicated."""
+        front = [self.redirect_override] if self.redirect_override else []
+        return list(dict.fromkeys([*front, self.url, *self.fallback_urls]))
 
     async def _fetch_first_available(self, client: httpx.AsyncClient) -> httpx.Response:
         """Try each configured URL in order; use the first that answers.
@@ -81,7 +87,7 @@ class RSSSource(BaseSource):
         candidates = self._candidate_urls()
         if len(candidates) == 1:
             response, final_url = await self._get_feed(client, candidates[0])
-            self.last_final_url = final_url
+            self.last_used_url, self.last_final_url = candidates[0], final_url
             return response
 
         failures: list[str] = []
@@ -91,7 +97,7 @@ class RSSSource(BaseSource):
             except (httpx.HTTPError, UnsafeURL) as exc:
                 failures.append(f"{candidate} [{type(exc).__name__}]")
                 continue
-            self.last_final_url = final_url
+            self.last_used_url, self.last_final_url = candidate, final_url
             return response
         raise FeedUnavailable(f"all feed URLs failed for {self.source_id}: {'; '.join(failures)}")
 

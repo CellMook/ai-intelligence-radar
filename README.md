@@ -126,6 +126,17 @@ rss:
 
 The primary URL is always tried first, so a healthy feed never touches the mirrors. A fallback that passes the SSRF guard is fetched normally; a private or non-HTTP fallback is rejected per candidate before any request, same as a redirect. Only when every URL fails is the source recorded as an error (the message lists each attempted URL and why it failed). Article identity stays keyed to the configured `url` — collecting through a mirror does not create duplicate events. A `fallback_urls` value that is not a list is recorded as a `config` error and the source runs without fallbacks.
 
+### Redirect self-healing
+
+When a configured feed URL answers *successfully but via a redirect*, the final address is stored in a `feed_overrides` table and tried first on later runs, so a feed that moved permanently stops paying its redirect chain on every request. The rules are deliberately narrow:
+
+- Only a success that **started at the configured URL** teaches anything — a fetch served by a fallback URL changes nothing, and a failed run writes nothing.
+- The override applies only while the config still lists the URL that was current when the redirect was observed; edit the feed URL and the learned state is inert.
+- If the configured URL answers directly again, the override is forgotten automatically.
+- `airadar sources --reset` (and `POST /api/v1/sources/reset`) clears learned redirects together with the health counters, so an operator can always force a fresh start.
+
+The CLI and the dashboard show which source is currently fetched from a learned address (`redirect_override` in `GET /api/v1/sources/health`).
+
 ### Source health and backoff
 
 Every fetch outcome is recorded per source id (successes, failures, consecutive failures, last error, last/average latency, articles collected). After `SOURCE_BACKOFF_AFTER_FAILURES` consecutive failures the collect node skips that source until `SOURCE_BACKOFF_SECONDS` have passed, which keeps a feed that is blocked or dead on your network from costing a full timeout on every run:

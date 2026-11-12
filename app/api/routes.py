@@ -220,10 +220,12 @@ async def approve_run(run_id: str, request: Request, decision: ApprovalDecision 
 def sources_health():
     """Per-source counters plus the backoff decision the collect node will apply."""
     settings = get_settings()
+    database = _db()
     report = health_report(
-        _db().get_source_health(),
+        database.get_source_health(),
         after_failures=settings.source_backoff_after_failures,
         backoff_seconds=settings.source_backoff_seconds,
+        overrides=database.get_feed_overrides_map(),
     )
     return {
         "items": report,
@@ -239,8 +241,10 @@ def sources_health():
 
 @router.post("/sources/reset")
 def reset_sources(source_id: str | None = Query(default=None)):
-    """Drop health counters so a repaired source is fetched again on the next run."""
-    removed = _db().reset_source_health(source_id)
+    """Drop health counters (and learned feed redirects) so the next run starts fresh."""
+    database = _db()
+    removed = database.reset_source_health(source_id)
+    database.clear_feed_overrides(source_id)
     if source_id and removed == 0:
         raise HTTPException(status_code=404, detail=f"No health record for source {source_id}")
     return {"reset_sources": removed}

@@ -43,8 +43,13 @@ def health_report(
     after_failures: int,
     backoff_seconds: int,
     now: datetime | None = None,
+    overrides: dict[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
-    """Counters plus a derived status an operator (or the dashboard) can act on."""
+    """Counters plus a derived status an operator (or the dashboard) can act on.
+
+    ``overrides`` maps source id to a learned feed_overrides row, so an operator
+    can see that a feed is being fetched from a self-healed address.
+    """
     now = now or datetime.now(UTC)
     report: list[dict[str, Any]] = []
     for row in rows:
@@ -62,5 +67,7 @@ def health_report(
         entry["retry_in_seconds"] = wait or 0
         entry["backoff_after_failures"] = after_failures
         entry["backoff_seconds"] = backoff_seconds
+        override = (overrides or {}).get(str(row["source_id"]))
+        entry["redirect_override"] = str(override["feed_url"]) if override else None
         report.append(entry)
     return report

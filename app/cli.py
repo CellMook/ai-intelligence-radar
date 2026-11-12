@@ -172,18 +172,22 @@ def sources_command(reset_source: str | None = None, reset_all: bool = False) ->
     database.initialize()
 
     if reset_all:
-        print(f"已清空 {database.reset_source_health()} 条信源健康计数，下一轮全部重试")
+        removed = database.reset_source_health()
+        database.clear_feed_overrides()
+        print(f"已清空 {removed} 条信源健康计数（含学习到的重定向地址），下一轮全部重试")
     elif reset_source:
         removed = database.reset_source_health(reset_source)
         if removed == 0:
             print(f"没有找到信源 {reset_source} 的健康记录")
             return
-        print(f"已清除信源 {reset_source} 的失败计数与退避")
+        database.clear_feed_overrides(reset_source)
+        print(f"已清除信源 {reset_source} 的失败计数、退避与学习到的重定向地址")
 
     report = health_report(
         database.get_source_health(),
         after_failures=settings.source_backoff_after_failures,
         backoff_seconds=settings.source_backoff_seconds,
+        overrides=database.get_feed_overrides_map(),
     )
     if not report:
         print("还没有信源健康记录（先跑一次 airadar run）。")
@@ -198,6 +202,8 @@ def sources_command(reset_source: str | None = None, reset_all: bool = False) ->
         )
         if row["last_error"]:
             print(f"    last_error: {str(row['last_error'])[:120]}")
+        if row.get("redirect_override"):
+            print(f"    redirect_override: 实际按 {row['redirect_override']} 抓取（主地址重定向所学，--reset 清除）")
 
 
 def main() -> None:

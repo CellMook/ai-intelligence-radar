@@ -62,6 +62,26 @@ def load_source_config(path: Path) -> dict[str, Any]:
     return data if isinstance(data, dict) else {}
 
 
+def _learn_redirect_override(database: Database, source: Any, error: str | None) -> None:
+    """Track where the configured primary URL actually leads, for redirect self-healing.
+
+    Only a *successful fetch that started at the configured URL* teaches anything:
+    if it was redirected, the final address becomes the override; if it answered
+    directly again, the learned override is forgotten. A fetch served by a
+    fallback URL proves nothing about the primary and changes nothing.
+    """
+    if error or not hasattr(source, "last_final_url"):
+        return
+    url = getattr(source, "url", None)
+    if url is None or source.last_used_url != url:
+        return
+    final = source.last_final_url
+    if final and final != url:
+        database.upsert_feed_override(source.source_id, url, final)
+    elif final == url:
+        database.clear_feed_overrides(source.source_id)
+
+
 async def collect_node(state: RadarState) -> dict[str, Any]:
     settings = get_settings()
     config = load_source_config(settings.sources_path)
@@ -150,9 +170,25 @@ async def collect_node(state: RadarState) -> dict[str, Any]:
     try:
         await asyncio.to_thread(database.initialize)
         health_rows = await asyncio.to_thread(database.get_source_health_map)
+        override_rows = await asyncio.to_thread(database.get_feed_overrides_map)
     except Exception as exc:  # noqa: BLE001 - health tracking must never block collection
         health_rows = {}
+        override_rows = {}
         errors.append({"source": "health", "error": f"read failed: {type(exc).__name__}: {exc}"})
+
+    # Redirect self-healing: while a configured URL keeps redirecting, fetch the
+    # learned address first. The override only applies while the config still says
+    # what it said when the redirect was observed; edit the URL and it is inert.
+    for source in sources:
+        if not hasattr(source, "redirect_override"):
+            continue
+        override = override_rows.get(source.source_id)
+        if (
+            override
+            and override.get("configured_url") == getattr(source, "url", None)
+            and override.get("feed_url")
+        ):
+            source.redirect_override = str(override["feed_url"])
 
     now = datetime.now(UTC)
     active_sources: list[Any] = []
@@ -218,6 +254,7 @@ async def collect_node(state: RadarState) -> dict[str, Any]:
                 articles=len(fetched),
                 error=error,
             )
+            _learn_redirect_override(database, source, error)
 
     try:
         await asyncio.to_thread(record_health)

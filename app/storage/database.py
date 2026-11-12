@@ -121,6 +121,13 @@ class Database:
                     updated_at TEXT
                 );
 
+                CREATE TABLE IF NOT EXISTS feed_overrides (
+                    source_id TEXT PRIMARY KEY,
+                    configured_url TEXT NOT NULL,
+                    feed_url TEXT NOT NULL,
+                    observed_at TEXT
+                );
+
                 CREATE TABLE IF NOT EXISTS article_vectors (
                     article_id TEXT PRIMARY KEY,
                     model TEXT NOT NULL,
@@ -652,6 +659,41 @@ class Database:
                 cursor = conn.execute("DELETE FROM source_health WHERE source_id = ?", (source_id,))
             else:
                 cursor = conn.execute("DELETE FROM source_health")
+            return cursor.rowcount
+
+    # --- learned feed redirects (self-healing) ---------------------------------
+
+    def upsert_feed_override(self, source_id: str, configured_url: str, feed_url: str) -> None:
+        """Remember that ``configured_url`` now redirects to ``feed_url``.
+
+        The next collect passes try the learned address first, so a feed that
+        moved is not fetched through its redirect chain on every single run.
+        """
+        with self.connection() as conn:
+            conn.execute(
+                """INSERT INTO feed_overrides (source_id, configured_url, feed_url, observed_at)
+                   VALUES (?, ?, ?, ?)
+                   ON CONFLICT(source_id) DO UPDATE SET
+                     configured_url = excluded.configured_url,
+                     feed_url = excluded.feed_url,
+                     observed_at = excluded.observed_at""",
+                (source_id, configured_url, feed_url, datetime.now(UTC).isoformat()),
+            )
+
+    def get_feed_overrides_map(self) -> dict[str, dict[str, Any]]:
+        with self.connection() as conn:
+            rows = conn.execute(
+                "SELECT source_id, configured_url, feed_url, observed_at FROM feed_overrides"
+            ).fetchall()
+        return {str(row["source_id"]): dict(row) for row in rows}
+
+    def clear_feed_overrides(self, source_id: str | None = None) -> int:
+        """Forget learned redirects (all, or just one source). Returns rows removed."""
+        with self.connection() as conn:
+            if source_id:
+                cursor = conn.execute("DELETE FROM feed_overrides WHERE source_id = ?", (source_id,))
+            else:
+                cursor = conn.execute("DELETE FROM feed_overrides")
             return cursor.rowcount
 
     def list_articles(self, limit: int = 50, offset: int = 0) -> list[dict[str, Any]]:

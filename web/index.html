@@ -327,7 +327,7 @@
           <thead><tr><th>信源</th><th>类型</th><th>成功</th><th>失败</th><th>连续</th><th>平均延迟</th><th>状态</th><th>最后错误</th><th></th></tr></thead>
           <tbody>
             <tr v-for="s in sourceHealth" :key="s.source_id">
-              <td class="mono">{{ s.source_id }}</td>
+              <td class="mono">{{ s.source_id }}<div v-if="s.redirect_override" class="muted mono" :title="'主地址重定向自愈：按所学地址抓取，立即重试可清除'">↳ 按 {{ s.redirect_override.slice(0, 46) }}</div></td>
               <td>{{ s.source_type }}</td>
               <td>{{ s.successes }}</td>
               <td>{{ s.failures }}</td>
