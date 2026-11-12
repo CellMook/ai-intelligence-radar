@@ -246,6 +246,34 @@
             <summary>漏合并 {{ evalProduction.missed_links.length }} 对</summary>
             <ul class="reasons"><li v-for="item in evalProduction.missed_links" :key="item">{{ item }}</li></ul>
           </details>
+
+          <h3>跨运行事件接续（历史事件 → 当前运行）</h3>
+          <template v-if="evalCrossRun">
+            <div class="cards">
+              <div class="card"><span class="k">跨侧成对精确率</span><span class="v">{{ fmt(evalCrossMetrics.precision) }}</span><span class="muted">TP {{ evalCrossMetrics.tp }} / FP {{ evalCrossMetrics.fp }}</span></div>
+              <div class="card"><span class="k">跨侧召回率</span><span class="v">{{ fmt(evalCrossMetrics.recall) }}</span><span class="muted">FN {{ evalCrossMetrics.fn }}</span></div>
+              <div class="card"><span class="k">跨侧 F1</span><span class="v">{{ fmt(evalCrossMetrics.f1) }}</span><span class="muted">{{ evalCrossRun.hard_negative_cross_pairs }} 对跨侧困难负例</span></div>
+              <div class="card"><span class="k">切分</span><span class="v">{{ evalCrossRun.history_articles }} → {{ evalCrossRun.current_articles }}</span><span class="muted">历史 {{ evalCrossRun.history_articles }} 篇成 {{ evalCrossRun.history_events }} 个事件，当前 {{ evalCrossRun.current_articles }} 篇接入</span></div>
+            </div>
+            <p class="muted note">
+              历史链接：自动 {{ evalCrossInfo.history_auto_linked || 0 }} 对、模型复核后 {{ evalCrossInfo.history_model_linked || 0 }} 对；
+              历史向量检索 {{ evalCrossInfo.history_vector_index === "sqlite_vec" ? "sqlite-vec KNN" : "JSON 扫描" }}；
+              链接窗口放宽为 {{ (evalCrossInfo.thresholds || {}).link_days || "-" }} 天（评测集是固定快照，EVENT_LINK_DAYS 只属于生产策略）。
+            </p>
+            <details v-if="(evalCrossRun.linked_pairs || []).length">
+              <summary>已正确接续的 {{ evalCrossRun.linked_pairs.length }} 对</summary>
+              <ul class="reasons"><li v-for="item in evalCrossRun.linked_pairs" :key="item">{{ item }}</li></ul>
+            </details>
+            <details v-if="(evalCrossRun.false_merges || []).length">
+              <summary>跨侧误合并 {{ evalCrossRun.false_merges.length }} 对</summary>
+              <ul class="reasons"><li v-for="item in evalCrossRun.false_merges" :key="item">{{ item }}</li></ul>
+            </details>
+            <details v-if="(evalCrossRun.missed_links || []).length">
+              <summary>跨侧漏合并 {{ evalCrossRun.missed_links.length }} 对</summary>
+              <ul class="reasons"><li v-for="item in evalCrossRun.missed_links" :key="item">{{ item }}</li></ul>
+            </details>
+          </template>
+          <p v-else class="muted note">本轮没有跨运行接续测量：没有可用向量，或评测集没有 <code>cross_run</code> 切分。</p>
         </template>
       </section>
 

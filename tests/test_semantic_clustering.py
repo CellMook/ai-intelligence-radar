@@ -67,8 +67,8 @@ def semantic_env(tmp_path, monkeypatch):
     get_settings.cache_clear()
 
 
-def _payload(article_id: str, title: str, domain: str, marker: str) -> dict:
-    return Article(
+def _payload(article_id: str, title: str, domain: str, marker: str, published_at: str | None = None) -> dict:
+    payload = Article(
         id=article_id,
         title=title,
         url=f"https://{domain}/{article_id}",
@@ -80,6 +80,9 @@ def _payload(article_id: str, title: str, domain: str, marker: str) -> dict:
         importance_score=0.6,
         relevance_score=0.6,
     ).model_dump(mode="json")
+    if published_at:
+        payload["published_at"] = published_at
+    return payload
 
 
 def _verdict_model(monkeypatch, verdicts: list[bool]) -> list[str]:
@@ -125,6 +128,14 @@ def test_embedding_text_prefers_summary_over_content():
 
 def test_greedy_pairs_keeps_only_best_partner_per_side():
     assert _greedy_pairs([(0, 1, 0.9), (0, 2, 0.7), (1, 2, 0.95)]) == [(1, 2, 0.95)]
+
+
+def test_greedy_pairs_keeps_both_sides_separate_for_cluster_x_event_pairs():
+    """Cluster indices and stored-event indices are different namespaces: with one
+    shared taken-set, pairing cluster 16 silently cancels a link to event 16."""
+    scores = [(16, 2, 0.96), (14, 16, 0.93)]
+    assert _greedy_pairs(scores) == [(16, 2, 0.96)]
+    assert _greedy_pairs(scores, distinct_sides=True) == [(16, 2, 0.96), (14, 16, 0.93)]
 
 
 def test_parse_link_verdicts_is_lenient_but_defaults_to_no_link():
@@ -354,6 +365,65 @@ async def test_history_link_falls_back_to_json_when_vector_index_is_disabled(sem
     assert second["stats"]["history_linked_by_embedding"] == 1
     assert second["stats"]["semantic"]["history_vector_index"] == "json"
     assert second["events"][0]["id"] == historical_event_id
+
+
+async def test_history_links_survive_index_collision_between_lists(semantic_env):
+    """Stored-event indices and current-cluster indices are different namespaces:
+    linking cluster 0 to stored event 1 must not cancel cluster 1's link to stored
+    event 0 (one shared taken-set used to silently drop such candidates)."""
+    first = await _cluster(
+        [
+            _payload("a1", "Alpha model release", "one.example.com", "alpha", "2026-11-10T00:00:00+00:00"),
+            _payload("a2", "Gamma benchmark results", "two.example.com", "gamma", "2026-11-09T00:00:00+00:00"),
+        ]
+    )
+    assert len(first["events"]) == 2
+    history_event_of = {article["id"]: article["event_id"] for article in first["articles"]}
+    database = Database(get_settings().database_url)
+    database.initialize()
+    database.save_results(
+        first["articles"], first["events"], uuid4().hex[:8], "2026-11-10T00:00:00+00:00", first["stats"], []
+    )
+
+    second = await _cluster(
+        [
+            _payload("b1", "Gamma benchmark: fresh numbers", "three.example.net", "gamma"),
+            _payload("b2", "Alpha model: what changed", "four.example.org", "alpha"),
+        ]
+    )
+    assert second["stats"]["events_linked_to_history"] == 2
+    members = {event["id"]: sorted(event["article_ids"]) for event in second["events"]}
+    assert members[history_event_of["a1"]] == ["a1", "b2"]
+    assert members[history_event_of["a2"]] == ["a2", "b1"]
+
+
+async def test_history_link_survives_within_run_merge(semantic_env):
+    """A current story that first links to a stored event, then merges with siblings,
+    must keep the stored event id after the within-run merge reindexes clusters."""
+    first = await _cluster([_payload("a1", "vLLM ships release", "github.com", "alpha")])
+    historical_event_id = first["events"][0]["id"]
+    database = Database(get_settings().database_url)
+    database.initialize()
+    database.save_results(
+        first["articles"],
+        first["events"],
+        uuid4().hex[:8],
+        "2026-11-10T00:00:00+00:00",
+        first["stats"],
+        [],
+    )
+
+    second = await _cluster(
+        [
+            _payload("b1", "vLLM release lands", "one.example.com", "alpha"),
+            _payload("b2", "vLLM release: what changed", "two.example.net", "alpha"),
+            _payload("b3", "Team ships vLLM release", "three.example.org", "alpha"),
+        ]
+    )
+    assert second["stats"]["events_linked_to_history"] == 1
+    assert len(second["events"]) == 1
+    assert second["events"][0]["id"] == historical_event_id
+    assert sorted(second["events"][0]["article_ids"]) == ["a1", "b1", "b2", "b3"]
 
 
 # ------------------------------------------------ end-to-end with the brief --

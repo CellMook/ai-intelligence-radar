@@ -18,6 +18,7 @@ import hashlib
 import json
 import sys
 import tempfile
+from datetime import UTC, datetime
 from itertools import combinations
 from pathlib import Path
 from typing import Any
@@ -31,7 +32,9 @@ from app.config import get_settings
 from app.embeddings import EmbeddingClient, centroid, embedding_text
 from app.graph.nodes import (
     _all_pairs_above,
+    _assemble_events,
     _compile_keywords,
+    _event_centroids,
     _greedy_pairs,
     _new_llm_metrics,
     _semantic_link,
@@ -176,6 +179,25 @@ def _embed_input(article: Article) -> str:
     return embedding_text(article.title, article.summary, article.content)
 
 
+def _semantic_settings(
+    auto_threshold: float,
+    review_threshold: float,
+    model: str,
+    use_llm: bool,
+    link_days: int | None = None,
+):
+    updates = {
+        "semantic_auto_threshold": auto_threshold,
+        "semantic_review_threshold": review_threshold,
+        "embedding_model": model,
+        # review pairs are what the chat model decides; zero means "do not ask it".
+        "semantic_max_review_pairs": 30 if use_llm else 0,
+    }
+    if link_days is not None:
+        updates["event_link_days"] = link_days
+    return get_settings().model_copy(update=updates)
+
+
 async def semantic_clusters(
     parsed: list[Article],
     vectors: dict[str, list[float]],
@@ -186,15 +208,7 @@ async def semantic_clusters(
     model: str,
 ) -> tuple[list[list[Article]], dict[str, Any]]:
     """Title clusters, then the real semantic pass with one threshold overridden."""
-    settings = get_settings().model_copy(
-        update={
-            "semantic_auto_threshold": auto_threshold,
-            "semantic_review_threshold": review_threshold,
-            "embedding_model": model,
-            # review pairs are what the chat model decides; zero means "do not ask it".
-            "semantic_max_review_pairs": 30 if use_llm else 0,
-        }
-    )
+    settings = _semantic_settings(auto_threshold, review_threshold, model, use_llm)
     clusters = _title_clusters(parsed, title_threshold)
     # Same shape cluster_node builds, so _semantic_link only has to fill in what it observes.
     centroids = [centroid([vectors[article.id] for article in group if article.id in vectors]) for group in clusters]
@@ -251,6 +265,141 @@ async def _semantic_row(
     return row, merged, info
 
 
+# --- cross-run continuity ------------------------------------------------------
+
+
+def _one_in_each(left: str, right: str, left_set: set[str], right_set: set[str]) -> bool:
+    return (left in left_set and right in right_set) or (right in left_set and left in right_set)
+
+
+def cross_run_pairs(dataset: dict[str, Any], history_ids: set[str], current_ids: set[str]) -> set[frozenset[str]]:
+    """Gold pairs whose two articles come from opposite sides of the history/current split."""
+    return {
+        frozenset(pair)
+        for members in (dataset.get("groups") or {}).values()
+        for pair in combinations(members, 2)
+        if _one_in_each(pair[0], pair[1], history_ids, current_ids)
+    }
+
+
+def predicted_cross_run_pairs(
+    events: list[dict[str, Any]], history_ids: set[str], current_ids: set[str]
+) -> set[frozenset[str]]:
+    """Pairs formed when one current cluster is attached to one stored history event."""
+    predicted: set[frozenset[str]] = set()
+    for event in events:
+        members = {str(item) for item in event.get("article_ids") or []}
+        for left in members & history_ids:
+            for right in members & current_ids:
+                predicted.add(frozenset((left, right)))
+    return predicted
+
+
+async def evaluate_cross_run(
+    articles: list[Article],
+    dataset: dict[str, Any],
+    vectors: dict[str, list[float]],
+    title_threshold: float,
+    auto_threshold: float,
+    review_threshold: float,
+    use_llm: bool,
+    model: str,
+) -> dict[str, Any] | None:
+    """Score production's history-linking path: stored events first, current run second."""
+    split = dataset.get("cross_run") or {}
+    history_ids = {str(item) for item in split.get("history") or []}
+    current_ids = {str(item) for item in split.get("current") or []}
+    if not history_ids or not current_ids or not vectors:
+        return None
+
+    by_id = {article.id: article for article in articles}
+    history_articles = [by_id[item] for item in split.get("history") or [] if item in by_id]
+    current_articles = [by_id[item] for item in split.get("current") or [] if item in by_id]
+    if not history_articles or not current_articles:
+        return None
+
+    history_merged, history_info = await semantic_clusters(
+        history_articles, vectors, title_threshold, auto_threshold, review_threshold, use_llm, model
+    )
+    _updated, history_events, _merge_info = _assemble_events(history_merged, known_events=[])
+
+    # The dataset is a frozen snapshot: production's SEMANTIC history-link window
+    # (EVENT_LINK_DAYS) slides past the fixed history articles as real time advances, so
+    # the cross-run measurement widens it and scores link *quality*, not window policy.
+    settings = _semantic_settings(auto_threshold, review_threshold, model, use_llm, link_days=3650)
+    current_clusters = _title_clusters(current_articles, title_threshold)
+    info: dict[str, Any] = {
+        "enabled": True,
+        "clusters_after_title": len(current_clusters),
+        "auto_linked": 0,
+        "reviewed_pairs": 0,
+        "review_band_pairs": 0,
+        "rounds": 0,
+        "model_linked": 0,
+        "model_rejected": 0,
+        "history_auto_linked": 0,
+        "history_model_linked": 0,
+        "vectors_new": 0,
+        "vectors_cached": len(vectors),
+        "decisions": [],
+        "thresholds": {"review": review_threshold, "auto": auto_threshold, "link_days": 3650},
+    }
+    with tempfile.TemporaryDirectory() as tmp:
+        database = Database(f"sqlite:///{Path(tmp) / 'eval-history.db'}")
+        database.initialize()
+        database.save_results(
+            [],
+            history_events,
+            "eval-cross-run",
+            datetime.now(UTC).isoformat(),
+            {"source": "cross-run evaluation", "history_clusters": len(history_merged)},
+            [],
+        )
+        event_vectors = _event_centroids(history_events, vectors)
+        database.upsert_event_vectors(
+            model,
+            event_vectors,
+            {event["id"]: event.get("last_seen") or "" for event in history_events},
+        )
+        merged_current, history_links = await _semantic_link(
+            settings,
+            current_clusters,
+            vectors,
+            history_events,
+            database,
+            _new_llm_metrics(),
+            [],
+            info,
+        )
+        _updated, final_events, merge_info = _assemble_events(
+            merged_current, history_events, history_links
+        )
+
+    predicted = predicted_cross_run_pairs(final_events, history_ids, current_ids)
+    gold = cross_run_pairs(dataset, history_ids, current_ids)
+    hard = {
+        frozenset(pair)
+        for pair in dataset.get("hard_negatives") or []
+        if _one_in_each(str(pair[0]), str(pair[1]), history_ids, current_ids)
+    }
+    titles = {article.id: article.title for article in articles}
+    return {
+        "history_articles": len(history_articles),
+        "current_articles": len(current_articles),
+        "history_events": len(history_events),
+        "history_info": history_info,
+        "info": info,
+        "merge_info": merge_info,
+        "metrics": prf(predicted, gold),
+        "hard_negative_cross_pairs": len(hard),
+        "linked_pairs": [_describe_pair(pair, titles) for pair in sorted(gold & predicted, key=_pair_sort_key)],
+        "false_merges": [
+            _describe_pair(pair, titles) for pair in sorted(hard & predicted, key=_pair_sort_key)
+        ],
+        "missed_links": [_describe_pair(pair, titles) for pair in sorted(gold - predicted, key=_pair_sort_key)],
+    }
+
+
 async def evaluate_clustering(
     articles: list[Article],
     dataset: dict[str, Any],
@@ -302,7 +451,26 @@ async def evaluate_clustering(
             _describe_pair(pair, titles) for pair in sorted(gold - predicted, key=_pair_sort_key)
         ],
     }
-    return {"title_rows": title_rows, "semantic_rows": semantic_rows, "production": production}
+    cross_run = (
+        await evaluate_cross_run(
+            articles,
+            dataset,
+            vectors,
+            settings.title_cluster_threshold,
+            settings.semantic_auto_threshold,
+            review_threshold,
+            use_llm,
+            model,
+        )
+        if vectors
+        else None
+    )
+    return {
+        "title_rows": title_rows,
+        "semantic_rows": semantic_rows,
+        "production": production,
+        "cross_run": cross_run,
+    }
 
 
 def _pair_sort_key(pair: frozenset[str]) -> tuple[str, str]:
@@ -467,6 +635,44 @@ def build_report(
     else:
         lines.append("- 漏掉的同事件对：0 对")
     lines.append("")
+
+    cross = clustering.get("cross_run")
+    lines += ["## 4. 跨运行事件接续（历史事件 → 当前运行）", ""]
+    if not cross:
+        lines += ["（本轮没有可用向量，或 `eval/dataset.yaml` 没有 `cross_run` 切分，故未测量）", ""]
+    else:
+        cm = cross["metrics"]
+        lines += [
+            (
+                f"- 切分：历史 {cross['history_articles']} 篇 → {cross['history_events']} 个事件；"
+                f"当前 {cross['current_articles']} 篇；跨侧必须合并对 {cm['tp'] + cm['fn']} 对"
+            ),
+            (
+                f"- 跨侧成对精确率 **{_fmt(cm['precision'])}**、召回率 **{_fmt(cm['recall'])}**、"
+                f"F1 **{_fmt(cm['f1'])}**（TP {cm['tp']} / FP {cm['fp']} / FN {cm['fn']}）"
+            ),
+            (
+                f"- 历史链接观测：自动 {cross['info']['history_auto_linked']} 对，"
+                f"模型复核后 {cross['info']['history_model_linked']} 对，"
+                f"向量检索 {cross['info'].get('history_vector_index', 'json')}；"
+                f"链接窗口放宽为 {cross['info'].get('thresholds', {}).get('link_days', '-')} 天"
+                "（评测集是固定快照，EVENT_LINK_DAYS 时效窗口只属于生产策略，测的是链接质量本身）"
+            ),
+            "",
+        ]
+        if cross["false_merges"]:
+            lines += [
+                f"- 跨侧误合并（历史事件与当前文章不该合并却被合并，{len(cross['false_merges'])} 对）："
+            ] + [f"  - {item}" for item in cross["false_merges"]]
+        else:
+            lines.append("- 跨侧误合并：0 对")
+        if cross["missed_links"]:
+            lines += [f"- 跨侧漏合并（{len(cross['missed_links'])} 对）："] + [
+                f"  - {item}" for item in cross["missed_links"]
+            ]
+        else:
+            lines.append("- 跨侧漏合并：0 对")
+        lines.append("")
     return "\n".join(lines)
 
 

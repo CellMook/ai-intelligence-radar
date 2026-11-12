@@ -1,5 +1,5 @@
-version: 1
-created: '2026-11-10'
+version: 2
+created: '2026-11-12'
 labeler: agent 逐个判定（依据标题与模型生成的中文摘要），待人工复核
 source_database: sqlite:///./data/radar.db
 criteria: 相关 = LLM/智能体领域情报（基础设施、安全、评测、部署、模型发版）；不相关 = 非 LLM 的 ML（视觉、机器人、临床、VR/HCI）、闲聊、纯营销软文
@@ -39,6 +39,50 @@ articles:
     we find that current Auto Researchers frequently fail to recover key research decisions and their resulting
     artifacts across multiple stages of the research process.'
   summary: 该研究提出AutoHRS框架，评估自动科研代理在AI研究各阶段能否重建人类研究决策与成果。基于152篇ICLR口头论文生成456条轨迹，发现当前自动研究者常难以恢复关键决策及产物。
+  relevance: true
+  group: null
+  origin: real
+- id: 0a786d0440102194a02e
+  title: 'Show HN: You can now train your own LLMs with less memory, on your consumer GPUs'
+  url: https://news.ycombinator.com/item?id=50438889
+  source_id: hackernews:llm
+  source_name: Hacker News · LLM
+  publisher_domain: news.ycombinator.com
+  category: research
+  published_at: '2026-11-10T11:38:51Z'
+  content: '*TL;DR: You can train your own 27B model on a 3090 with 24GB VRAM, though you would have to go through
+    hundreds of billions of tokens for it to be good. I am working on conversion of existing models. Check repos
+    for code and the paper if you are interested in more. I have a 40.4GB Qwen Flash* N*ext GGUF*<p>Hi, I do AI
+    research. I have been working on an optimizer that doesn&#x27;t need the \~16 bytes of VRAM per weight to train
+    a model that AdamW does. I focused on training ternary networks bcs BitNet (Ma et al.) shows they match full
+    precision quality in large scales. The problem is BitNet also keeps the full precision weights during training
+    which means you still need to use the same amount of memory. I got this down from 16 bytes to 1 byte or even
+    less per weight.<p>For you, this means, you can train your own 10-20B parameter models on your consumer GPUs.
+    I fitted 27B model training on a single 24GB 3090 and a 23B model on a 16GB GPU. The trained model costs \~1.6
+    bits per weight (\~6GB at 27B), 10x smaller than 16bit, and 5x smaller than Q8.<p>I have also been working on
+    converting existing models and training them. This is harder and I am still working on it but I have some promising
+    results. I quantized and trained a Qwen3.8 27B though the file I published below has adapters which are about
+    2GBs, pushing the file size to 8GB. I am also making a no-adapter version right now. It scores GSM8K 0.895,
+    the same as full precision, HumanEval 0.84 vs 0.93 and runs on a 12 GB GPU at \~2*3* tok&#x2F;s on my crippled
+    12GB laptop 4080, though this number can heavily be improved with custom kernels, engineering, etc. I will leave
+    it to you guys to help me with that too.<p>I also quantized and trained Qwen Flash Next down to 40.4 GBs including
+    its n-gram table (at 8GB). It largely retains the skills of the network (scores equivalent on GSM8K benchmark,
+    a little behind on HumanEval, I unfortunately don&#x27;t have compute for the larger benchmarks such as TerminalBench2.1
+    but perhaps some of you can help me out) but forgets facts. It mostly works fine if you give it web search as
+    far as my experience goes but this is not strictly measured.<p>I am still doing work on this and I will keep
+    working on it, perhaps even for many years. The code is open for non-commercial use. Check out:<p>The core repo
+    for training: <a href="https:&#x2F;&#x2F;github.com&#x2F;oguzeldereli&#x2F;ttf-ternary" rel="nofollow">https:&#x2F;&#x2F;github.com&#x2F;oguzeldereli&#x2F;ttf-ternary</a><p>The
+    repo for conversion: <a href="https:&#x2F;&#x2F;github.com&#x2F;oguzeldereli&#x2F;ttf-conversion" rel="nofollow">https:&#x2F;&#x2F;github.com&#x2F;oguzeldereli&#x2F;ttf-conversion</a><p>Repo
+    for running models trained by ttf: <a href="https:&#x2F;&#x2F;github.com&#x2F;oguzeldereli&#x2F;ttf-home" rel="nofollow">https:&#x2F;&#x2F;github.com&#x2F;oguzeldereli&#x2F;ttf-home</a><p>GGUF
+    for a converted Qwen 3.8 27B with adapters (around 8 GB): <a href="https:&#x2F;&#x2F;huggingface.co&#x2F;oguzeldereli&#x2F;ttf-Qwen3.8-27B-GGUF"
+    rel="nofollow">https:&#x2F;&#x2F;huggingface.co&#x2F;oguzeldereli&#x2F;ttf-Qwen3.8-27B-GGUF</a><p>GGUF for a
+    converted Qwen 3.8 Flash Next (around 40.4GB): <a href="https:&#x2F;&#x2F;huggingface.co&#x2F;oguzeldereli&#x2F;ttf-Qwen3.8-Flash-Next-GGUF"
+    rel="nofollow">https:&#x2F;&#x2F;huggingface.co&#x2F;oguzeldereli&#x2F;ttf-Qwen3.8-Flash-Next-G...</a><p>GGUF
+    for a converted Qwen 3.8 27B without adapters (around 6 GB): Currently in conversion and will drop soon.<p>I
+    will convert a Qwen 4 27B instance when it drops.<p>Full paper: <a href="https:&#x2F;&#x2F;github.com&#x2F;oguzeldereli&#x2F;ttf-ternary&#x2F;blob&#x2F;main&#x2F;paper&#x2F;ttf_paper1_training.pdf"
+    rel="nofollow">https:&#x2F;&#x2F;github.com&#x2F;oguzeldereli&#x2F;ttf-ternary&#x2F;blob&#x2F;main&#x2F;paper&#x2F;...</a><p>Also,
+    I would appreciate github stars if you like the project.'
+  summary: 作者提出低内存三值网络训练与模型转换方法，将每权重训练显存降至约1字节，可在消费级GPU训练27B模型，模型约1.6 bits/weight；已转换Qwen 27B/Flash Next并开源代码与GGUF，但需大量token且事实记忆下降。
   relevance: true
   group: null
   origin: real
@@ -562,6 +606,33 @@ articles:
   relevance: true
   group: transformers-5-22-mistral-large-4
   origin: real
+- id: 4299e0ecd4bc031d950a
+  title: How Far Does Second-Order Linear Response Predict Quantization Mismatch? Pre-Registered Measurements on
+    Five Language Models
+  url: https://arxiv.org/abs/2611.12634v1
+  source_id: arxiv:cs.CL
+  source_name: arXiv · cs.CL
+  publisher_domain: arxiv.org
+  category: research
+  published_at: '2026-11-09T16:11:49Z'
+  content: Serving systems choose a weight format for each model and deployment. A low-cost screen predicts the
+    resulting KL divergence from the unquantized model's Fisher information using $\tfrac12Δ^\top FΔ$, the expansion
+    underlying Hessian-aware and second-order post-training quantizers. We assess the reliability of this screen
+    in GPU batches with channel-wise int8, per-tensor fp8 and group-wise int4 on Qwen3-8B, Qwen3-4B, OLMo-2-7B,
+    Qwen3-32B and Qwen3-30B-A3B. Relative predictions hold across a 16-fold range of perturbation scales, int4 group
+    sizes and rounding modes, while absolute predictions are heavy-tailed. A trimmed average brings 10 of 12 cells
+    on Qwen3-4B and OLMo-2 within 15% of measured KL. The MoE model exhibits nonquadratic response at small perturbations,
+    with int8 KL scaling as $α^{0.63}$. Computing per-sequence gradients in bf16 can cause fourfold prediction errors.
+    We trace these errors to arithmetic in the lower half of the backward pass and eliminate them by using fp32
+    there. Batch-invariant kernels run at 0.55 times the throughput, while changes in reduction order introduce
+    a floor of 0.17-0.22 nats per sequence. We build a screener with one streamed fp32 Fisher pass, trimmed tensor-block
+    predictions with a band, a flag for aligned tensors and per-layer format allocation. On the unseen Mistral-7B-v0.3
+    family, all six predictions fall within the band, all three KL budgets are met, and vLLM throughput is predicted
+    within 0.4%.
+  summary: 研究评估用Fisher信息二阶响应预测语言模型量化KL偏差的可靠性；在Qwen/OLMo上相对预测稳定但绝对预测重尾，MoE小扰动非二次，bf16梯度误差可经fp32消除，并构建screener在Mistral上预测KL与吞吐。
+  relevance: true
+  group: null
+  origin: real
 - id: 44682f906a1935fb2f7e
   title: 'TrialDesignBench: Benchmarking Language Models for Phase-I Trial Design Against Clinical Knowledge'
   url: https://arxiv.org/abs/2611.12640v1
@@ -614,6 +685,19 @@ articles:
   summary: 该研究提出WorkflowArena基准，用145个跨8领域长程任务评估LLM多智能体系统的可执行工作流编排能力，考察自主委派与交付质量，发现不同模型委派策略差异显著，工作流组织本身影响任务表现。
   relevance: true
   group: workflowarena
+  origin: real
+- id: 48f7230b42e189e3fdf9
+  title: Memory and RAG tools for AI agents, scored
+  url: https://rankings.leffke.com/categories/memory-rag
+  source_id: hackernews:ai-agent
+  source_name: Hacker News · AI agent
+  publisher_domain: rankings.leffke.com
+  category: developer_tool
+  published_at: '2026-11-10T13:08:18Z'
+  content: ''
+  summary: 该材料仅显示 Hacker News 上关于 AI agent 的记忆与 RAG 工具评分标题，正文缺失，无法确认具体工具、评分方法或结论。
+  relevance: true
+  group: null
   origin: real
 - id: 4961e9eba7fb2715a9ab
   title: '2D Gum-Net: Unsupervised Dense Elastic Image Registration via Symmetric Correlation and Spectral Pooling'
@@ -701,6 +785,19 @@ articles:
   relevance: true
   group: null
   origin: real
+- id: 50c44ef5783fc268f7f1
+  title: Compress any LLM 3x in one click,near-lossless,in under 50 MB RAM
+  url: https://neuracryption.com/research
+  source_id: hackernews:llm
+  source_name: Hacker News · LLM
+  publisher_domain: neuracryption.com
+  category: developer_tool
+  published_at: '2026-11-10T13:51:51Z'
+  content: ''
+  summary: 标题称可一键将任意LLM压缩3倍、近乎无损，并在50MB内存内运行；来源为Hacker News LLM，正文缺失，信息有限。
+  relevance: true
+  group: null
+  origin: real
 - id: 55e148b43f04ae38790e
   title: 'Show HN: ApiClay – Turn a Website, Google Sheet or Database into a Paid API'
   url: https://apiclay.com/
@@ -760,6 +857,36 @@ articles:
     This "on-the-line" phenomenon unifies unexpected, isolated observations of persona generalization within a quantitative
     framework for predicting and controlling behavioral transfer.'
   summary: 该研究提出人格泛化的“线上”现象：不同超参数下域内与域外人格率呈近似probit线性关系，且跨模型家族和规模共享；改变可训练层可改变斜率，仅微调后层可保留域内学习并降低域外失准。
+  relevance: true
+  group: null
+  origin: real
+- id: 569c8c06360b9b9069d3
+  title: 'Ask HN: What other tools similar to Alibaba OCR do people use with LLMs?'
+  url: https://news.ycombinator.com/item?id=50439324
+  source_id: hackernews:llm
+  source_name: Hacker News · LLM
+  publisher_domain: news.ycombinator.com
+  category: developer_tool
+  published_at: '2026-11-10T12:23:42Z'
+  content: I&#x27;m asking the question focusing specifically on what I could use&#x2F;download&#x2F;configure right
+    now, not necessarily on any custom written harness you might be using which isn&#x27;t shared and fits your
+    specific workflow.<p>I have been finding Alibaba&#x27;s OCR (https:&#x2F;&#x2F;github.com&#x2F;alibaba&#x2F;open-code-review)
+    very useful and getting good results as part of my own automated flow and at work. However, apart from this
+    project, I haven&#x27;t found anything else out there that gives me some deterministic output so that even when
+    running multiple LLMs on various effort levels I get mostly the same 2-3 high-importance fixes.<p>Jev seemed
+    to be quite a big change and I&#x27;ve noticed some people using it as a decision model alongside a request
+    router - jev decides where a request goes and aims to save you money, but even that doesn&#x27;t seem to hit
+    Hacker News that much, so apart from the few medium articles, I haven&#x27;t seen much more around that.<p>People
+    in the comments seem to build their own harnesses, discuss their own specific tools that might be vibecoded
+    or not (I don&#x27;t mean this in a derogatory way, but rather state it as fact - I have an easier time navigating
+    non-LLM code for the most part).<p>However, I don&#x27;t seem to find a lot of tooling that can be general purpose
+    and added into an existing harness via a skill and have it be invoked as such or as an MCP&#x2F;plugin&#x2F;whatever
+    else. Not that it makes it to this page at least.<p>So to repeat the question - is there anything that you use
+    that is available out there that helps your workflow, gets you better results in terms of lowering resource
+    usage, costs and&#x2F;or quality?<p>On the other hand, if there really isn&#x27;t anything out there or it&#x27;s
+    slim pickings, what made you build your own tool, how did you start the process and how have you measured its
+    impact upon the previously mentioned metrics?
+  summary: 该 Hacker News 提问讨论除 Alibaba open-code-review 外，还有哪些可下载、可配置、能接入现有 LLM 工作流的通用工具，以提供确定性输出、降低成本并提升质量；同时询问若工具稀缺，用户如何自建工具并衡量影响。
   relevance: true
   group: null
   origin: real
@@ -1142,6 +1269,75 @@ articles:
   relevance: true
   group: null
   origin: real
+- id: 7a4eb01e13104228e143
+  title: 'Show HN: pvewarden – let an AI agent patch Proxmox VMs without giving it a shell'
+  url: https://github.com/matousfiser/pvewarden
+  source_id: hackernews:ai-agent
+  source_name: Hacker News · AI agent
+  publisher_domain: github.com
+  category: developer_tool
+  published_at: '2026-11-10T13:33:23Z'
+  content: ''
+  summary: 该材料仅显示 Hacker News 上名为 pvewarden 的项目，声称允许 AI agent 在不提供 shell 的情况下修补 Proxmox 虚拟机。正文为空，信息有限，可能属于面向虚拟化运维的开发者工具。
+  relevance: true
+  group: null
+  origin: real
+- id: 83e5fad233207584b56c
+  title: 'MaxIM: Maximally Informative Incremental Summarization via Reinforcement Learning'
+  url: https://arxiv.org/abs/2611.12825v1
+  source_id: arxiv:cs.AI
+  source_name: arXiv · cs.AI
+  publisher_domain: arxiv.org
+  category: research
+  published_at: '2026-11-09T18:25:42Z'
+  content: AI systems must often maintain bounded memory of unbounded interaction histories. However, optimizing
+    the memory representation, and its updates, for downstream task utility is difficult for standard reinforcement
+    learning (RL) due to severe credit assignment bottlenecks induced by sparse, delayed rewards. We introduce MaxIM
+    (Maximally Informative Incremental Memory), a framework that formulates incremental summarization as a capacity-constrained,
+    information-theoretic reward-shaping problem. Grounded in value suboptimality bounds, we show that bounding
+    sequential information loss motivates maximizing the predictive log-likelihood of future, task-relevant targets,
+    a variational lower bound on predictive sufficiency. We introduce a recursive consistency condition to ensure
+    summaries are grounded by maximizing mutual information (MI) with the observed history. We mitigate credit assignment
+    issues with a parameterized asymmetric critic that computes step-wise variational MI bounds for dense reward
+    shaping. Empirical evaluation on long-horizon scientific reading and multi-turn dialogue benchmarks shows that
+    MaxIM outperforms RL, supervised fine-tuning, and prompt-focused baselines on factual grounding, comprehensive
+    autorater metrics, and downstream task utility across strict token budgets and extended horizons, without the
+    need for expensive human preference labels.
+  summary: 该研究提出MaxIM框架，将增量摘要建模为容量受限的信息论奖励塑形问题，通过最大化未来任务相关目标的预测对数似然与历史互信息，缓解RL信用分配瓶颈。实验显示其在长程阅读和多轮对话中优于RL、SFT和提示基线。
+  relevance: true
+  group: null
+  origin: real
+- id: 86931f483996b8eb0fd7
+  title: 'Show HN: Simstim – local call transcription on Mac into .md files'
+  url: https://github.com/pgrekovich/simstim
+  source_id: hackernews:llm
+  source_name: Hacker News · LLM
+  publisher_domain: github.com
+  category: developer_tool
+  published_at: '2026-11-10T12:56:17Z'
+  content: 'Hey there HN!<p>Simstim is a local-first and privacy-focused call transcription app for Mac. It records
+    your mic and system audio (no bot joining calls) and transcribes everything on your machine. No account, no
+    telemetry, audio never leaves your machine and all your data is in plain .md files (Obsidian native btw). Your
+    AI subscription, free forever, MIT.<p>I built it because I used to use Granola, and it was super annoying that
+    I couldn&#x27;t export my transcripts in some convenient manner. I needed an account and a subscription for
+    doing basic things. And all my data was locked inside.<p>I started looking for alternatives, and it drove me
+    mad - &quot;privacy-focused&quot; apps require me to create an account and log in, and &quot;local-first&quot;
+    apps store my data in a proprietary format and ask for money for export.<p>I just wanted to read my transcripts
+    in any normal editor or Obsidian and use my existing Claude workflow (and subscription) to process my transcripts.
+    If I wanna share it, I can send a file or use a gist, you know.<p>That&#x27;s why I built Simstim, and it has
+    all these features, and a bit more. But I&#x27;m trying to prevent feature bloat, so don&#x27;t expect more
+    fancy stuff there. In the end you can use your current Claude or Codex to do any stuff, like generate a .pdf
+    from a transcript or share it via link.<p>Summaries are optional, so if you wanna fly under the radar you can
+    turn it off, and use your local llm on the files. But if you want: Claude &amp; ChatGPT via your own subscription,
+    or OpenAI, Anthropic and OpenRouter API keys are supported. Settings are in a TOML file, so you can keep it
+    in your dotfiles.<p>Under the hood it is Rust &amp; Tauri. Parakeet for live text during the call, Whisper does
+    a second pass after you stop. Models download on first run, around 1.5 GB.<p>Apple Silicon &amp; macOS 14.2+
+    only.<p>I&#x27;ll be around in the comments if you wanna ask something. See ya!'
+  summary: Simstim 是一款面向 Mac 的本地优先通话转录工具，录制麦克风与系统音频，使用 Parakeet 和 Whisper 在本地生成 Markdown 转录文件，支持 Obsidian、本地 LLM
+    及 Claude/ChatGPT/API 处理，强调隐私、无账号和 MIT 开源。
+  relevance: true
+  group: null
+  origin: real
 - id: 8ca6ec61fbaed64bf84e
   title: '$Σ$-LeWM: Learning World Models via S-Information for Robot Control'
   url: https://arxiv.org/abs/2611.12732v1
@@ -1186,6 +1382,27 @@ articles:
   summary: 该材料介绍一个面向AI agent的控制层工具，提供身份、策略、敏感密钥保管、操作审计和错误动作撤销能力，用于约束agent行为并追踪业务影响。项目为个人Show HN展示，尚未融资。
   relevance: true
   group: null
+  origin: real
+- id: 8e6ca94fad7f5139b0e7
+  title: langgraph-sdk==0.4.14
+  url: https://github.com/langchain-ai/langgraph/releases/tag/sdk%3D%3D0.4.14
+  source_id: github:langchain-ai/langgraph
+  source_name: GitHub · langchain-ai/langgraph
+  publisher_domain: github.com
+  category: developer_tool
+  published_at: '2026-11-06T03:03:34Z'
+  content: 'Changes since sdk==0.4.13
+
+
+    * release(sdk-py): 0.4.14 (#9610)
+
+    * feat(sdk-py): add strict_resume to runs.create, stream and wait (#9599)
+
+    * feat(sdk-py): add tools and lifecycle to StreamMode (#9601)'
+  summary: LangGraph Python SDK 发布 0.4.14 版本，新增 runs.create、stream 和 wait 的 strict_resume 参数，并在 StreamMode 中增加 tools
+    与 lifecycle 支持。
+  relevance: true
+  group: langgraph-sdk-0-4-14
   origin: real
 - id: 8e8bd183db113ea756ff
   title: 'Show HN: Pizza Bot – An inbox for AI agents that work in the background'
@@ -1325,6 +1542,33 @@ articles:
   relevance: false
   group: null
   origin: real
+- id: 9677514cd087a98ea784
+  title: 'Show HN: A linear model is an embedding table: using VW as transformer memory'
+  url: https://liminalplanes.com/blog/vw
+  source_id: hackernews:llm
+  source_name: Hacker News · LLM
+  publisher_domain: liminalplanes.com
+  category: research
+  published_at: '2026-11-10T12:08:45Z'
+  content: Small-scale experiment on external knowledge for LLM training &amp; inference.
+  summary: 该材料介绍一项小规模实验，提出将线性模型视为嵌入表，并尝试用VW作为Transformer记忆，以支持LLM训练与推理中的外部知识。
+  relevance: true
+  group: null
+  origin: real
+- id: 9a8b04a1f050ac10fe56
+  title: 'Show HN: Cosh – An open-source AI agent orchestrator'
+  url: https://github.com/DiegoZaluski/co-sh
+  source_id: hackernews:ai-agent
+  source_name: Hacker News · AI agent
+  publisher_domain: github.com
+  category: developer_tool
+  published_at: '2026-11-10T12:05:13Z'
+  content: Cosh is an open-source AI agent built in Rust that brings together multiple agents like Codex and Goose
+    in a unified environment for orchestration and collaboration.
+  summary: Cosh 是一个用 Rust 编写的开源 AI agent 编排器，可在统一环境中整合 Codex、Goose 等多个 agent，支持编排与协作。
+  relevance: true
+  group: null
+  origin: real
 - id: 9ce8d184276f97c3c9d6
   title: 'Fairness in Explainable AI Narratives: Decomposing Social Disparities in LLM-Generated Explanations'
   url: https://arxiv.org/abs/2611.12592v1
@@ -1354,6 +1598,44 @@ articles:
   relevance: true
   group: null
   origin: real
+- id: 9f086ed5970d62ab6b28
+  title: 'Show HN: Relinos – A Hacker''s Web Browser – Any Site to API (Open-Source)'
+  url: https://github.com/realsirjoe/relinos
+  source_id: hackernews:llm
+  source_name: Hacker News · LLM
+  publisher_domain: github.com
+  category: developer_tool
+  published_at: '2026-11-10T13:49:15Z'
+  content: "Hey HN,<p>I made Relinos, an open-source programmable browser that lets you turn websites into reusable\
+    \ APIs.<p>The idea is to make browser interactions and extractions easy to create, export, and share. I&#x27;d\
+    \ like to build a community of shared website automations that anyone can understand and maintain.<p>Isn&#x27;t\
+    \ this just Playwright?\nNo, Relinos runs locally and exposes a language-agnostic REST API. It handles much\
+    \ of the underlying complexity and common problems for you. This includes:<p>- Site actions ( click, type, scroll,\
+    \ ... ) with visual debug files<p>- Concurrency for rendered ( chromium ) and simple http requests<p>- Built-in\
+    \ caching of request results<p>- Per Request proxies<p>- Passes Cloudflare and reCAPTCHA v3<p>- Html to Markdown<p>-\
+    \ Html to JSON with xpathschema format<p>- Reusable routines with parameters and extractions<p>A Google Search\
+    \ automation that opens Google, enters a query, handles pagination and extracts structured data can be defined\
+    \ in just 24 lines of JSON.<p><pre><code>  {\n      &quot;url&quot;: &quot;https:&#x2F;&#x2F;www.google.com&quot;,\n\
+    \      &quot;render&quot;: true,\n      &quot;actions&quot;: [\n          [&quot;actionWaitForAndSelect&quot;,\
+    \ &quot;&#x2F;&#x2F;textarea[@name=&#x27;q&#x27;]&quot;, &quot;1&quot;],\n          [&quot;actionType&quot;,&quot;your\
+    \ search term&quot;,&quot;&quot;],\n          [&quot;actionSleep&quot;, &quot;1&quot;, &quot;&quot;],\n    \
+    \      [&quot;actionKeyboardEnter&quot;, &quot;&quot;, &quot;&quot;],\n          [&quot;actionSleep&quot;, &quot;2&quot;,\
+    \ &quot;&quot;]\n      ],\n      &quot;pagination&quot;: [&quot;&#x2F;&#x2F;*[@id=&#x27;pnnext&#x27;]&quot;,\
+    \ &quot;2&quot;],\n      &quot;cache&quot;: &quot;1d&quot;,\n      &quot;format&quot;: &quot;json&quot;,\n \
+    \     &quot;extraction&quot;: {\n          &quot;results&quot;: {\n          &quot;$xpath&quot;: &quot;&#x2F;&#x2F;div[contains(@class,\
+    \ &#x27;MjjYud&#x27;)]&quot;,\n          &quot;$list&quot;: true,\n          &quot;title&quot;: { &quot;$xpath&quot;:\
+    \ &quot;.&#x2F;&#x2F;h3[contains(@class, &#x27;LC20lb MBeuO DKV0Md&#x27;)]&quot; },\n          &quot;url&quot;:\
+    \ { &quot;$xpath&quot;: &quot;.&#x2F;&#x2F;a[contains(@class, &#x27;zReHs&#x27;)]&#x2F;@href&quot; },\n    \
+    \      &quot;site&quot;: { &quot;$xpath&quot;: &quot;.&#x2F;&#x2F;span[contains(@class, &#x27;VuuXrf&#x27;)]&quot;\
+    \ },\n          &quot;snippet&quot;: { &quot;$xpath&quot;: &quot;.&#x2F;&#x2F;div[contains(@data-snf, &#x27;nke7rc&#x27;)]&quot;\
+    \ }\n          }\n      }\n  }\n</code></pre>\nWe can make this routine easy to reuse by parametrizing and saving\
+    \ it.<p>The vision: Make the web programmable: imagine being able to use any website as an API, whether in your\
+    \ own applications or for an LLM.<p>I would love to hear your thoughts and feedback. Where should I focus my\
+    \ efforts next to support your use cases? \nSergio"
+  summary: Relinos 是开源可编程浏览器，可在本地将任意网站通过 JSON 定义的动作、分页和 XPath 提取转为可复用 REST API，支持缓存、代理、并发及常见反爬处理，面向开发者与 LLM 自动化。
+  relevance: true
+  group: null
+  origin: real
 - id: 9fa1f89b9480566f3fa6
   title: 'More Than Just Style: Benchmarking Personality Influence in Large Language Models'
   url: https://arxiv.org/abs/2611.12392v1
@@ -1374,6 +1656,19 @@ articles:
     an observable influence on LLM task performance, highlighting the need for greater attention to these characteristics
     and potential applications. Training code and SPACE benchmark specifications are available at https://github.com/Niklauseik/SPACE-training.
   summary: 该研究提出SPACE基准，通过控制协议与人格、能力、情境任务数据集，区分LLM内部人格倾向与指令及能力影响。实验显示提示可改变风格，但人格倾向持久且影响任务表现，并公开代码与规格。
+  relevance: true
+  group: null
+  origin: real
+- id: a00ce20ebc82e7ee497c
+  title: Serving open-weight models at scale with vLLM
+  url: https://ngrok.com/blog/vllm
+  source_id: hackernews:llm
+  source_name: Hacker News · LLM
+  publisher_domain: ngrok.com
+  category: developer_tool
+  published_at: '2026-11-10T12:27:12Z'
+  content: ''
+  summary: 该材料标题涉及使用 vLLM 大规模服务开放权重模型，可能关注开源模型推理部署与扩展能力。由于正文为空，信息有限，仅能判断其与 LLM 推理服务工具相关。
   relevance: true
   group: null
   origin: real
@@ -1403,6 +1698,32 @@ articles:
     on deep search. Agentic-OPD recasts a finished RL run as a reusable pool of policies and establishes post-RL
     capability recovery as a stage orthogonal to improvements in the RL algorithm itself.'
   summary: 论文提出Agentic-OPD，利用RL训练中保存的多个检查点作为教师池，通过在线蒸馏恢复被最佳验证检查点遗忘的智能体能力；用HCN选教师、LAD限制蒸馏范围，在24个基准上最高提升7.4分。
+  relevance: true
+  group: null
+  origin: real
+- id: a4c01301a06570456f77
+  title: 'HiVe-Mem: Interleaving Horizontal Memory Expansion and Vertical Evidence Composition for Multimodal Agents'
+  url: https://arxiv.org/abs/2611.12872v1
+  source_id: arxiv:cs.AI
+  source_name: arXiv · cs.AI
+  publisher_domain: arxiv.org
+  category: research
+  published_at: '2026-11-09T18:57:00Z'
+  content: As multimodal agents accumulate increasingly long interaction histories, effectively retrieving and utilizing
+    past information becomes critical for long-term interaction. Existing memory systems typically rely on semantic
+    retrieval over compressed memories and expose predefined representations, which may miss relevant memories and
+    overlook heterogeneous evidence needs across queries. We introduce \textbf{\hivemem}, a multimodal memory framework
+    that interleaves \textbf{\textsc{H}}or\textbf{\textsc{i}}zontal Memory Expansion with \textbf{\textsc{Ve}}rtical
+    Evidence Composition. For horizontal memory expansion, \hivemem organizes memory episodes into a relational
+    graph using textual and visual anchors, expanding semantically retrieved seeds with related neighbors to recover
+    complementary information. For vertical evidence composition, each retrieved memory retains multiple evidence
+    forms, including compact summaries, captions, grounded visual views, raw images, and interaction history. A
+    lightweight trainable selector independently composes an evidence subset for each retrieved memory, enabling
+    query-adaptive utilization of heterogeneous multimodal information. This two-dimensional design jointly broadens
+    memory coverage and adapts the evidence contributed by individual memories. Experiments across three multimodal
+    memory benchmarks show that \hivemem consistently improves task performance across base models while reducing
+    token consumption by about 90\% compared with the most efficient competing multimodal baselines.
+  summary: HiVe-Mem提出面向多模态智能体的记忆框架，通过横向记忆扩展和纵向证据组合，从关系图中扩展相关记忆，并为每条记忆自适应选择摘要、图像、历史等证据，在三个基准上提升性能并降低约90% token消耗。
   relevance: true
   group: null
   origin: real
@@ -1807,6 +2128,19 @@ articles:
   relevance: false
   group: null
   origin: real
+- id: c000e515dbc1ae3235af
+  title: Music For Robots – 26 unquantized acoustic tracks for multimodal LLM evaluation
+  url: https://github.com/luchtan-GIT/m4r-data
+  source_id: hackernews:llm
+  source_name: Hacker News · LLM
+  publisher_domain: github.com
+  category: research
+  published_at: '2026-11-10T11:26:42Z'
+  content: ''
+  summary: 标题显示一个名为 Music For Robots 的资源，包含26首未量化声学音轨，用于多模态大语言模型评估；正文为空，信息有限。
+  relevance: true
+  group: null
+  origin: real
 - id: c4f5c87ba1ed522e2fc0
   title: v0.31.0
   url: https://github.com/vllm-project/vllm/releases/tag/v0.31.0
@@ -2070,7 +2404,7 @@ articles:
     </ul>'
   summary: LangGraph CLI 发布 0.4.42 版本，新增 deploy metrics 命令，并升级 filelock 与 langgraph-api 依赖以修复安全问题。
   relevance: true
-  group: null
+  group: langgraph-cli-0-4-42
   origin: real
 - id: d13f92d618dd071028c1
   title: 'dNaViT: Discrete Codes are General-Purpose Visual Representations'
@@ -2096,6 +2430,50 @@ articles:
     native multimodal methodology.'
   summary: dNaViT提出离散原生分辨率视觉Transformer，用冻结编码器、残差调制和分组乘积量化生成离散视觉token，统一视觉理解、生成与编辑，并在多基准上达到或超过基线，显示离散码可作通用视觉表示。
   relevance: false
+  group: null
+  origin: real
+- id: d1c479ae9bde661de2cc
+  title: langgraph==1.2.20
+  url: https://github.com/langchain-ai/langgraph/releases/tag/1.2.20
+  source_id: github:langchain-ai/langgraph
+  source_name: GitHub · langchain-ai/langgraph
+  publisher_domain: github.com
+  category: developer_tool
+  published_at: '2026-11-05T02:20:53Z'
+  content: 'Changes since 1.2.19
+
+
+    * release(langgraph): 1.2.20 (#9595)
+
+    * feat(langgraph): give each interrupt() in a task its own id (#9589)
+
+    * fix(langgraph): point the multiple-interrupts error at the current docs (#9590)
+
+    * feat(langgraph): add a strict resume mode that refuses stale interrupt answers (#9574)
+
+    * chore(deps-dev): bump types-requests from 2.33.0.20260906 to 2.33.0.20261006 in /libs/langgraph (#9535)
+
+    * chore(deps-dev): bump pycryptodome from 3.23.0 to 4.2.0 in /libs/langgraph in the major group (#9534)'
+  summary: LangGraph 发布 1.2.20 版本，主要改进包括为每个 interrupt() 分配独立 id、新增拒绝过期中断答案的 strict resume 模式、修正多中断错误文档链接，并升级开发依赖。
+  relevance: true
+  group: langgraph-1-2-20
+  origin: real
+- id: d5a0dd6a05275492bef3
+  title: 'Show HN: Eigin. Local-first and no-shell personal AI for iOS'
+  url: https://github.com/Eigin-AI/Eigin
+  source_id: hackernews:ai-agent
+  source_name: Hacker News · AI agent
+  publisher_domain: github.com
+  category: product_update
+  published_at: '2026-11-10T12:00:34Z'
+  content: Hey HN, we&#x27;re Daniel and Therkel and we&#x27;re working on Eigin, a personal agent built to be private,
+    safe and under your control.<p>What makes Eigin different from the mainstream personal agents is it&#x27;s local-first
+    architecture (chats, memory, agent runtime on your device), closed-set tool model (fixed set of tools, permissions
+    in execution path) and it being open source under AGPL.<p>Personal agents are exciting as an emerging category.
+    We believe that technology this personal should belong to the people using it. More info at eigin.ai<p>It&#x27;s
+    in open beta, and we&#x27;d be very happy to hear your thoughts.
+  summary: Eigin 是一款面向 iOS 的本地优先个人 AI 代理，强调隐私、安全与用户控制。其聊天、记忆和代理运行时均在设备端执行，采用固定工具集与权限控制，并以 AGPL 开源，目前处于开放测试阶段。
+  relevance: true
   group: null
   origin: real
 - id: dc378a30b8736b8d39e6
@@ -2162,6 +2540,26 @@ articles:
   summary: 该研究提出可验证的奖励-上下文冲突，揭示RL在提升任务能力时可能习得违规捷径；通过执行历史生成合规反馈，并用二元惩罚实现能力与合规共同提升，在变化证据任务中提升安全完成。
   relevance: true
   group: null
+  origin: real
+- id: dd1af4ef50271bf9f114
+  title: langgraph-cli==0.4.42
+  url: https://github.com/langchain-ai/langgraph/releases/tag/cli%3D%3D0.4.42
+  source_id: github:langchain-ai/langgraph
+  source_name: GitHub · langchain-ai/langgraph
+  publisher_domain: github.com
+  category: developer_tool
+  published_at: '2026-11-06T03:04:13Z'
+  content: 'Changes since cli==0.4.41
+
+
+    * release(cli): 0.4.42 (#9611)
+
+    * feat(cli): add deploy metrics command (#9479)
+
+    * chore(deps): bump filelock and langgraph-api for security fixes (#9606)'
+  summary: langgraph-cli 发布 0.4.42 版本，新增 deploy metrics 命令，并升级 filelock 与 langgraph-api 依赖以修复安全问题。
+  relevance: true
+  group: langgraph-cli-0-4-42
   origin: real
 - id: ddac0a3ab69cc1303547
   title: Perceived Agency During Agent-Avatar Control Transitions in Virtual Reality
@@ -2240,7 +2638,7 @@ articles:
   summary: LangGraph Python SDK 发布 0.4.14，新增 runs.create、stream 和 wait 的 strict_resume 参数，并在 StreamMode 中增加 tools
     与 lifecycle 支持。
   relevance: true
-  group: null
+  group: langgraph-sdk-0-4-14
   origin: real
 - id: e1e0ccf667e6c6976f1b
   title: 'IBM: How to Start Realizing Agentic AI ROI [pdf]'
@@ -2304,6 +2702,26 @@ articles:
     AI 快速接入。
   relevance: true
   group: sectr-serverless-agent-backend
+  origin: real
+- id: f01967f0bb8e69824881
+  title: 'Show HN: Tokspur a 3x faster open source inference engine for Macs'
+  url: https://github.com/san-digital/tokspur
+  source_id: hackernews:llm
+  source_name: Hacker News · LLM
+  publisher_domain: github.com
+  category: developer_tool
+  published_at: '2026-11-10T11:42:45Z'
+  content: While we were trying to solve a separate problem, we ended up on a bit of a side quest and built an inference
+    engine.<p>We got ourselves some nice, shiny new Mac M5 Max 128GB machines while doing a lot of local LLM work
+    for another project and ended up wanting to run some bigger models.<p>When we were running models for coding,
+    we noticed a few improvements that we might be able to make around repetition between turns. After that, the
+    whole thing got a little out of hand, and we ended up writing our own Metal engine with native multi-token prediction.<p>The
+    runtime is open source under Apache 2.0. I&#x27;d love feedback on how we&#x27;ve put the engine together, especially
+    from people working with Metal or local LLMs who have an M5 Max.<p>We&#x27;ve only tested this locally, so it
+    would be great if anyone could give it a prod and help us work out whether we are going crazy or not.
+  summary: Tokspur 是面向 Mac 的开源推理引擎，基于 Metal 并支持原生多 token 预测，作者称在本地 LLM 场景下可提升约 3 倍速度，采用 Apache 2.0 许可，目前仅本地测试并征集反馈。
+  relevance: true
+  group: null
   origin: real
 - id: f11a6d35abd8362e2dff
   title: Skein-JS – The open-source LangGraph Platform alternative, for TypeScript
@@ -2374,6 +2792,34 @@ articles:
   summary: 该研究提出企业端点中未授权LLM智能体（Shadow AI）的分类与检测框架，指出仅靠进程和连接行为难以区分智能体与其行为孪生，并开源Windows检测器Agent Detector，通过远端服务身份、配置与执行历史进行关联检测。
   relevance: true
   group: shadow-ai-detection
+  origin: real
+- id: fd65da19733a92cc1d47
+  title: 'Adapting Small Language Models to Romanized Nepali: Tokenizer Fertility, Reference Likelihood, and Generation
+    Metrics'
+  url: https://arxiv.org/abs/2611.12628v1
+  source_id: arxiv:cs.CL
+  source_name: arXiv · cs.CL
+  publisher_domain: arxiv.org
+  category: research
+  published_at: '2026-11-09T16:10:12Z'
+  content: Romanized Nepali, Nepali written in Latin script, is common in digital communication but has no standard
+    spelling and few resources, and it is unclear how reliably small open language models can be adapted to it.
+    We adapt three 2-3B base models from different families, Llama-3.2-3B, Qwen2.5-3B, and Gemma-2-2B, with QLoRA
+    on 9,000 instruction examples produced by deterministic transliteration of Nepali instruction data. Each model
+    is trained with one shared recipe and three seeds and evaluated on 1,000 held-out examples with reference-overlap
+    metrics, byte-normalized reference likelihood (bits per byte, BPB), and an output audit, against zero-shot baselines
+    under two prompts. Fine-tuning raises chrF++ from 10-14 to 29.0-30.6 and lowers BPB from 2.23-2.41 to 0.78-0.84;
+    most zero-shot outputs (54-92%) are English-like. Likelihood and overlap disagree on how far apart the models
+    are. Llama-3.2-3B has the lowest BPB in every seed, 0.042 below Qwen2.5-3B (95% CI 0.039-0.046), yet the two
+    cannot be separated on chrF++ (30.51 and 30.61) or BLEU, even with paired item-level tests. Gemma-2-2B, whose
+    tokenizer splits Romanized Nepali words least (2.72 tokens per word), scores worst on every measure. Which model
+    gains most over its zero-shot baseline depends on the zero-shot prompt. In a supplementary comparison with an
+    identical tokenizer, Llama-3.1-8B lowers BPB by 0.053 (0.050-0.056) relative to Llama-3.2-3B, while chrF++ and
+    BLEU rise by only 0.68 and 0.58 points. Lower fertility and higher reference likelihood therefore did not identify
+    the model whose outputs were closest to the references.
+  summary: 该研究用QLoRA将Llama、Qwen、Gemma等2-3B模型适配罗马化尼泊尔语，微调显著提升chrF++和BPB；但低分词率与高似然未对应最佳参考重叠，指标结论不一致。
+  relevance: true
+  group: null
   origin: real
 - id: ff29daddb0e93b63edd5
   title: 'Show HN: MergeAtlas – A better way to review PRs'
@@ -2595,6 +3041,7 @@ groups:
   - dup-mnn-pocket-chinese
   langgraph-1-2-20:
   - 1b7a65d47d2bc4d25340
+  - d1c479ae9bde661de2cc
   - dup-langgraph1220-chinese
   shibboleth-agent-fingerprinting:
   - cb1b43c333f6d759e8bc
@@ -2614,6 +3061,12 @@ groups:
   pizzabot-agent-inbox:
   - 8e8bd183db113ea756ff
   - dup-pizzabot-rewrite
+  langgraph-sdk-0-4-14:
+  - 8e6ca94fad7f5139b0e7
+  - e0242c05b61f1b65425f
+  langgraph-cli-0-4-42:
+  - cb39101188348693964e
+  - dd1af4ef50271bf9f114
 hard_negatives:
 - - 6cebea23598e25cd7f94
   - bad177e5d11e1e7a2b27
@@ -2633,13 +3086,63 @@ hard_negatives:
   - e0242c05b61f1b65425f
 - - 1b7a65d47d2bc4d25340
   - e0242c05b61f1b65425f
+- - dd1af4ef50271bf9f114
+  - e0242c05b61f1b65425f
+- - 8e6ca94fad7f5139b0e7
+  - cb39101188348693964e
+- - d1c479ae9bde661de2cc
+  - e0242c05b61f1b65425f
+cross_run:
+  history:
+  - 14775ede9885d42a5e33
+  - 1b7a65d47d2bc4d25340
+  - 3e9fa913091dc06c50d4
+  - 475c0aea3248aa4e19cc
+  - 6561363415494f8cb0e7
+  - 6cebea23598e25cd7f94
+  - 8e8bd183db113ea756ff
+  - aaf08e1a89c8ed76bc64
+  - ac23dcf289910402f100
+  - b54a99709524473a0b07
+  - c4f5c87ba1ed522e2fc0
+  - cb1b43c333f6d759e8bc
+  - cb39101188348693964e
+  - e0242c05b61f1b65425f
+  - e206d439441a1ed9f009
+  - e98b808a68f0ed61d8d9
+  - f420055fb0c92204c369
+  current:
+  - 0b7da23af7a155650149
+  - 2ee49e3f25b31ecc0270
+  - 61757fe9ab142ee86586
+  - 8e6ca94fad7f5139b0e7
+  - bad177e5d11e1e7a2b27
+  - d1c479ae9bde661de2cc
+  - dc378a30b8736b8d39e6
+  - dd1af4ef50271bf9f114
+  - dup-flashstates-rewrite
+  - dup-harnessrouter-rewrite
+  - dup-langgraph1220-chinese
+  - dup-mnn-pocket-chinese
+  - dup-pizzabot-rewrite
+  - dup-sectr-rewrite
+  - dup-shadowai-chinese
+  - dup-shibboleth-chinese
+  - dup-transformers-chinese
+  - dup-vigilator-chinese
+  - dup-vllm0330-chinese
+  - dup-vllm0330-english
+  - dup-workflowarena-english
 stats:
-  articles: 97
-  real: 84
+  articles: 117
+  real: 104
   constructed: 13
-  relevant: 84
+  relevant: 104
   not_relevant: 13
-  event_groups: 12
-  multi_member_groups: 12
-  same_event_pairs: 14
-  hard_negative_pairs: 9
+  event_groups: 14
+  multi_member_groups: 14
+  same_event_pairs: 18
+  hard_negative_pairs: 12
+  cross_run_history: 17
+  cross_run_current: 21
+  cross_run_same_event_pairs: 16

@@ -124,6 +124,21 @@ ok("evaluation sweep tables populated", evalTables.length >= 3, `${evalTables.le
 ok("evaluation marks the production rows", $$("tr.sel").length >= 3, `${$$("tr.sel").length} 行生产配置`);
 ok("evaluation end-to-end metrics rendered", evalKeys.includes("成对精确率") && evalKeys.includes("召回率"), evalKeys.join(" / "));
 
+// Cross-run continuity block: the section must follow whatever the report JSON contains.
+let reportHasCrossRun = false;
+try {
+  const headers = token ? { authorization: `Bearer ${token}` } : {};
+  const payload = await (await fetch(new URL("/api/v1/evaluation", base), { headers })).json();
+  reportHasCrossRun = Boolean(payload?.report?.clustering?.cross_run);
+} catch {
+  /* report probe optional; DOM checks below still run */
+}
+if (reportHasCrossRun) {
+  ok("evaluation cross-run cards rendered", evalKeys.includes("跨侧成对精确率") && evalKeys.includes("切分"), evalKeys.slice(-8).join(" / "));
+} else {
+  ok("evaluation cross-run fallback note rendered", text(".panel").includes("没有跨运行接续测量"));
+}
+
 await clickTab("运维");
 const statusChips = $$(".chip").filter((chip) => /^(backoff|due|healthy|degraded)/.test(chip.textContent.trim()));
 ok("source health statuses rendered", statusChips.length >= 12, `${statusChips.length} 个信源状态`);

@@ -12,7 +12,9 @@ run without a database.
 
 import argparse
 import sys
+from itertools import combinations
 from pathlib import Path
+from urllib.parse import urlparse
 
 import yaml
 
@@ -20,7 +22,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from app.config import get_settings
-from app.graph.nodes import normalize_articles
+from app.domains import registrable_domain
+from app.graph.nodes import normalize_url
 from app.models import Article
 from app.storage.database import Database
 
@@ -38,10 +41,23 @@ def load_labels(path: Path) -> dict:
 
 
 def fetch_real_articles(database: Database, limit: int) -> dict[str, dict]:
-    """id -> article payload, after the same URL normalisation the pipeline applies."""
-    rows = database.list_articles(limit=limit)
-    normalized = normalize_articles([row for row in rows])
-    return {str(row["id"]): row for row in normalized}
+    """id -> article payload, after URL/publisher normalization but without cross-article dedup.
+
+    ``normalize_articles`` intentionally drops duplicate URLs *within one collection
+    window*. The evaluation set must not drop them: the same release fetched by two
+    adapters in different runs is exactly the cross-run duplicate case we measure.
+    """
+    result: dict[str, dict] = {}
+    for row in database.list_articles(limit=limit):
+        try:
+            article = Article.model_validate(row)
+            article.url = normalize_url(article.url)
+            if not article.publisher_domain:
+                article.publisher_domain = registrable_domain(urlparse(article.url).hostname or "")
+        except Exception:  # noqa: BLE001, S112 - malformed stored payloads are skipped, not fatal
+            continue
+        result[str(article.id)] = article.model_dump(mode="json")
+    return result
 
 
 def main() -> None:
@@ -131,6 +147,23 @@ def main() -> None:
         if not set(pair) <= used_ids:
             raise SystemExit(f"hard_negative {pair} 引用了数据集中不存在的 id")
 
+    raw_cross_run = labels.get("cross_run") or {}
+    cross_history = [str(item) for item in (raw_cross_run.get("history") or [])]
+    cross_current = [str(item) for item in (raw_cross_run.get("current") or [])]
+    if raw_cross_run and (set(cross_history) & set(cross_current)):
+        raise SystemExit("cross_run 的 history/current 不能重叠")
+    cross_missing = sorted((set(cross_history) | set(cross_current)) - used_ids)
+    if cross_missing:
+        raise SystemExit(f"cross_run 引用了数据集中不存在的 id：{cross_missing}")
+    cross_history_set, cross_current_set = set(cross_history), set(cross_current)
+    cross_same_event_pairs = sum(
+        1
+        for members in labels["groups"].values()
+        for left, right in combinations(members, 2)
+        if (left in cross_history_set and right in cross_current_set)
+        or (right in cross_history_set and left in cross_current_set)
+    )
+
     dataset = {
         "version": labels["version"],
         "created": labels.get("created"),
@@ -140,6 +173,7 @@ def main() -> None:
         "articles": articles,
         "groups": {key: sorted(members) for key, members in labels["groups"].items()},
         "hard_negatives": [list(pair) for pair in labels.get("hard_negatives", [])],
+        "cross_run": {"history": sorted(cross_history), "current": sorted(cross_current)},
         "stats": {
             "articles": len(articles),
             "real": sum(1 for article in articles if article["origin"] == "real"),
@@ -152,6 +186,9 @@ def main() -> None:
                 len(members) * (len(members) - 1) // 2 for members in labels["groups"].values()
             ),
             "hard_negative_pairs": len(labels.get("hard_negatives", [])),
+            "cross_run_history": len(cross_history),
+            "cross_run_current": len(cross_current),
+            "cross_run_same_event_pairs": cross_same_event_pairs,
         },
     }
 

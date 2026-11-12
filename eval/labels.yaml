@@ -9,9 +9,12 @@
 # 因此「相邻版本」「兄弟包」这些容易误合并的真实文章自动成为困难负例。
 # synthetic 条目是构造的跨源重复副本（真实文章 + 现实中的改写风格：中文标题/换角度改写），
 # 用来测召回——现网快照里没有跨源重复（日报显示多源印证 0 个），不构造就无法测召回。
+# 2026-11-12 扩充：第二次运行把同一 GitHub release 的另一条采集链路（RSS vs GitHub 适配器）
+# 带进了库里，形成 3 组**真实跨链路重复**；cross_run 节把一部分文章划成历史、一部分划成当前，
+# 用来单独测「新文章接到历史事件」这条链路，而不是只测同一批文章里的合并。
 
-version: 1
-created: "2026-11-10"
+version: 2
+created: "2026-11-12"
 source_database: sqlite:///./data/radar.db
 labeler: "agent 逐个判定（依据标题与模型生成的中文摘要），待人工复核"
 criteria: "相关 = LLM/智能体领域情报（基础设施、安全、评测、部署、模型发版）；不相关 = 非 LLM 的 ML（视觉、机器人、临床、VR/HCI）、闲聊、纯营销软文"
@@ -42,6 +45,9 @@ hard_negatives:
   - [cb39101188348693964e, 2ee49e3f25b31ecc0270]  # langgraph-cli 0.4.42 vs 0.4.41
   - [cb39101188348693964e, e0242c05b61f1b65425f]  # langgraph-cli 0.4.42 vs langgraph-sdk 0.4.14
   - [1b7a65d47d2bc4d25340, e0242c05b61f1b65425f]  # langgraph 1.2.20 vs langgraph-sdk 0.4.14
+  - [dd1af4ef50271bf9f114, e0242c05b61f1b65425f]  # langgraph-cli 0.4.42（新一轮）vs langgraph-sdk 0.4.14
+  - [8e6ca94fad7f5139b0e7, cb39101188348693964e]  # langgraph-sdk 0.4.14（新一轮）vs langgraph-cli 0.4.42
+  - [d1c479ae9bde661de2cc, e0242c05b61f1b65425f]  # langgraph 1.2.20（新一轮）vs langgraph-sdk 0.4.14
 
 # 必须合并的同事件组：value = 库里真实 id + 构造副本 id
 groups:
@@ -63,6 +69,7 @@ groups:
     - dup-mnn-pocket-chinese
   langgraph-1-2-20:
     - 1b7a65d47d2bc4d25340
+    - d1c479ae9bde661de2cc
     - dup-langgraph1220-chinese
   shibboleth-agent-fingerprinting:
     - cb1b43c333f6d759e8bc
@@ -82,6 +89,12 @@ groups:
   pizzabot-agent-inbox:
     - 8e8bd183db113ea756ff
     - dup-pizzabot-rewrite
+  langgraph-sdk-0-4-14:
+    - e0242c05b61f1b65425f
+    - 8e6ca94fad7f5139b0e7
+  langgraph-cli-0-4-42:
+    - cb39101188348693964e
+    - dd1af4ef50271bf9f114
 
 # 构造副本：真实文章的跨源重复（标题按现实中的改写风格变化，正文是摘要级改写）
 synthetic_articles:
@@ -201,3 +214,47 @@ synthetic_articles:
     publisher_domain: "agent-tools.example.net"
     category: developer_tool
     content: "Pizza Bot is an open-source self-hosted desktop app that runs AI agents in the background and shows results and pending approvals in an inbox-style UI, with multi-provider models, MCP servers and LangGraph state checkpoints."
+
+# 跨运行接续切分：history = 第一轮已经落库的事件；current = 第二轮新来的文章。
+# 评测器只用这两个子集算「当前文章接到历史事件」的成对精确率/召回率；两组必须不相交。
+cross_run:
+  history:
+    - 6cebea23598e25cd7f94
+    - aaf08e1a89c8ed76bc64
+    - ac23dcf289910402f100
+    - 475c0aea3248aa4e19cc
+    - 6561363415494f8cb0e7
+    - 1b7a65d47d2bc4d25340
+    - cb1b43c333f6d759e8bc
+    - e98b808a68f0ed61d8d9
+    - e206d439441a1ed9f009
+    - f420055fb0c92204c369
+    - 3e9fa913091dc06c50d4
+    - 8e8bd183db113ea756ff
+    - e0242c05b61f1b65425f
+    - cb39101188348693964e
+    - c4f5c87ba1ed522e2fc0
+    - b54a99709524473a0b07
+    - 14775ede9885d42a5e33
+  current:
+    - dup-vllm0330-english
+    - dup-vllm0330-chinese
+    - dup-vigilator-chinese
+    - dup-harnessrouter-rewrite
+    - dup-workflowarena-english
+    - dup-mnn-pocket-chinese
+    - dup-langgraph1220-chinese
+    - dup-shibboleth-chinese
+    - dup-sectr-rewrite
+    - dup-flashstates-rewrite
+    - dup-shadowai-chinese
+    - dup-transformers-chinese
+    - dup-pizzabot-rewrite
+    - d1c479ae9bde661de2cc
+    - 8e6ca94fad7f5139b0e7
+    - dd1af4ef50271bf9f114
+    - bad177e5d11e1e7a2b27
+    - 61757fe9ab142ee86586
+    - 0b7da23af7a155650149
+    - dc378a30b8736b8d39e6
+    - 2ee49e3f25b31ecc0270

@@ -1,14 +1,17 @@
 {
   "dataset_stats": {
-    "articles": 97,
-    "real": 84,
+    "articles": 117,
+    "real": 104,
     "constructed": 13,
-    "relevant": 84,
+    "relevant": 104,
     "not_relevant": 13,
-    "event_groups": 12,
-    "multi_member_groups": 12,
-    "same_event_pairs": 14,
-    "hard_negative_pairs": 9
+    "event_groups": 14,
+    "multi_member_groups": 14,
+    "same_event_pairs": 18,
+    "hard_negative_pairs": 12,
+    "cross_run_history": 17,
+    "cross_run_current": 21,
+    "cross_run_same_event_pairs": 16
   },
   "config": {
     "min_relevance_score": 0.2,
@@ -22,93 +25,93 @@
     "rows": [
       {
         "threshold": 0.0,
-        "kept": 97,
-        "tp": 84,
+        "kept": 117,
+        "tp": 104,
         "fp": 13,
         "fn": 0,
-        "precision": 0.865979381443299,
+        "precision": 0.8888888888888888,
         "recall": 1.0,
-        "f1": 0.9281767955801106
+        "f1": 0.9411764705882353
       },
       {
         "threshold": 0.1,
-        "kept": 97,
-        "tp": 84,
+        "kept": 117,
+        "tp": 104,
         "fp": 13,
         "fn": 0,
-        "precision": 0.865979381443299,
+        "precision": 0.8888888888888888,
         "recall": 1.0,
-        "f1": 0.9281767955801106
+        "f1": 0.9411764705882353
       },
       {
         "threshold": 0.2,
-        "kept": 97,
-        "tp": 84,
+        "kept": 117,
+        "tp": 104,
         "fp": 13,
         "fn": 0,
-        "precision": 0.865979381443299,
+        "precision": 0.8888888888888888,
         "recall": 1.0,
-        "f1": 0.9281767955801106
+        "f1": 0.9411764705882353
       },
       {
         "threshold": 0.3,
-        "kept": 74,
-        "tp": 65,
+        "kept": 83,
+        "tp": 74,
         "fp": 9,
-        "fn": 19,
-        "precision": 0.8783783783783784,
-        "recall": 0.7738095238095238,
-        "f1": 0.8227848101265823
+        "fn": 30,
+        "precision": 0.891566265060241,
+        "recall": 0.7115384615384616,
+        "f1": 0.7914438502673796
       },
       {
         "threshold": 0.4,
-        "kept": 74,
-        "tp": 65,
+        "kept": 83,
+        "tp": 74,
         "fp": 9,
-        "fn": 19,
-        "precision": 0.8783783783783784,
-        "recall": 0.7738095238095238,
-        "f1": 0.8227848101265823
+        "fn": 30,
+        "precision": 0.891566265060241,
+        "recall": 0.7115384615384616,
+        "f1": 0.7914438502673796
       },
       {
         "threshold": 0.5,
-        "kept": 58,
-        "tp": 56,
+        "kept": 62,
+        "tp": 60,
         "fp": 2,
-        "fn": 28,
-        "precision": 0.9655172413793104,
-        "recall": 0.6666666666666666,
-        "f1": 0.7887323943661971
+        "fn": 44,
+        "precision": 0.967741935483871,
+        "recall": 0.5769230769230769,
+        "f1": 0.7228915662650601
       },
       {
         "threshold": 0.7,
-        "kept": 24,
-        "tp": 23,
+        "kept": 26,
+        "tp": 25,
         "fp": 1,
-        "fn": 61,
-        "precision": 0.9583333333333334,
-        "recall": 0.27380952380952384,
-        "f1": 0.42592592592592593
+        "fn": 79,
+        "precision": 0.9615384615384616,
+        "recall": 0.2403846153846154,
+        "f1": 0.38461538461538464
       },
       {
         "threshold": 0.9,
-        "kept": 18,
-        "tp": 17,
+        "kept": 19,
+        "tp": 18,
         "fp": 1,
-        "fn": 67,
-        "precision": 0.9444444444444444,
-        "recall": 0.20238095238095238,
-        "f1": 0.33333333333333337
+        "fn": 86,
+        "precision": 0.9473684210526315,
+        "recall": 0.17307692307692307,
+        "f1": 0.29268292682926833
       },
       {
         "threshold": 1.0,
-        "kept": 12,
-        "tp": 11,
+        "kept": 13,
+        "tp": 12,
         "fp": 1,
-        "fn": 73,
-        "precision": 0.9166666666666666,
-        "recall": 0.13095238095238096,
-        "f1": 0.22916666666666666
+        "fn": 92,
+        "precision": 0.9230769230769231,
+        "recall": 0.11538461538461539,
+        "f1": 0.20512820512820515
       }
     ],
     "dropped_but_relevant": [],
@@ -132,84 +135,84 @@
     "title_rows": [
       {
         "threshold": 0.6,
-        "tp": 4,
-        "fp": 0,
-        "fn": 10,
-        "precision": 1.0,
-        "recall": 0.2857142857142857,
-        "f1": 0.4444444444444445
+        "tp": 7,
+        "fp": 1,
+        "fn": 11,
+        "precision": 0.875,
+        "recall": 0.3888888888888889,
+        "f1": 0.5384615384615385
       },
       {
         "threshold": 0.65,
-        "tp": 3,
+        "tp": 6,
         "fp": 0,
-        "fn": 11,
+        "fn": 12,
         "precision": 1.0,
-        "recall": 0.21428571428571427,
-        "f1": 0.35294117647058826
+        "recall": 0.3333333333333333,
+        "f1": 0.5
       },
       {
         "threshold": 0.7,
-        "tp": 3,
+        "tp": 6,
         "fp": 0,
-        "fn": 11,
+        "fn": 12,
         "precision": 1.0,
-        "recall": 0.21428571428571427,
-        "f1": 0.35294117647058826
+        "recall": 0.3333333333333333,
+        "f1": 0.5
       },
       {
         "threshold": 0.75,
-        "tp": 3,
+        "tp": 6,
         "fp": 0,
-        "fn": 11,
+        "fn": 12,
         "precision": 1.0,
-        "recall": 0.21428571428571427,
-        "f1": 0.35294117647058826
+        "recall": 0.3333333333333333,
+        "f1": 0.5
       },
       {
         "threshold": 0.78,
-        "tp": 3,
+        "tp": 6,
         "fp": 0,
-        "fn": 11,
+        "fn": 12,
         "precision": 1.0,
-        "recall": 0.21428571428571427,
-        "f1": 0.35294117647058826
+        "recall": 0.3333333333333333,
+        "f1": 0.5
       },
       {
         "threshold": 0.8,
-        "tp": 3,
+        "tp": 6,
         "fp": 0,
-        "fn": 11,
+        "fn": 12,
         "precision": 1.0,
-        "recall": 0.21428571428571427,
-        "f1": 0.35294117647058826
+        "recall": 0.3333333333333333,
+        "f1": 0.5
       },
       {
         "threshold": 0.85,
-        "tp": 1,
+        "tp": 4,
         "fp": 0,
-        "fn": 13,
+        "fn": 14,
         "precision": 1.0,
-        "recall": 0.07142857142857142,
-        "f1": 0.13333333333333333
+        "recall": 0.2222222222222222,
+        "f1": 0.3636363636363636
       },
       {
         "threshold": 0.9,
-        "tp": 0,
+        "tp": 3,
         "fp": 0,
-        "fn": 14,
-        "precision": 0.0,
-        "recall": 0.0,
-        "f1": 0.0
+        "fn": 15,
+        "precision": 1.0,
+        "recall": 0.16666666666666666,
+        "f1": 0.2857142857142857
       },
       {
         "threshold": 0.95,
-        "tp": 0,
+        "tp": 3,
         "fp": 0,
-        "fn": 14,
-        "precision": 0.0,
-        "recall": 0.0,
-        "f1": 0.0
+        "fn": 15,
+        "precision": 1.0,
+        "recall": 0.16666666666666666,
+        "f1": 0.2857142857142857
       }
     ],
     "semantic_rows": [
@@ -217,76 +220,76 @@
         "auto_threshold": 0.8,
         "auto_linked": 17,
         "rounds": 2,
-        "review_band_pairs": 6,
-        "reviewed_pairs": 14,
+        "review_band_pairs": 7,
+        "reviewed_pairs": 16,
         "model_linked": 0,
-        "model_rejected": 14,
-        "clusters": 77,
-        "tp": 14,
-        "fp": 13,
+        "model_rejected": 16,
+        "clusters": 94,
+        "tp": 18,
+        "fp": 19,
         "fn": 0,
-        "precision": 0.5185185185185185,
+        "precision": 0.4864864864864865,
         "recall": 1.0,
-        "f1": 0.6829268292682926
+        "f1": 0.6545454545454547
       },
       {
         "auto_threshold": 0.85,
-        "auto_linked": 16,
+        "auto_linked": 17,
         "rounds": 2,
-        "review_band_pairs": 6,
-        "reviewed_pairs": 15,
+        "review_band_pairs": 7,
+        "reviewed_pairs": 16,
         "model_linked": 0,
-        "model_rejected": 15,
-        "clusters": 78,
-        "tp": 14,
-        "fp": 9,
+        "model_rejected": 16,
+        "clusters": 94,
+        "tp": 18,
+        "fp": 19,
         "fn": 0,
-        "precision": 0.6086956521739131,
+        "precision": 0.4864864864864865,
         "recall": 1.0,
-        "f1": 0.7567567567567568
+        "f1": 0.6545454545454547
       },
       {
         "auto_threshold": 0.9,
         "auto_linked": 12,
         "rounds": 2,
-        "review_band_pairs": 10,
-        "reviewed_pairs": 19,
+        "review_band_pairs": 11,
+        "reviewed_pairs": 21,
         "model_linked": 2,
-        "model_rejected": 17,
-        "clusters": 80,
-        "tp": 14,
-        "fp": 5,
+        "model_rejected": 19,
+        "clusters": 97,
+        "tp": 18,
+        "fp": 8,
         "fn": 0,
-        "precision": 0.7368421052631579,
+        "precision": 0.6923076923076923,
         "recall": 1.0,
-        "f1": 0.8484848484848484
+        "f1": 0.8181818181818181
       },
       {
         "auto_threshold": 0.95,
-        "auto_linked": 4,
+        "auto_linked": 2,
         "rounds": 2,
-        "review_band_pairs": 17,
-        "reviewed_pairs": 28,
-        "model_linked": 7,
-        "model_rejected": 21,
-        "clusters": 83,
-        "tp": 14,
-        "fp": 1,
+        "review_band_pairs": 20,
+        "reviewed_pairs": 33,
+        "model_linked": 8,
+        "model_rejected": 25,
+        "clusters": 101,
+        "tp": 18,
+        "fp": 0,
         "fn": 0,
-        "precision": 0.9333333333333333,
+        "precision": 1.0,
         "recall": 1.0,
-        "f1": 0.9655172413793104
+        "f1": 1.0
       },
       {
         "auto_threshold": 0.98,
         "auto_linked": 0,
         "rounds": 2,
-        "review_band_pairs": 20,
-        "reviewed_pairs": 33,
+        "review_band_pairs": 21,
+        "reviewed_pairs": 35,
         "model_linked": 10,
-        "model_rejected": 23,
-        "clusters": 84,
-        "tp": 14,
+        "model_rejected": 25,
+        "clusters": 101,
+        "tp": 18,
         "fp": 0,
         "fn": 0,
         "precision": 1.0,
@@ -297,12 +300,12 @@
         "auto_threshold": 1.01,
         "auto_linked": 0,
         "rounds": 2,
-        "review_band_pairs": 20,
-        "reviewed_pairs": 33,
+        "review_band_pairs": 21,
+        "reviewed_pairs": 35,
         "model_linked": 10,
-        "model_rejected": 23,
-        "clusters": 84,
-        "tp": 14,
+        "model_rejected": 25,
+        "clusters": 101,
+        "tp": 18,
         "fp": 0,
         "fn": 0,
         "precision": 1.0,
@@ -313,17 +316,17 @@
     "production": {
       "info": {
         "enabled": true,
-        "clusters_after_title": 94,
+        "clusters_after_title": 111,
         "auto_linked": 0,
-        "reviewed_pairs": 33,
-        "review_band_pairs": 20,
+        "reviewed_pairs": 35,
+        "review_band_pairs": 21,
         "rounds": 2,
         "model_linked": 10,
-        "model_rejected": 23,
+        "model_rejected": 25,
         "history_auto_linked": 0,
         "history_model_linked": 0,
         "vectors_new": 0,
-        "vectors_cached": 97,
+        "vectors_cached": 117,
         "decisions": [
           {
             "a": "v0.33.0 | vLLM v0.33.0发布，新增Reflection、Yandex、Recursive Flint等模型，升级PyTo",
@@ -331,8 +334,8 @@
             "same": true
           },
           {
-            "a": "langgraph==1.2.20 | LangGraph 发布 1.2.20，为任务内每个 interrupt() 分配独立 id，新增拒",
-            "b": "LangGraph 1.2.20 发布：每个 interrupt() 独立 id，新增 strict resume | LangGraph ",
+            "a": "MNN-Pocket-0.3B Technical Report | MNN-Pocket-0.3B是300M参数稠密语言模型，面向端侧部署",
+            "b": "MNN-Pocket-0.3B：173MB 端侧模型，iPad 上可达 466 tokens/s | MNN-Pocket-0.3B 是 3",
             "same": true
           },
           {
@@ -341,13 +344,13 @@
             "same": false
           },
           {
-            "a": "MNN-Pocket-0.3B Technical Report | MNN-Pocket-0.3B是300M参数稠密语言模型，面向端侧部署",
-            "b": "MNN-Pocket-0.3B：173MB 端侧模型，iPad 上可达 466 tokens/s | MNN-Pocket-0.3B 是 3",
+            "a": "Show HN: Sectr – Serverless backend platform for easy deployment of AI",
+            "b": "Sectr raises a serverless backend for AI agent deployment | Sectr is a",
             "same": true
           },
           {
-            "a": "Show HN: Sectr – Serverless backend platform for easy deployment of AI",
-            "b": "Sectr raises a serverless backend for AI agent deployment | Sectr is a",
+            "a": "langgraph==1.2.20 | LangGraph 发布 1.2.20，为任务内每个 interrupt() 分配独立 id，新增拒",
+            "b": "LangGraph 1.2.20 发布：每个 interrupt() 独立 id，新增 strict resume | LangGraph ",
             "same": true
           },
           {
@@ -372,7 +375,7 @@
           },
           {
             "a": "langgraph-sdk==0.4.13 | LangGraph Python SDK 发布 0.4.13，随 LangGraph 1.2",
-            "b": "langgraph-sdk==0.4.14 | LangGraph Python SDK 发布 0.4.14，新增 runs.create、",
+            "b": "langgraph-sdk==0.4.14 | LangGraph Python SDK 发布 0.4.14 版本，新增 runs.crea",
             "same": false
           },
           {
@@ -390,11 +393,12 @@
           "review": 0.65,
           "auto": 0.98
         },
-        "clusters_before_merge": 94,
-        "clusters_after_merge": 84
+        "clusters_before_merge": 111,
+        "history_vector_index": "sqlite_vec",
+        "clusters_after_merge": 101
       },
       "metrics": {
-        "tp": 14,
+        "tp": 18,
         "fp": 0,
         "fn": 0,
         "precision": 1.0,
@@ -402,16 +406,20 @@
         "f1": 1.0
       },
       "linked_pairs": [
+        "langgraph==1.2.20 ⇄ langgraph==1.2.20",
         "langgraph==1.2.20 ⇄ LangGraph 1.2.20 发布：每个 interrupt() 独立 id，新增 s",
         "v5.22.0: Mistral Large 4 (Le Chonk) ⇄ Transformers v5.22.0 发布：支持 Mistral Large 4（Le",
         "WorkflowArena: Benchmarking Executable Workfl ⇄ WorkflowArena benchmarks executable workflow ",
         "MNN-Pocket-0.3B Technical Report ⇄ MNN-Pocket-0.3B：173MB 端侧模型，iPad 上可达 466 token",
         "v0.33.0 ⇄ vLLM 发布 0.33.0：新增 Reflection 等模型，升级 PyTorch 2",
         "v0.33.0 ⇄ vLLM v0.33.0 released with new models and CUD",
+        "langgraph-sdk==0.4.14 ⇄ langgraph-sdk==0.4.14",
         "Show HN: Pizza Bot – An inbox for AI agents t ⇄ Pizza Bot gives background AI agents an inbox",
         "Show HN: Vigilator – human-in-the-loop layer  ⇄ Vigilator：给 AI 智能体加上人工审批与中断层",
         "Show HN: HarnessRouter: Unified interface for ⇄ HarnessRouter: one API for Codex, Claude Code",
         "Say Shibboleth: Fingerprinting the LLMs and H ⇄ Say Shibboleth：从遥测指纹识别智能体攻击背后的 LLM 与 harness",
+        "langgraph-cli==0.4.42 ⇄ langgraph-cli==0.4.42",
+        "langgraph==1.2.20 ⇄ LangGraph 1.2.20 发布：每个 interrupt() 独立 id，新增 s",
         "FlashStates proposes hybrid state management  ⇄ FlashStates Unlocking Flexible Hybrid State M",
         "Sectr raises a serverless backend for AI agen ⇄ Show HN: Sectr – Serverless backend platform ",
         "检测影子 AI：企业终端上未授权的 LLM 智能体 ⇄ Detecting Shadow AI: Unsanctioned LLM Agents ",
@@ -419,11 +427,177 @@
       ],
       "false_merges": [],
       "missed_links": []
+    },
+    "cross_run": {
+      "history_articles": 17,
+      "current_articles": 21,
+      "history_events": 17,
+      "history_info": {
+        "enabled": true,
+        "clusters_after_title": 17,
+        "auto_linked": 0,
+        "reviewed_pairs": 4,
+        "review_band_pairs": 4,
+        "rounds": 1,
+        "model_linked": 0,
+        "model_rejected": 4,
+        "history_auto_linked": 0,
+        "history_model_linked": 0,
+        "vectors_new": 0,
+        "vectors_cached": 117,
+        "decisions": [
+          {
+            "a": "langgraph-sdk==0.4.12 | LangGraph Python SDK 发布 0.4.12，自 0.4.11 起移除 Pr",
+            "b": "langgraph-sdk==0.4.14 | LangGraph Python SDK 发布 0.4.14，新增 runs.create、",
+            "same": false
+          },
+          {
+            "a": "langgraph==1.2.20 | LangGraph 发布 1.2.20，为任务内每个 interrupt() 分配独立 id，新增拒",
+            "b": "langgraph==1.2.18 | LangGraph 1.2.18 发布，包含 checkpoint 4.3.1、错误处理恢复与失败任",
+            "same": false
+          },
+          {
+            "a": "v0.33.0 | vLLM v0.33.0发布，新增Reflection、Yandex、Recursive Flint等模型，升级PyTo",
+            "b": "v0.31.0 | vLLM v0.31.0发布，包含DeepSeek-V4.1-Flash性能优化、快速重启、Model Runner V",
+            "same": false
+          },
+          {
+            "a": "Say Shibboleth: Fingerprinting the LLMs and Harnesses Behind Agentic A",
+            "b": "Detecting Shadow AI: Unsanctioned LLM Agents on Enterprise Endpoints: ",
+            "same": false
+          }
+        ],
+        "thresholds": {
+          "review": 0.65,
+          "auto": 0.98
+        },
+        "clusters_before_merge": 17,
+        "history_vector_index": "sqlite_vec",
+        "clusters_after_merge": 17
+      },
+      "info": {
+        "enabled": true,
+        "clusters_after_title": 21,
+        "auto_linked": 0,
+        "reviewed_pairs": 26,
+        "review_band_pairs": 0,
+        "rounds": 2,
+        "model_linked": 2,
+        "model_rejected": 13,
+        "history_auto_linked": 3,
+        "history_model_linked": 11,
+        "vectors_new": 0,
+        "vectors_cached": 117,
+        "decisions": [
+          {
+            "a": "Transformers v5.22.0 发布：支持 Mistral Large 4（Le Chonk） | Hugging Face Tr",
+            "b": "v5.22.0: Mistral Large 4 (Le Chonk) | Hugging Face Transformers v5.22.",
+            "same": true
+          },
+          {
+            "a": "vLLM 发布 0.33.0：新增 Reflection 等模型，升级 PyTorch 2.14 与 CUDA 13 | vLLM v0.3",
+            "b": "v0.33.0 | vLLM v0.33.0发布，新增Reflection、Yandex、Recursive Flint等模型，升级PyTo",
+            "same": true
+          },
+          {
+            "a": "MNN-Pocket-0.3B：173MB 端侧模型，iPad 上可达 466 tokens/s | MNN-Pocket-0.3B 是 3",
+            "b": "MNN-Pocket-0.3B Technical Report | MNN-Pocket-0.3B是300M参数稠密语言模型，面向端侧部署",
+            "same": true
+          },
+          {
+            "a": "Sectr raises a serverless backend for AI agent deployment | Sectr is a",
+            "b": "Show HN: Sectr – Serverless backend platform for easy deployment of AI",
+            "same": true
+          },
+          {
+            "a": "检测影子 AI：企业终端上未授权的 LLM 智能体 | 该研究给出企业端点中未授权 LLM 智能体（Shadow AI）的分类与检测框架，并",
+            "b": "Detecting Shadow AI: Unsanctioned LLM Agents on Enterprise Endpoints: ",
+            "same": true
+          },
+          {
+            "a": "Vigilator：给 AI 智能体加上人工审批与中断层 | Vigilator 为 AI agent 提供 human-in-the-lo",
+            "b": "Show HN: Vigilator – human-in-the-loop layer for AI agents | Vigilator",
+            "same": true
+          },
+          {
+            "a": "langgraph==1.2.19 | LangGraph 1.2.19 发布，包含 checkpoint-sqlite 3.1.3 更新，",
+            "b": "langgraph==1.2.18 | LangGraph 1.2.18 发布，包含 checkpoint 4.3.1、错误处理恢复与失败任",
+            "same": false
+          },
+          {
+            "a": "Say Shibboleth：从遥测指纹识别智能体攻击背后的 LLM 与 harness | Say Shibboleth 用蜜罐与行为探针",
+            "b": "Say Shibboleth: Fingerprinting the LLMs and Harnesses Behind Agentic A",
+            "same": true
+          },
+          {
+            "a": "FlashStates proposes hybrid state management for agentic LLM inference",
+            "b": "FlashStates Unlocking Flexible Hybrid State Management for Agentic LLM",
+            "same": true
+          },
+          {
+            "a": "HarnessRouter: one API for Codex, Claude Code and other agent harnesse",
+            "b": "Show HN: HarnessRouter: Unified interface for agent harnesses | Harnes",
+            "same": true
+          },
+          {
+            "a": "langgraph-sdk==0.4.11 | LangGraph SDK 0.4.11 发布，包含 LangGraph 1.2.19 与 ",
+            "b": "langgraph-sdk==0.4.12 | LangGraph Python SDK 发布 0.4.12，自 0.4.11 起移除 Pr",
+            "same": false
+          },
+          {
+            "a": "WorkflowArena benchmarks executable workflow orchestration for LLM age",
+            "b": "WorkflowArena: Benchmarking Executable Workflow Orchestration in LLM-B",
+            "same": true
+          }
+        ],
+        "thresholds": {
+          "review": 0.65,
+          "auto": 0.98,
+          "link_days": 3650
+        },
+        "clusters_before_merge": 21,
+        "history_vector_index": "sqlite_vec",
+        "clusters_after_merge": 19
+      },
+      "merge_info": {
+        "linked_events": 14,
+        "absorbed_event_ids": [],
+        "history_linked_by_embedding": 14
+      },
+      "metrics": {
+        "tp": 16,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "hard_negative_cross_pairs": 10,
+      "linked_pairs": [
+        "langgraph==1.2.20 ⇄ langgraph==1.2.20",
+        "langgraph==1.2.20 ⇄ LangGraph 1.2.20 发布：每个 interrupt() 独立 id，新增 s",
+        "v5.22.0: Mistral Large 4 (Le Chonk) ⇄ Transformers v5.22.0 发布：支持 Mistral Large 4（Le",
+        "WorkflowArena: Benchmarking Executable Workfl ⇄ WorkflowArena benchmarks executable workflow ",
+        "MNN-Pocket-0.3B Technical Report ⇄ MNN-Pocket-0.3B：173MB 端侧模型，iPad 上可达 466 token",
+        "v0.33.0 ⇄ vLLM 发布 0.33.0：新增 Reflection 等模型，升级 PyTorch 2",
+        "v0.33.0 ⇄ vLLM v0.33.0 released with new models and CUD",
+        "langgraph-sdk==0.4.14 ⇄ langgraph-sdk==0.4.14",
+        "Show HN: Pizza Bot – An inbox for AI agents t ⇄ Pizza Bot gives background AI agents an inbox",
+        "Show HN: Vigilator – human-in-the-loop layer  ⇄ Vigilator：给 AI 智能体加上人工审批与中断层",
+        "Show HN: HarnessRouter: Unified interface for ⇄ HarnessRouter: one API for Codex, Claude Code",
+        "Say Shibboleth: Fingerprinting the LLMs and H ⇄ Say Shibboleth：从遥测指纹识别智能体攻击背后的 LLM 与 harness",
+        "langgraph-cli==0.4.42 ⇄ langgraph-cli==0.4.42",
+        "FlashStates proposes hybrid state management  ⇄ FlashStates Unlocking Flexible Hybrid State M",
+        "Sectr raises a serverless backend for AI agen ⇄ Show HN: Sectr – Serverless backend platform ",
+        "检测影子 AI：企业终端上未授权的 LLM 智能体 ⇄ Detecting Shadow AI: Unsanctioned LLM Agents "
+      ],
+      "false_merges": [],
+      "missed_links": []
     }
   },
   "vector_coverage": [
-    97,
-    97,
+    117,
+    117,
     0
   ]
 }

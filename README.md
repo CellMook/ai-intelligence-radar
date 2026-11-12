@@ -13,7 +13,7 @@ A local-first technology intelligence pipeline built with **LangGraph**, SQLite,
 - Per-run LLM usage accounting: token totals, call/failure counts by purpose, and latency persisted with each run record.
 - Title-based event clustering (version-aware: two titles that disagree about a release number are never merged), then an optional semantic pass: article embeddings (OpenAI-compatible `/v1/embeddings`, cached in SQLite) link clusters that the title pass keeps apart, in up to `SEMANTIC_LINK_MAX_ROUNDS` rounds. Near-identical pairs link blind; everything in the review band below is decided by the model in one batched call per round, and any model failure leaves events unlinked.
 - Independent-publisher counting in two layers: a vendored Public Suffix List collapses subdomains (`news.example.co.uk` and `blog.example.co.uk` count once as `example.co.uk`, while `foo.github.io` and `bar.github.io` stay separate because private-section rules are included), then an optional `configs/publishers.yaml` ownership map groups domains controlled by the same organization (`google.com` + `blog.google` → one publisher). Both layers are offline, deterministic, and add no runtime dependency; `source_domains` keeps the raw domain evidence behind every count.
-- Cross-run event continuity: clusters link to a stored event either by shared article IDs (within `EVENT_LINK_DAYS`) or, when a story re-appears under a new URL, by embedding similarity to the stored event vector. Stored vectors are mirrored into a sqlite-vec KNN index (one vec0 table per embedding model and dimension) when the extension loads; the JSON table stays the source of truth and the fallback scan, so a missing extension changes speed, not behaviour.
+- Cross-run event continuity: clusters link to a stored event either by shared article IDs or, when a story re-appears under a new URL, by embedding similarity to the stored event vector; both paths only consider events last seen within `EVENT_LINK_DAYS`. Stored vectors are mirrored into a sqlite-vec KNN index (one vec0 table per embedding model and dimension) when the extension loads; the JSON table stays the source of truth and the fallback scan, so a missing extension changes speed, not behaviour.
 - SSRF guard for feed fetches: configured URLs are checked before the request, RSS redirects are followed manually so every hop is revalidated (scheme allow-list plus public-address check) and capped, and requests to one host are spaced by a limiter shared across all RSS feeds.
 - A daily brief node that regenerates a Chinese Markdown brief per run (Qwen-written trend commentary when enabled, deterministic rules otherwise) and stores it in the database.
 - Durable runs: every node writes a LangGraph checkpoint to SQLite (`data/checkpoints.db`), each run is a checkpoint thread, and `airadar resume <run_id>` continues an interrupted run from its next node instead of collecting and analysing again. Runs that never finished stay visible in the `runs` table. An optional human approval gate (`REQUIRE_APPROVAL`) pauses a run before the analysis node via LangGraph `interrupt()` and resumes it with `Command(resume=...)`; rejection ends the run without persisting articles, events, or a brief.
@@ -249,7 +249,7 @@ python -c "import secrets; print(secrets.token_urlsafe(32))"
 | 事件时间线 | 按 `last_seen` 分组的事件卡，含重要性条、独立发布方数（域名作为证据）、分类筛选、关键词搜索，以及展开后的证据链（发布方/域名、该事件下的文章链接与模型给出的判断理由） |
 | 日报 | 按日期切换历史日报，渲染 brief 的 Markdown（转义优先的内置渲染器，不引入第三方 Markdown 库） |
 | LLM 用量 | 各次运行的调用数、失败数、prompt/completion token、模型总耗时与最长单次耗时，点击一行看 `by_purpose` 构成 |
-| 评测 | 读 `eval/report.md.json`：数据集规模、关键词过滤阈值扫描、标题/语义聚类扫描（生产行高亮）、生产配置端到端 P/R/F1、误留文章与合并对明细；报告未生成时显示生成命令 |
+| 评测 | 读 `eval/report.md.json`：数据集规模、关键词过滤阈值扫描、标题/语义聚类扫描（生产行高亮）、生产配置端到端 P/R/F1、跨运行事件接续（历史事件 → 当前运行）的成对 P/R/F1 与漏合并/误合并明细、误留文章与合并对明细；报告未生成时显示生成命令 |
 | 运维 | 未完成运行的审批（批准/拒绝）与「从断点恢复」、信源健康表（状态、连续失败、平均延迟、退避剩余时间、「立即重试」）、最近运行列表、「立即运行一次」 |
 
 页面顶部会在有待审批运行、未完成运行或信源退避时给出提示条；服务端设了 `API_TOKEN` 时，页面顶部还会出现令牌输入框（`/api/v1/health` 告诉它需要令牌），保存后所有请求都带上 `Authorization` 头。所有数据来自上表接口，读写操作（审批、恢复、重置、立即运行）都需要确认后才发出。
@@ -274,7 +274,7 @@ airadar schedule   # one run every SCHEDULE_INTERVAL_MINUTES; SIGINT/SIGTERM sto
 pytest -q
 ```
 
-180 个测试覆盖：URL 规范化与去重、可注册域名解析（PSL 精确/通配/例外规则、IDN、私有后缀）、发布方归属映射（配置校验、域名/URL 归一化、按 owner 重算事件独立信源数）、关键词过滤（词边界）、SSRF 守卫与 RSS 传输（手动重定向、逐跳校验、跳数上限、同主机限速）、五种信源解析与配置错误隔离、嵌入语义链接与阈值判定（含多轮链接）、sqlite-vec 事件向量索引（KNN、时间窗、懒回填、删除清理、JSON 回退）、日报渲染与存储、每次运行的 LLM 用量统计、检查点断点续跑（含模拟崩溃后 collect 不重跑）、人工审批门（暂停/批准/拒绝、拒绝不落库、暂停运行不被隐式恢复、API 与 CLI 决策路径）、信源健康计数与退避、看板静态资源与相关接口（含转义优先的 Markdown 渲染器）、评测报告接口（缺失/损坏/非对象/令牌保护）与评测页、API 令牌鉴权与跨站写防护（含"后加的接口也被中间件覆盖"）、评测脚本的指标数学与评测集结构校验（装了 node 时看板检查直接执行）。
+185 个测试覆盖：URL 规范化与去重、可注册域名解析（PSL 精确/通配/例外规则、IDN、私有后缀）、发布方归属映射（配置校验、域名/URL 归一化、按 owner 重算事件独立信源数）、关键词过滤（词边界）、SSRF 守卫与 RSS 传输（手动重定向、逐跳校验、跳数上限、同主机限速）、五种信源解析与配置错误隔离、嵌入语义链接与阈值判定（含多轮链接、历史链接在运行内合并后的索引重映射、簇与历史事件索引空间不串扰）、sqlite-vec 事件向量索引（KNN、时间窗、懒回填、删除清理、JSON 回退）、日报渲染与存储、每次运行的 LLM 用量统计、检查点断点续跑（含模拟崩溃后 collect 不重跑）、人工审批门（暂停/批准/拒绝、拒绝不落库、暂停运行不被隐式恢复、API 与 CLI 决策路径）、信源健康计数与退避、看板静态资源与相关接口（含转义优先的 Markdown 渲染器）、评测报告接口（缺失/损坏/非对象/令牌保护）与评测页、API 令牌鉴权与跨站写防护（含"后加的接口也被中间件覆盖"）、评测脚本的指标数学（含跨运行接续测量）与评测集结构校验（含 cross_run 切分）（装了 node 时看板检查直接执行）。
 
 看板还有一份可选的浏览器级渲染检查（jsdom 挂载真实 Vue 组件，打到运行中的服务，只发 GET）：
 
@@ -285,7 +285,7 @@ node scripts/dashboard_render_check.mjs http://127.0.0.1:8000
 # 服务端设了 API_TOKEN 时，把令牌喂给检查（它会写进 jsdom 的 localStorage，跟真实页面一样）
 DASHBOARD_TOKEN=xxx node scripts/dashboard_render_check.mjs http://127.0.0.1:8000
 ```
-它在真实数据上验证 21 项基础行为：事件卡与按天分组、排序/分类/搜索联动、证据链展开、日报渲染、LLM 用量表与 `by_purpose` 明细、评测页的汇总卡/三张扫描表/生产行高亮、信源状态、运维页空闲时按钮可用；若当前有停在审批门的运行，再加验「批准并分析」/「拒绝」按钮（共 22 项）。没装 jsdom 时会直接提示并退出码 2。
+它在真实数据上验证 22 项基础行为：事件卡与按天分组、排序/分类/搜索联动、证据链展开、日报渲染、LLM 用量表与 `by_purpose` 明细、评测页的汇总卡/三张扫描表/生产行高亮/跨运行接续区块（报告里有 `cross_run` 时验卡片，没有时验提示文案）、信源状态、运维页空闲时按钮可用；若当前有停在审批门的运行，再加验「批准并分析」/「拒绝」按钮（共 23 项）。没装 jsdom 时会直接提示并退出码 2。
 
 ## 9. 部署（原生 systemd，本项目不打包镜像）
 
@@ -333,68 +333,74 @@ journalctl -u airadar.service -f
 
 | 文件 | 作用 |
 |---|---|
-| `eval/labels.yaml` | 唯一手写判定层：哪些不相关、同事件组、困难负例、构造副本。判定标准写在文件头 |
+| `eval/labels.yaml` | 唯一手写判定层：哪些不相关、同事件组、困难负例、构造副本、`cross_run` 历史/当前切分。判定标准写在文件头 |
 | `eval/dataset.yaml` | 生成物：按 id 从数据库**原样复制**正文/URL/信源，再加构造副本；自包含，评测时不连库 |
 | `eval/report.md` | 测量输出（同名 `.json` 是原始数据，给回归对比用） |
 
 看板「评测」页直接读这份 `eval/report.md.json`（`GET /api/v1/evaluation`），把过滤/标题/语义三张阈值扫描表、生产行和端到端 P/R/F1 放在同一页；报告还没生成时页面会显示 `scripts/evaluate.py` 的生成命令。标签的 `待人工复核` 提示也会显示在页面上，避免把基线数字当成最终质量结论。
 
-数据集：97 篇 = 84 篇真实快照 + 13 篇**构造的跨源副本**（同一事件换成别的发布方视角／中文标题，域名一律 `*.example.*`）。构造是必需的：现网快照里跨源重复为 0（日报显示「多源印证 0 个」），不构造就测不出召回。规模：12 个同事件组 → 14 个必须合并的对；9 个困难负例（相邻版本、兄弟包）明确禁止合并。
+数据集：117 篇 = 104 篇真实快照 + 13 篇**构造的跨源副本**（同一事件换成别的发布方视角／中文标题，域名一律 `*.example.*`）。第二次采集运行把 3 组**真实跨链路重复**带进了库里（同一 GitHub release 被 RSS 与 GitHub 适配器各取一次），但只靠真实数据仍测不出改写召回，构造副本仍是必需的。规模：14 个同事件组 → 18 个必须合并的对；12 个困难负例（相邻版本、兄弟包、跨包）明确禁止合并。另有手工 `cross_run` 切分：17 篇划成历史、21 篇划成当前（两组互斥），跨侧必须接续的对 16 个，单独测「新文章接到已存历史事件」这条链路——评测器会把历史侧先落进一个临时库、建好事件向量，再对当前侧跑生产的 `_semantic_link`。
 
 ### 关键词过滤（正类 = 人工判定应跟踪）
 
 | `MIN_RELEVANCE_SCORE` | 保留 | 精确率 | 召回率 | F1 |
 |---|---|---|---|---|
-| 0.20 **（生产）** | 97 | 0.866 | 1.000 | 0.928 |
-| 0.30 | 74 | 0.878 | 0.774 | 0.823 |
-| 0.50 | 58 | 0.966 | 0.667 | 0.789 |
-| 0.90 | 18 | 0.944 | 0.202 | 0.333 |
+| 0.20 **（生产）** | 117 | 0.889 | 1.000 | 0.941 |
+| 0.30 | 83 | 0.892 | 0.712 | 0.791 |
+| 0.50 | 62 | 0.968 | 0.577 | 0.723 |
+| 0.90 | 19 | 0.947 | 0.173 | 0.293 |
 
-结论：0.2 是 F1 峰值，收紧到 0.5 只换来 12 篇噪声减少却砍掉 28 篇相关文章 —— 过滤是**故意的召回优先闸门**，精度由后面的重要度排序与日报 Top-15 提供。留在闸门里的 13 篇噪声全是非 LLM 的 ML 论文（视觉、机器人、临床、HCI），加黑名单词是打地鼠，不做。
+结论：0.2 是 F1 峰值，收紧到 0.5 只少留 11 篇噪声却砍掉 44 篇相关文章 —— 过滤是**故意的召回优先闸门**，精度由后面的重要度排序与日报 Top-15 提供。留在闸门里的 13 篇噪声几乎全是非 LLM 的 ML 论文（视觉、机器人、临床、HCI）外加两条 HN 闲聊/软文，加黑名单词是打地鼠，不做。
 
 ### 事件聚类（成对判定：同事件组的两篇必须同簇）
 
-标题通道（阈值扫描，误合并对数）：0.60→0、0.78（生产）→0、0.95→0。修复前同一批数据在 0.78 下有 **16 对误合并**，其中 6 对正是困难负例（`langgraph-sdk==0.4.13` vs `0.4.12` 标题相似度 0.95）。
+标题通道（阈值扫描，误合并对数）：0.60→1、0.78（生产）→0、0.95→0；0.78 下召回只有 0.333（18 对里 6 对标题就能对上），剩下的靠语义通道。修复前同一批数据在 0.78 下有 **16 对误合并**，其中 6 对正是困难负例（`langgraph-sdk==0.4.13` vs `0.4.12` 标题相似度 0.95）。
 
 语义通道（`SEMANTIC_REVIEW_THRESHOLD=0.65`，含真实模型复核）：
 
 | `SEMANTIC_AUTO_THRESHOLD` | 自动链接 | 询问模型 | 模型判定链接 | 簇数 | 精确率 | 召回率 | F1 |
 |---|---|---|---|---|---|---|---|
-| 0.80 | 17 | 14 | 0 | 77 | 0.519 | 1.000 | 0.683 |
-| 0.90 | 12 | 19 | 2 | 80 | 0.737 | 1.000 | 0.848 |
-| 0.95 | 4 | 28 | 7 | 83 | 0.933 | 1.000 | 0.966 |
-| 0.98 **（生产）** | 0 | 33 | 10 | 84 | **1.000** | **1.000** | **1.000** |
+| 0.80 | 17 | 16 | 0 | 94 | 0.486 | 1.000 | 0.655 |
+| 0.90 | 12 | 21 | 2 | 97 | 0.692 | 1.000 | 0.818 |
+| 0.95 | 2 | 33 | 8 | 101 | 1.000 | 1.000 | 1.000 |
+| 0.98 **（生产）** | 0 | 35 | 10 | 101 | **1.000** | **1.000** | **1.000** |
 
-读法：生产配置下 **14 个正确链接全部由模型复核判定，盲链接 0 个**；把自动阈值降到 0.80，召回照样 1.000，精确率却掉到 0.519（13 对误合并）——因为相邻版本的嵌入余弦就在 0.85–0.95 这一段。这就是 0.98 这个"高到几乎不自动链接"的值成立的原因。
+读法：生产配置下 **18 个正确链接全部由模型复核判定，盲链接 0 个**（询问 35 对、链接 10 对、否决 25 对）；把自动阈值降到 0.80，召回照样 1.000，精确率却掉到 0.486（19 对误合并）——因为相邻版本的嵌入余弦就在 0.85–0.95 这一段。这就是 0.98 这个"高到几乎不自动链接"的值成立的原因。
 
-### 这轮评测暴露并修掉的三个真实问题
+### 跨运行事件接续（历史事件 → 当前运行）
+
+`cross_run` 切分单独测生产的历史接续链路：17 篇历史文章先落成 17 个事件（含事件向量入 sqlite-vec 索引），再让 21 篇当前文章走真实的 `_semantic_link` 接入。结果：**跨侧成对精确率 1.000、召回率 1.000（16 对全接上、误并 0）**，其中向量自动 3 对（≥0.98）、模型复核 11 对。评测把链接窗口放宽为 3650 天——评测集是固定快照，`EVENT_LINK_DAYS` 时效窗口只属于生产策略（生产运行里超过窗口的旧事件不参与接续，这部分未计分会）。
+
+### 评测暴露并修掉的五个真实问题
 
 | 问题（测得） | 修法 | 前 → 后 |
 |---|---|---|
 | 标题通道把相邻版本／兄弟包并成一个事件（16 对误合并，6 对是明确禁止的） | `_title_clusters` 比较标题里的版本号：两边都有版本号且不同 → 不合并（`VERSION_RE`） | 精确率 0.158 → 1.000，误合并 16 → 0 |
 | 三源事件接不全：贪心匹配每轮每侧只留一个伙伴，第三个来源连问题都没被问 | 语义链接改为最多 `SEMANTIC_LINK_MAX_ROUNDS=2` 轮，每轮合并后重算质心，无链接即停 | 召回 0.857 → 1.000（真实运行：现网快照没有跨源重复，11 个复核对里 9 个判否、2 个是跨运行接续判是，符合预期） |
 | `vLLM` 里的 `llm` 被词边界规则挡掉，3 篇 vLLM 报道过滤得分 0；关键词表没有中文术语 | `configs/sources.yaml` 补 `vllm`/`sglang`/`ollama`/`llama.cpp`/`multimodal`/`fine-tuning` 与中文术语 | 过滤召回 0.964 → 1.000，精确率不变 |
+| 历史链接的键是**合并前**的簇下标：当前运行里两个簇随后合并，链接就指向错位/消失的旧下标，跨运行接续被静默丢掉（`cross_run` 扩充 + 专门回归测试暴露） | 每轮合并后用 `_merge_history_links` 按成员文章把链接搬到合并后的簇上 | 三源接续场景 0 → 1 个历史事件被正确续上（回归测试固定） |
+| 贪心匹配在「当前簇 × 历史事件」两侧共用一个 taken 集：两个**不同列表**的下标相等就互相取消（vLLM、ShadowAI、Shibboleth、WorkflowArena 的候选都因此消失，跨侧召回 0.312） | `_greedy_pairs(..., distinct_sides=True)`：历史接续按各自列表分别去重（运行内匹配保持原语义） | 跨侧召回 0.312 → 1.000（16/16 对，误并 0） |
 
 ### 这套数字的边界（务必先看）
 
 - 标签是我（agent）逐个判的，`labels.yaml` 里已标 `待人工复核`；换人复核后数字可能变。
-- 97 篇 / 14 个正对：这是**可回归的基线**，不是统计显著的质量保证；换语料或加信源后要重跑 `build_eval_dataset.py` + `evaluate.py`。
-- 构造副本的召回收益只在构造副本上可测（当前真实信源全是英文，中文关键词的真实收益无法验证）。
-- 评测覆盖的是"同一批文章内的合并"；跨运行的事件接续（`events` 表 + 事件向量）另有测试，但未在这份 P/R 里。
+- 117 篇 / 18 个正对 + 16 个跨侧对：这是**可回归的基线**，不是统计显著的质量保证；换语料或加信源后要重跑 `build_eval_dataset.py` + `evaluate.py`。
+- 构造副本的召回收益只在构造副本上可测（当前真实信源全是英文，中文关键词的真实收益无法验证；真实跨链路重复只有 3 组同 URL 拷贝）。
+- 跨运行接续（第 4 节）已进同一套成对测量，但 `cross_run` 的历史/当前划分是手工挑的一组场景；链接窗口（3650 天）也是评测放宽，生产按 `EVENT_LINK_DAYS` 截断，旧事件过期不参与接续不计分。
 - `--llm` 那一列不是逐位可复现的：复核判定来自本地模型，同一对材料两次跑可能给不同答案（去掉 `--llm` 后，过滤表与自动链接部分是可复现的）。回归对比看 `eval/report.md.json` 的 TP/FP/FN 计数，别盯单个判定。
 
 ## Known limitations before production
 
 1. Event clustering is two-stage: title-token similarity first, then embedding similarity plus model verification. The title pass is **version-aware**: two titles that both carry a release number and disagree about it are never merged, which removed all 16 measured false-merge pairs (6 of them labelled hard negatives, for example `langgraph-sdk==0.4.13` vs `0.4.12` at similarity 0.95). The rule is deliberately conservative — an article whose title names two different release numbers ("Claude 3.5 vs 3.7 compared") will not merge with either single-release story. Within-run semantic linking repeats at most `SEMANTIC_LINK_MAX_ROUNDS` rounds because greedy matching gives each cluster only one partner per round; a four-source story may still need more rounds. Event vectors are stored as JSON (the source of truth and the fallback scan) and mirrored into a sqlite-vec KNN index when the extension loads; the index is derived state and is backfilled from JSON on first use, so it can be deleted safely and a model/dimension change gets its own table. The JSON scan is comfortable up to a few thousand events; the index removes that in-process scan, but the corpus has not been load-tested beyond the current snapshot.
 2. Publisher identity is a two-layer estimate, not verified entity resolution. `publisher_domain` resolves to the registrable domain (eTLD+1) with a vendored Public Suffix List snapshot, so subdomains of one site count once and private suffixes such as `github.io` keep user pages separate. `configs/publishers.yaml` then groups domains by owner, and that hand-maintained map decides the event's `source_count`; unlisted domains and syndicated copies on unrelated domains still count as independent, and the shipped map covers common AI vendors only. Events written before the map existed are not backfilled (new runs and merges recompute them), and platform domains are intentionally not folded into their corporate parent. Refresh the PSL snapshot from publicsuffix.org when TLD rules change.
-3. Cross-run event continuity links a new cluster to a stored event by article-ID overlap or, when a story re-appears under a new URL, by embedding similarity to the stored event vector. Runs are checkpointed per node, so a resume is **at-least-once at node granularity**: the node that was executing when the process died re-runs from its start (the analysis and vector caches make that re-run cheap). An optional approval gate (`REQUIRE_APPROVAL`) pauses before analysis using LangGraph `interrupt()`; it is a single gate on one node (not a general multi-step approval workflow), and while a run waits the scheduler skips its tick rather than collecting again.
+3. Cross-run event continuity links a new cluster to a stored event by article-ID overlap or, when a story re-appears under a new URL, by embedding similarity to the stored event vector; both paths only see events last seen within `EVENT_LINK_DAYS`. A history link found before within-run merging is remapped when clusters merge, so it never points at a stale cluster index. Runs are checkpointed per node, so a resume is **at-least-once at node granularity**: the node that was executing when the process died re-runs from its start (the analysis and vector caches make that re-run cheap). An optional approval gate (`REQUIRE_APPROVAL`) pauses before analysis using LangGraph `interrupt()`; it is a single gate on one node (not a general multi-step approval workflow), and while a run waits the scheduler skips its tick rather than collecting again.
 4. RSS feed URLs are checked before the request, and every redirect hop is revalidated (scheme allow-list, DNS-resolved address must be public) with the chain capped at `RSS_MAX_REDIRECTS`. The check is a pre-request DNS lookup, not a pinned connection, so a hostile resolver can still rebind between the check and the request; the other source adapters still let httpx follow redirects. Do not expose feed-URL submission to untrusted users yet.
 5. The database schema is intentionally small; migrations and retention policies are not included yet.
 6. The LLM fallback catches per-item errors and continues, but prompt-injection defenses and source-content trust boundaries need further hardening.
 7. The API has one shared bearer token (`API_TOKEN`) and a same-site guard on writes, but it has no user accounts, no per-endpoint authorization, and no rate limiting. An empty `API_TOKEN` means "open to whoever can reach the socket" — fine on loopback, not on a shared network. The token is a single secret: leaking it is full read/write access, and rotating it means editing `.env` and restarting. Public exposure still needs TLS, a reverse proxy that forwards `Host`, and rate limiting in front of it.
 8. GitHub collection is unauthenticated by default (60 requests/hour per IP) and Reddit rejects many datacenter IP ranges, so those two classes may record isolation errors until `GITHUB_TOKEN` is set or the network changes. Collection stays correct in the meantime — the other sources still complete the run. Source health now makes this visible and stops the repeated timeouts from costing time (`airadar sources`).
 9. The dashboard inherits limitation 7: there is no login of its own, it only holds the shared token in `localStorage`, and its buttons call the mutating endpoints (trigger a run, approve/reject a paused run, resume a run, reset a source). The same-site guard stops a stranger's web page from firing those, but anyone who has the token can. Bind it to localhost or a private network. It also loads at most 200 events and 300 articles per refresh and does not poll — press 刷新 to reload.
-10. The keyword filter is a measured recall-first gate: precision 0.866 / recall 1.000 at `MIN_RELEVANCE_SCORE=0.2`, and the residual noise is non-LLM ML papers from arXiv. Tightening the threshold is measurably worse overall (F1 0.928 → 0.789 at 0.5), so precision is expected to come from importance ranking and the brief's Top-15 cut rather than from the filter. The evaluation labels behind those numbers were written by an agent and are marked `待人工复核` in `eval/labels.yaml`.
+10. The keyword filter is a measured recall-first gate: precision 0.889 / recall 1.000 at `MIN_RELEVANCE_SCORE=0.2`, and the residual noise is mostly non-LLM ML papers from arXiv. Tightening the threshold is measurably worse overall (F1 0.941 → 0.723 at 0.5), so precision is expected to come from importance ranking and the brief's Top-15 cut rather than from the filter. The evaluation labels behind those numbers were written by an agent and are marked `待人工复核` in `eval/labels.yaml`.
 
 ## Optional settings
 
@@ -440,7 +446,7 @@ It embeds stored articles and prints the similarity distribution plus the highes
 
 ## Next engineering milestones
 
-- Extend the evaluation set beyond 97 articles and have a human confirm the labels in `eval/labels.yaml`; add cross-run continuity (stored events + event vectors) to the same pairwise measurement, which the current report does not cover.
+- Have a human confirm the labels in `eval/labels.yaml` (still marked `待人工复核`). The set itself has since grown to 117 articles / 14 event groups, and cross-run continuity (stored events + event vectors) is now measured in the same pairwise frame as section 4 of the report — only the human review is outstanding.
 - Add per-user tokens or a read-only role: today one shared `API_TOKEN` grants everything, so a colleague's laptop holds the same authority as the operator's.
 - Poll or push dashboard updates (SSE) and paginate the timeline beyond the current 200-event window.
 

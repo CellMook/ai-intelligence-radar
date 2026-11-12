@@ -307,6 +307,9 @@ createApp({
     const evalProduction = computed(() => evalReport.value?.clustering?.production || null);
     const evalProdInfo = computed(() => evalProduction.value?.info || {});
     const evalProdMetrics = computed(() => evalProduction.value?.metrics || {});
+    const evalCrossRun = computed(() => evalReport.value?.clustering?.cross_run || null);
+    const evalCrossInfo = computed(() => evalCrossRun.value?.info || {});
+    const evalCrossMetrics = computed(() => evalCrossRun.value?.metrics || {});
     const evalCoverage = computed(() => evalReport.value?.vector_coverage || [0, 0, 0]);
     const fmt = (value, digits = 3) => (typeof value === "number" && Number.isFinite(value) ? value.toFixed(digits) : "-");
     const isProdThreshold = (value, production) =>
@@ -346,7 +349,9 @@ createApp({
       categories, visibleEvents, groupedEvents, articlesByEvent, runsWithLlm, totals, pct,
       selectedRunDetail, briefHtml, backoffSources, statusClass, pausedRuns, crashedRuns, runNote,
       evalStats, evalConfig, evalFilter, filterRows, titleRows, semanticRows,
-      evalProduction, evalProdInfo, evalProdMetrics, evalCoverage, fmt, isProdThreshold,
+      evalProduction, evalProdInfo, evalProdMetrics,
+      evalCrossRun, evalCrossInfo, evalCrossMetrics,
+      evalCoverage, fmt, isProdThreshold,
     };
   },
 }).mount("#app");

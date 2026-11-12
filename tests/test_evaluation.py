@@ -6,6 +6,7 @@ for structural consistency (unique ids, groups that reference real articles, ...
 """
 
 import sys
+from itertools import combinations
 from pathlib import Path
 
 import pytest
@@ -143,6 +144,25 @@ async def test_semantic_sweep_names_a_false_merge():
     assert any("Gamma benchmark" in item for item in production["false_merges"])
 
 
+async def test_cross_run_measurement_links_current_articles_to_stored_history():
+    dataset = {
+        **TINY_DATASET,
+        "cross_run": {"history": ["a1"], "current": ["a2", "a3"]},
+    }
+    articles, _labels = evaluate.split_dataset(dataset)
+    result = await evaluate.evaluate_cross_run(
+        articles, dataset, TINY_VECTORS, 0.78, 0.9, 0.5, use_llm=False, model="fake-embed"
+    )
+
+    assert result is not None
+    assert result["history_articles"] == 1 and result["current_articles"] == 2
+    assert result["history_events"] == 1
+    assert result["info"]["thresholds"]["link_days"] == 3650  # frozen snapshot: window policy must not slide
+    metrics = result["metrics"]
+    assert (metrics["tp"], metrics["fp"], metrics["fn"]) == (2, 0, 0)
+    assert result["false_merges"] == [] and result["missed_links"] == []
+
+
 async def test_report_contains_the_three_measurement_sections():
     articles, _labels = evaluate.split_dataset(TINY_DATASET)
     clustering = await evaluate.evaluate_clustering(
@@ -158,7 +178,7 @@ async def test_report_contains_the_three_measurement_sections():
         (4, 4, 0),
         use_llm=False,
     )
-    for heading in ("## 1. 关键词过滤", "## 2. 事件聚类 · 标题通道", "## 3. 事件聚类 · 语义通道"):
+    for heading in ("## 1. 关键词过滤", "## 2. 事件聚类 · 标题通道", "## 3. 事件聚类 · 语义通道", "## 4. 跨运行事件接续"):
         assert heading in report
     assert "漏掉的相关文章（1 篇）" in report
     assert "命中的困难负例：0 对" in report
@@ -202,8 +222,42 @@ def test_shipped_dataset_stats_match_its_content(shipped_dataset: dict):
     assert stats["event_groups"] == len(shipped_dataset["groups"])
     assert stats["same_event_pairs"] == len(evaluate.gold_pairs(shipped_dataset))
     assert stats["hard_negative_pairs"] == len(shipped_dataset["hard_negatives"])
-    # Recall is only measurable because cross-source copies were constructed.
-    assert stats["constructed"] >= stats["multi_member_groups"]
+    # Recall needs same-event evidence: constructed copies plus the real duplicate groups
+    # the second run added. A group made only of constructed copies must have an original.
+    by_id = {article["id"]: article for article in articles}
+    constructed_groups = {
+        key
+        for key, members in shipped_dataset["groups"].items()
+        if any(by_id[member]["origin"] == "constructed" for member in members)
+    }
+    real_duplicate_groups = {
+        key
+        for key, members in shipped_dataset["groups"].items()
+        if all(by_id[member]["origin"] == "real" for member in members)
+    }
+    assert stats["constructed"] >= len(constructed_groups)
+    assert real_duplicate_groups, "第二次运行应至少提供一组真实跨链路重复"
+
+
+def test_shipped_dataset_has_a_cross_run_split(shipped_dataset: dict):
+    by_id = {article["id"] for article in shipped_dataset["articles"]}
+    cross = shipped_dataset["cross_run"]
+    history = set(cross["history"])
+    current = set(cross["current"])
+    assert history and current
+    assert not history & current
+    assert history <= by_id and current <= by_id
+
+    cross_pairs = {
+        frozenset(pair)
+        for members in shipped_dataset["groups"].values()
+        for pair in combinations(members, 2)
+        if evaluate._one_in_each(pair[0], pair[1], history, current)
+    }
+    stats = shipped_dataset["stats"]
+    assert stats["cross_run_history"] == len(history)
+    assert stats["cross_run_current"] == len(current)
+    assert stats["cross_run_same_event_pairs"] == len(cross_pairs)
 
 
 def test_constructed_copies_are_labelled_and_use_fixture_domains(shipped_dataset: dict):

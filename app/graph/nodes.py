@@ -640,6 +640,39 @@ def _merge_groups(clusters: list[list[Article]], pairs: list[tuple[int, int]]) -
     return list(merged.values())
 
 
+def _merge_history_links(
+    before: list[list[Article]],
+    links: dict[int, str],
+    after: list[list[Article]],
+) -> dict[int, str]:
+    """Move history links onto the merged cluster that contains the linked articles.
+
+    The history pass runs before within-run merging, so its keys are *original* cluster
+    indices. Once two current clusters join, an index-based key would point at the wrong
+    cluster (or at nothing), silently dropping a cross-run link.
+    """
+    if not links:
+        return {}
+    article_to_event: dict[str, str] = {}
+    for index, event_id in links.items():
+        if 0 <= index < len(before):
+            for article in before[index]:
+                article_to_event[article.id] = event_id
+    merged: dict[int, str] = {}
+    used: set[str] = set()
+    for index, group in enumerate(after):
+        candidates = [article_to_event[article.id] for article in group if article.id in article_to_event]
+        if not candidates:
+            continue
+        # If one merged group inherited two different stored events, attach it to the
+        # first unused one; the other event stays a separate stored event rather than
+        # pretending one cluster is two events.
+        event_id = next((candidate for candidate in candidates if candidate not in used), candidates[0])
+        used.add(event_id)
+        merged[index] = event_id
+    return merged
+
+
 def _assemble_events(
     clusters: list[list[Article]],
     known_events: list[dict[str, Any]] | None = None,
@@ -749,14 +782,23 @@ def _event_description(event: dict[str, Any]) -> str:
     return f"{event.get('title')} | {details} | 域名: {domains or '未知'}"
 
 
-def _greedy_pairs(scores: list[tuple[int, int, float]]) -> list[tuple[int, int, float]]:
-    """Keep each side's single best partner, so verification stays one bounded batch."""
+def _greedy_pairs(scores: list[tuple[int, int, float]], *, distinct_sides: bool = False) -> list[tuple[int, int, float]]:
+    """Keep each side's single best partner, so verification stays one bounded batch.
+
+    ``distinct_sides`` marks left/right indices coming from *different* lists (this run's
+    clusters vs stored events). Without it both sides share one taken-set, which is right
+    inside a run (both sides are cluster indices: a cluster already used sits out the
+    round) but wrong across lists — a cluster index equal to an event index silently
+    cancels an unrelated, otherwise-best candidate.
+    """
     selected: list[tuple[int, int, float]] = []
-    taken: set[int] = set()
+    taken_left: set[int] = set()
+    taken_right = set() if distinct_sides else taken_left
     for left, right, score in sorted(scores, key=lambda item: item[2], reverse=True):
-        if left in taken or right in taken:
+        if left in taken_left or right in taken_right:
             continue
-        taken.update((left, right))
+        taken_left.add(left)
+        taken_right.add(right)
         selected.append((left, right, score))
     return selected
 
@@ -927,7 +969,7 @@ async def _semantic_link(
                     best_index, best_score = known_index, score
             if best_index >= 0:
                 history_scores.append((cluster_index, best_index, best_score))
-    history_candidates = _greedy_pairs(history_scores)
+    history_candidates = _greedy_pairs(history_scores, distinct_sides=True)
     history_links: dict[int, str] = {
         cluster_index: known_events[known_index]["id"]
         for cluster_index, known_index, score in history_candidates
@@ -980,7 +1022,9 @@ async def _semantic_link(
                     info["history_model_linked"] += 1
         if not cluster_links:
             break
-        clusters = _merge_groups(clusters, cluster_links)
+        merged_clusters = _merge_groups(clusters, cluster_links)
+        history_links = _merge_history_links(clusters, history_links, merged_clusters)
+        clusters = merged_clusters
 
     info["decisions"] = info["decisions"][:12]
     info["clusters_after_merge"] = len(clusters)
