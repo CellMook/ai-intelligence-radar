@@ -35,7 +35,7 @@ def _event(event_id: str, importance: float, last_seen: str) -> dict:
 @pytest.fixture()
 def client(tmp_path, monkeypatch):
     monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path / 'radar.db'}")
-    monkeypatch.delenv("API_TOKEN", raising=False)
+    monkeypatch.setenv("API_TOKEN", "")  # empty env beats .env; delenv would fall through to it
     monkeypatch.setenv("USERS_CONFIG", str(tmp_path / "no-users.yaml"))
     monkeypatch.setenv("STREAM_POLL_SECONDS", "0.1")  # the route clamps to 0.5s: snappier tests
     get_settings.cache_clear()

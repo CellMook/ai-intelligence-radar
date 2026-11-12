@@ -19,7 +19,7 @@ TOKEN = "s3cret-Radar-Token"
 @pytest.fixture()
 def api(tmp_path, monkeypatch):
     monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path / 'radar.db'}")
-    monkeypatch.delenv("API_TOKEN", raising=False)
+    monkeypatch.setenv("API_TOKEN", "")  # empty env beats .env; delenv would fall through to it
     monkeypatch.setenv("USERS_CONFIG", str(tmp_path / "no-users.yaml"))
     get_settings.cache_clear()
     with TestClient(app) as client:

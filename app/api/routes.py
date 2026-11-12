@@ -89,15 +89,24 @@ async def events(
     limit: int = Query(default=50, ge=1, le=500),
     offset: int = Query(default=0, ge=0),
     sort: Literal["importance", "recent"] = Query(default="importance"),
+    q: str | None = Query(default=None, min_length=1, max_length=200),
+    category: str | None = Query(default=None, max_length=80),
 ):
     """Events for the dashboard: ranked by importance, or newest first for a timeline.
 
-    ``total`` lets the dashboard show "loaded X of Y" and offer a 加载更多 button
-    instead of silently truncating at one page.
+    ``q`` and ``category`` filter server-side so search covers the whole table,
+    not just the loaded page. ``total`` is the filtered count (pagination runs
+    over the filtered set) and ``library_total`` the unfiltered one.
     """
     page = _db()
-    items = page.list_events(limit=limit, sort=sort, offset=offset)
-    return {"items": items, "total": page.count_events(), "offset": offset, "limit": limit}
+    items = page.list_events(limit=limit, sort=sort, offset=offset, q=q, category=category)
+    return {
+        "items": items,
+        "total": page.count_events(q=q, category=category),
+        "library_total": page.count_events(),
+        "offset": offset,
+        "limit": limit,
+    }
 
 
 @router.get("/stream")

@@ -88,10 +88,9 @@ ok("event chips show independent publishers", text(".event .chips").includes("�
   sortEl.dispatchEvent(new window.Event("change"));
   await settle(150);
   ok("importance mode has no day headers", $$(".daygroup h2.day").length === 0);
-  const importances = $$(".event .chip")
-    .map((chip) => /重要性 ([0-9.]+)/.exec(chip.textContent)?.[1])
-    .filter(Boolean)
-    .map(Number);
+  const importances = $$(".event .meter em")
+    .map((el) => Number(el.textContent))
+    .filter(Number.isFinite);
   ok(
     "importance mode renders a descending ranking",
     importances.length > 5 && importances.every((value, i) => i === 0 || value <= importances[i - 1]),
@@ -149,6 +148,17 @@ ok("search filters the timeline", $$(".event").length === 0, text(".empty"));
 search.value = "";
 search.dispatchEvent(new window.Event("input"));
 await settle(200);
+
+// Server-side search: a needle that lives deep in the library must match even
+// when it is not in the first client-side pass — the toolbar switches to the
+// 匹配 X / 库内 Y form once the filtered query round-trips.
+search.value = "vLLM";
+search.dispatchEvent(new window.Event("input"));
+await settle(900);
+ok("search runs against the whole library", /匹配 \d+ \/ 库内 \d+/.test(text(".toolbar .muted")), text(".toolbar .muted"));
+search.value = "";
+search.dispatchEvent(new window.Event("input"));
+await settle(900);
 
 await clickTab("日报");
 ok("brief markdown rendered", !!window.document.querySelector(".brief h2"), text(".brief h2"));

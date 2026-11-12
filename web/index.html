@@ -35,7 +35,8 @@
       <!-- Token box: shown when the API reports auth_required or answers 401. -->
       <div v-if="needToken || authRequired" class="banner auth">
         <span>
-          {{ needToken ? "API 已启用令牌保护（服务端 API_TOKEN 或 configs/users.yaml），请输入访问令牌：" : "此 API 需要访问令牌，当前已提供。留空并保存可清除。" }}
+          {{ needToken ? "请求被拒：需要有效令牌。" : "API 已启用令牌保护。" }}
+          输入访问令牌；留空并保存可清除本机已存令牌。
         </span>
         <input v-model="tokenInput" type="password" :placeholder="needToken ? '粘贴令牌后回车' : '更换令牌'" @keyup.enter="saveToken()" />
         <button @click="saveToken()">保存并重载</button>
@@ -68,7 +69,7 @@
       <!-- 事件时间线 -->
       <section v-if="tab === 'events'" class="panel">
         <div class="toolbar">
-          <input v-model="q" placeholder="搜索标题或摘要…" />
+          <input v-model="q" placeholder="搜索标题或摘要（全库）…" />
           <select v-model="category">
             <option value="">全部分类</option>
             <option v-for="c in categories" :key="c.name" :value="c.name">{{ c.name }}（{{ c.count }}）</option>
@@ -77,48 +78,63 @@
             <option value="recent">按最近出现</option>
             <option value="importance">按重要性</option>
           </select>
-          <span class="muted">{{ visibleEvents.length }} / {{ events.length }} 个事件</span>
+          <span v-if="q || category" class="muted">匹配 {{ eventsTotal }} / 库内 {{ libraryTotal }} 个事件</span>
+          <span v-else class="muted">已加载 {{ events.length }} / {{ libraryTotal || eventsTotal }} 个事件</span>
         </div>
 
-        <div v-if="!visibleEvents.length" class="empty">没有匹配的事件。跑一次 <code>airadar run</code> 后再看。</div>
+        <div v-if="!visibleEvents.length" class="empty">
+          <template v-if="q || category">没有匹配的事件。<button class="link" @click="clearFilters()">清除搜索与筛选</button></template>
+          <template v-else>库里还没有事件。跑一次 <code>airadar run</code> 后再看。</template>
+        </div>
 
-        <div v-for="group in groupedEvents" :key="group.flat ? 'flat-' + group.items[0].id : group.day" class="daygroup">
-          <h2 v-if="!group.flat" class="day">{{ group.day }} <span class="muted">· {{ group.items.length }} 个事件</span></h2>
-          <article v-for="ev in group.items" :key="ev.id" class="event">
-            <div class="ev-head">
-              <h3>{{ ev.title || '（无标题）' }}</h3>
-              <div class="chips">
-                <span v-if="group.flat" class="chip dim">{{ group.day }}</span>
-                <span class="chip cat">{{ ev.category }}</span>
-                <span class="chip" :class="ev.source_count > 1 ? 'ok' : 'dim'">
-                  独立发布方 {{ ev.source_count }}
-                </span>
-                <span class="chip" :class="ev.importance_score >= 0.7 ? 'hot' : 'dim'">
-                  重要性 {{ ev.importance_score.toFixed(2) }}
-                </span>
+        <div
+          v-for="group in groupedEvents"
+          :key="group.flat ? 'flat-' + group.items[0].id : group.day"
+          class="daygroup"
+          :class="{ flat: group.flat }"
+        >
+          <div v-if="!group.flat" class="day-rail">
+            <span class="blip" :class="blipClass(group.maxImp)" :title="'当日最高信号强度 ' + group.maxImp.toFixed(2)"></span>
+            <h2 class="day">{{ group.day }}<span class="day-count">{{ group.items.length }}</span></h2>
+          </div>
+          <div class="day-body">
+            <article v-for="ev in group.items" :key="ev.id" class="event">
+              <div class="ev-head">
+                <h3>
+                  <span v-if="group.flat" class="rank">#{{ group.rank }}</span>
+                  {{ ev.title || '（无标题）' }}
+                </h3>
+                <div class="chips">
+                  <span v-if="group.flat" class="chip dim day-chip">{{ group.day }}</span>
+                  <span class="chip cat">{{ ev.category }}</span>
+                  <span class="chip" :class="ev.source_count > 1 ? 'ok' : 'dim'">
+                    独立发布方 {{ ev.source_count }}
+                  </span>
+                  <span class="meter" :title="'重要性 ' + (Number(ev.importance_score) || 0).toFixed(2) + '（5 级信号强度）'">
+                    <i v-for="n in 5" :key="n" :class="{ on: n <= impLevel(ev.importance_score) }"></i>
+                    <em>{{ (Number(ev.importance_score) || 0).toFixed(2) }}</em>
+                  </span>
+                </div>
               </div>
-            </div>
-            <p class="summary">{{ ev.summary }}</p>
-            <div class="bar" :title="'重要性 ' + ev.importance_score">
-              <i :style="{ width: Math.max(3, ev.importance_score * 100) + '%' }"></i>
-            </div>
-            <details v-if="articlesByEvent[ev.id] || (ev.reasons || []).length">
-              <summary>
-                证据链 · {{ (articlesByEvent[ev.id] || []).length }} 篇文章
-                <span class="muted" v-if="(ev.source_owners || []).length">· 发布方 {{ (ev.source_owners || []).join(' / ') }}</span>
-                <span class="muted" v-if="(ev.source_domains || []).length">· 域名 {{ (ev.source_domains || []).join(' / ') }}</span>
-              </summary>
-              <ul class="links">
-                <li v-for="a in articlesByEvent[ev.id] || []" :key="a.id">
-                  <a :href="a.url" target="_blank" rel="noopener noreferrer">{{ a.title }}</a>
-                  <span class="muted">{{ a.source_name || a.source_id }} · {{ (a.published_at || '').slice(0, 16) }}</span>
-                </li>
-              </ul>
-              <ul class="reasons" v-if="(ev.reasons || []).length">
-                <li v-for="r in ev.reasons" :key="r">{{ r }}</li>
-              </ul>
-            </details>
-          </article>
+              <p class="summary">{{ ev.summary }}</p>
+              <details v-if="articlesByEvent[ev.id] || (ev.reasons || []).length">
+                <summary>
+                  证据链 · {{ (articlesByEvent[ev.id] || []).length }} 篇文章
+                  <span class="muted" v-if="(ev.source_owners || []).length">· 发布方 {{ (ev.source_owners || []).join(' / ') }}</span>
+                  <span class="muted" v-if="(ev.source_domains || []).length">· 域名 {{ (ev.source_domains || []).join(' / ') }}</span>
+                </summary>
+                <ul class="links">
+                  <li v-for="a in articlesByEvent[ev.id] || []" :key="a.id">
+                    <a :href="a.url" target="_blank" rel="noopener noreferrer">{{ a.title }}</a>
+                    <span class="muted">{{ a.source_name || a.source_id }} · {{ (a.published_at || '').slice(0, 16) }}</span>
+                  </li>
+                </ul>
+                <ul class="reasons" v-if="(ev.reasons || []).length">
+                  <li v-for="r in ev.reasons" :key="r">{{ r }}</li>
+                </ul>
+              </details>
+            </article>
+          </div>
         </div>
         <div v-if="events.length < eventsTotal" class="more">
           <button class="ghost" @click="loadMoreEvents()" :disabled="loadingMore">

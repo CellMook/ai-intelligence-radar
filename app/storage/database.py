@@ -708,7 +708,39 @@ class Database:
         with self.connection() as conn:
             return conn.execute("SELECT COUNT(*) FROM articles").fetchone()[0]
 
-    def list_events(self, limit: int = 50, sort: str = "importance", offset: int = 0) -> list[dict[str, Any]]:
+    @staticmethod
+    def _event_filters(q: str | None, category: str | None) -> tuple[str, list[Any]]:
+        """SQL WHERE clause for dashboard event search (payload JSON vs. free text).
+
+        The dashboard used to filter only the loaded page, so a query silently
+        missed events further down the table. Filtering here makes results
+        complete and the reported totals honest. LIKE wildcards in user text are
+        escaped: ``%`` typed into the search box must match a percent sign, not
+        everything.
+        """
+        where: list[str] = []
+        params: list[Any] = []
+        if category:
+            where.append("json_extract(payload, '$.category') = ?")
+            params.append(category)
+        if q:
+            escaped = q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_").lower()
+            where.append(
+                "(lower(json_extract(payload, '$.title')) LIKE ? ESCAPE '\\'"
+                " OR lower(json_extract(payload, '$.summary')) LIKE ? ESCAPE '\\')"
+            )
+            params.extend([f"%{escaped}%", f"%{escaped}%"])
+        return (" WHERE " + " AND ".join(where)) if where else "", params
+
+    def list_events(
+        self,
+        limit: int = 50,
+        sort: str = "importance",
+        offset: int = 0,
+        *,
+        q: str | None = None,
+        category: str | None = None,
+    ) -> list[dict[str, Any]]:
         # The trailing id tie-break is not decoration: LIMIT/OFFSET windows only
         # page correctly when the order is total, and ties on score/date are common.
         order = {
@@ -717,15 +749,18 @@ class Database:
         }
         if sort not in order:
             raise ValueError(f"unknown event sort: {sort!r}")
+        clause, params = self._event_filters(q, category)
         with self.connection() as conn:
             rows = conn.execute(
-                f"SELECT payload FROM events ORDER BY {order[sort]} LIMIT ? OFFSET ?", (limit, offset)
+                f"SELECT payload FROM events{clause} ORDER BY {order[sort]} LIMIT ? OFFSET ?",
+                (*params, limit, offset),
             ).fetchall()
         return [json.loads(row["payload"]) for row in rows]
 
-    def count_events(self) -> int:
+    def count_events(self, *, q: str | None = None, category: str | None = None) -> int:
+        clause, params = self._event_filters(q, category)
         with self.connection() as conn:
-            return conn.execute("SELECT COUNT(*) FROM events").fetchone()[0]
+            return conn.execute(f"SELECT COUNT(*) FROM events{clause}", params).fetchone()[0]
 
     def change_fingerprint(self) -> dict[str, Any]:
         """Cheap snapshot that moves whenever dashboard-visible data changes.
