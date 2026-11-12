@@ -23,7 +23,7 @@ from app.graph.nodes import (
     cluster_node,
 )
 from app.models import Article
-from app.storage.database import Database
+from app.storage.database import Database, _ensure_sqlite_vec
 
 # alpha vs alpha -> 1.000 (auto band)
 # beta vs betab -> 0.920 (review band: measured adjacent releases score 0.85-0.95)
@@ -304,6 +304,37 @@ async def test_vectors_are_cached_between_runs(semantic_env):
 
 async def test_history_link_uses_embeddings_not_only_article_ids(semantic_env):
     """A re-reported story under a new URL still joins its stored event."""
+    database = Database(get_settings().database_url)
+    database.initialize()
+    with database.connection() as conn:
+        if not _ensure_sqlite_vec(conn):
+            pytest.skip("sqlite-vec extension is not loadable on this platform")
+
+    first = await _cluster([_payload("a1", "vLLM ships release", "github.com", "alpha")])
+    historical_event_id = first["events"][0]["id"]
+
+    database.save_results(
+        first["articles"],
+        first["events"],
+        uuid4().hex[:8],
+        "2026-11-10T00:00:00+00:00",
+        first["stats"],
+        [],
+    )
+
+    second = await _cluster([_payload("b1", "vLLM 发布后续报道", "news.example.org", "alpha")])
+    assert second["stats"]["events_linked_to_history"] == 1
+    assert second["stats"]["history_linked_by_embedding"] == 1
+    assert second["stats"]["semantic"]["history_vector_index"] == "sqlite_vec"
+    assert second["events"][0]["id"] == historical_event_id
+    assert second["events"][0]["source_count"] == 2
+    assert "embedding_history_link" in second["events"][0]["reasons"]
+
+
+async def test_history_link_falls_back_to_json_when_vector_index_is_disabled(semantic_env, monkeypatch):
+    monkeypatch.setenv("VECTOR_INDEX_ENABLED", "false")
+    get_settings.cache_clear()
+
     first = await _cluster([_payload("a1", "vLLM ships release", "github.com", "alpha")])
     historical_event_id = first["events"][0]["id"]
 
@@ -321,9 +352,8 @@ async def test_history_link_uses_embeddings_not_only_article_ids(semantic_env):
     second = await _cluster([_payload("b1", "vLLM 发布后续报道", "news.example.org", "alpha")])
     assert second["stats"]["events_linked_to_history"] == 1
     assert second["stats"]["history_linked_by_embedding"] == 1
+    assert second["stats"]["semantic"]["history_vector_index"] == "json"
     assert second["events"][0]["id"] == historical_event_id
-    assert second["events"][0]["source_count"] == 2
-    assert "embedding_history_link" in second["events"][0]["reasons"]
 
 
 # ------------------------------------------------ end-to-end with the brief --

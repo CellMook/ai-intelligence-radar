@@ -880,22 +880,53 @@ async def _semantic_link(
     info["clusters_before_merge"] = len(clusters)
 
     # --- history pass (single round): link this run's clusters to events already stored ---
-    history_vectors = await asyncio.to_thread(database.get_event_vectors, settings.embedding_model, settings.event_link_days)
     first_centroids = [centroid([vectors[article.id] for article in group if article.id in vectors]) for group in clusters]
+    history_index_hits: dict[int, list[tuple[str, float]]] | None = None
+    centroid_map = {str(index): vector for index, vector in enumerate(first_centroids) if vector}
+    if centroid_map:
+        raw_hits = await asyncio.to_thread(
+            database.search_event_vectors_many,
+            settings.embedding_model,
+            centroid_map,
+            5,
+            settings.event_link_days,
+        )
+        if raw_hits is not None:
+            history_index_hits = {int(index): hits for index, hits in raw_hits.items()}
     history_scores: list[tuple[int, int, float]] = []
-    for cluster_index, vector in enumerate(first_centroids):
-        if not vector:
-            continue
-        best_index, best_score = -1, 0.0
-        for known_index, event in enumerate(known_events):
-            known_vector = history_vectors.get(event["id"])
-            if not known_vector:
+    if history_index_hits is not None:
+        info["history_vector_index"] = "sqlite_vec"
+        known_index_by_id = {event["id"]: index for index, event in enumerate(known_events)}
+        for cluster_index, hits in history_index_hits.items():
+            best_index, best_score = -1, 0.0
+            for event_id, score in hits:
+                known_index = known_index_by_id.get(event_id)
+                if known_index is None:
+                    continue
+                if score >= settings.semantic_review_threshold and score > best_score:
+                    best_index, best_score = known_index, score
+            if best_index >= 0:
+                history_scores.append((cluster_index, best_index, best_score))
+    else:
+        # sqlite-vec is optional: a missing extension, an unloadable platform wheel,
+        # or VECTOR_INDEX_ENABLED=false all land here and keep the old JSON scan.
+        info["history_vector_index"] = "json"
+        history_vectors = await asyncio.to_thread(
+            database.get_event_vectors, settings.embedding_model, settings.event_link_days
+        )
+        for cluster_index, vector in enumerate(first_centroids):
+            if not vector:
                 continue
-            score = cosine_similarity(vector, known_vector)
-            if score >= settings.semantic_review_threshold and score > best_score:
-                best_index, best_score = known_index, score
-        if best_index >= 0:
-            history_scores.append((cluster_index, best_index, best_score))
+            best_index, best_score = -1, 0.0
+            for known_index, event in enumerate(known_events):
+                known_vector = history_vectors.get(event["id"])
+                if not known_vector:
+                    continue
+                score = cosine_similarity(vector, known_vector)
+                if score >= settings.semantic_review_threshold and score > best_score:
+                    best_index, best_score = known_index, score
+            if best_index >= 0:
+                history_scores.append((cluster_index, best_index, best_score))
     history_candidates = _greedy_pairs(history_scores)
     history_links: dict[int, str] = {
         cluster_index: known_events[known_index]["id"]
@@ -1024,7 +1055,12 @@ async def cluster_node(state: RadarState) -> dict[str, Any]:
     if vectors:
         event_vectors = _event_centroids(events, vectors)
         if event_vectors:
-            await asyncio.to_thread(database.upsert_event_vectors, settings.embedding_model, event_vectors)
+            await asyncio.to_thread(
+                database.upsert_event_vectors,
+                settings.embedding_model,
+                event_vectors,
+                {event["id"]: event.get("last_seen") or "" for event in events},
+            )
 
     stats = dict(state.get("stats", {}))
     if metrics["calls"] > 0:

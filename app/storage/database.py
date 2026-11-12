@@ -1,3 +1,4 @@
+import hashlib
 import json
 import sqlite3
 from collections.abc import Iterator
@@ -7,12 +8,40 @@ from pathlib import Path
 from typing import Any
 
 
+def _ensure_sqlite_vec(conn: sqlite3.Connection) -> bool:
+    """Load sqlite-vec on this connection, or report that the JSON fallback is needed.
+
+    The extension is optional at runtime even though it is a declared dependency:
+    Python builds without extension loading, a missing platform wheel, or a damaged
+    install must degrade to the existing JSON cosine scan instead of failing a run.
+    """
+    try:
+        conn.execute("SELECT vec_version()").fetchone()
+        return True
+    except sqlite3.Error:
+        pass
+    try:
+        import sqlite_vec
+
+        conn.enable_load_extension(True)
+        try:
+            sqlite_vec.load(conn)
+        finally:
+            conn.enable_load_extension(False)
+        return True
+    except (AttributeError, ImportError, OSError, RuntimeError, sqlite3.Error):
+        return False
+
+
 class Database:
-    def __init__(self, database_url: str) -> None:
+    def __init__(self, database_url: str, *, vector_index: bool | None = None) -> None:
         if not database_url.startswith("sqlite:///"):
             raise ValueError("Version 0.1 supports SQLite only; use sqlite:///./data/radar.db")
         raw_path = database_url.removeprefix("sqlite:///")
         self.path = Path(raw_path)
+        # None means "follow VECTOR_INDEX_ENABLED"; an explicit value is useful for tests
+        # and for callers that need to pin the JSON path.
+        self.vector_index = vector_index
         if str(self.path) != ":memory:":
             self.path.parent.mkdir(parents=True, exist_ok=True)
 
@@ -107,6 +136,14 @@ class Database:
                     updated_at TEXT
                 );
                 CREATE INDEX IF NOT EXISTS idx_event_vectors_model ON event_vectors(model);
+
+                CREATE TABLE IF NOT EXISTS event_vector_indexes (
+                    table_name TEXT PRIMARY KEY,
+                    model TEXT NOT NULL,
+                    dimensions INTEGER NOT NULL,
+                    created_at TEXT,
+                    UNIQUE(model, dimensions)
+                );
                 """
             )
 
@@ -284,7 +321,190 @@ class Database:
                     result[row["event_id"]] = [float(value) for value in vector]
         return result
 
-    def upsert_event_vectors(self, model: str, vectors: dict[str, list[float]]) -> None:
+    def _vector_index_enabled(self) -> bool:
+        if self.vector_index is not None:
+            return self.vector_index
+        from app.config import get_settings
+
+        return bool(get_settings().vector_index_enabled)
+
+    @staticmethod
+    def _vector_table_name(model: str, dimensions: int) -> str:
+        digest = hashlib.sha256(f"{model}\0{dimensions}".encode()).hexdigest()[:16]
+        return f"event_vecidx_{digest}"
+
+    def _ensure_vector_table(self, conn: sqlite3.Connection, model: str, dimensions: int) -> str | None:
+        """Create/find the vec0 table for one (model, dimension) pair.
+
+        A model can be re-pointed at a different embedding dimension, and two models
+        can share a database, so each pair gets its own table instead of mixing
+        vectors of incompatible width.
+        """
+        if dimensions <= 0:
+            return None
+        row = conn.execute(
+            "SELECT table_name FROM event_vector_indexes WHERE model = ? AND dimensions = ?",
+            (model, dimensions),
+        ).fetchone()
+        if row:
+            table_name = str(row["table_name"])
+            exists = conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE name = ?", (table_name,)
+            ).fetchone()
+            if exists:
+                return table_name
+            conn.execute("DELETE FROM event_vector_indexes WHERE table_name = ?", (table_name,))
+        table_name = self._vector_table_name(model, dimensions)
+        conn.execute(
+            f"CREATE VIRTUAL TABLE IF NOT EXISTS {table_name} USING vec0("
+            "event_id TEXT PRIMARY KEY, last_seen TEXT, "
+            f"embedding FLOAT[{int(dimensions)}] distance_metric=cosine)"
+        )
+        conn.execute(
+            """INSERT OR IGNORE INTO event_vector_indexes
+               (table_name, model, dimensions, created_at) VALUES (?, ?, ?, ?)""",
+            (table_name, model, dimensions, datetime.now(UTC).isoformat()),
+        )
+        return table_name
+
+    def _backfill_vector_index(
+        self,
+        conn: sqlite3.Connection,
+        model: str,
+        dimensions: int,
+        table_name: str,
+    ) -> None:
+        """Reconcile the vec0 table with the JSON source of truth.
+
+        ``event_vectors`` remains authoritative: it works without the extension and
+        is written by every run. The index is derived state, so a missing row, an
+        outdated centroid, or a row for a deleted event is repaired here.
+        """
+        import sqlite_vec
+
+        rows = conn.execute(
+            """SELECT ev.event_id, ev.vector, COALESCE(e.last_seen, '') AS last_seen
+               FROM event_vectors ev JOIN events e ON e.id = ev.event_id
+               WHERE ev.model = ?""",
+            (model,),
+        ).fetchall()
+        desired: dict[str, tuple[str, bytes]] = {}
+        for row in rows:
+            try:
+                raw = json.loads(row["vector"])
+                if not isinstance(raw, list) or len(raw) != dimensions:
+                    continue
+                vector = [float(value) for value in raw]
+            except (TypeError, ValueError):
+                continue
+            desired[str(row["event_id"])] = (
+                str(row["last_seen"] or ""),
+                sqlite_vec.serialize_float32(vector),
+            )
+
+        existing = {
+            str(row["event_id"]): (str(row["last_seen"] or ""), bytes(row["embedding"]))
+            for row in conn.execute(
+                f"SELECT event_id, last_seen, embedding FROM {table_name}"
+            ).fetchall()
+        }
+        stale = set(existing) - set(desired)
+        changed = {
+            event_id
+            for event_id, value in desired.items()
+            if event_id in existing and existing[event_id] != value
+        }
+        for event_id in stale | changed:
+            conn.execute(f"DELETE FROM {table_name} WHERE event_id = ?", (event_id,))
+        for event_id in (set(desired) - set(existing)) | changed:
+            last_seen, blob = desired[event_id]
+            conn.execute(
+                f"INSERT INTO {table_name} (event_id, last_seen, embedding) VALUES (?, ?, ?)",
+                (event_id, last_seen, blob),
+            )
+
+    def search_event_vectors(
+        self,
+        model: str,
+        vector: list[float],
+        limit: int = 5,
+        days: int = 14,
+    ) -> list[tuple[str, float]] | None:
+        """KNN over stored event vectors, or ``None`` when the index is unavailable.
+
+        Returning ``None`` (rather than an empty list) lets callers distinguish
+        "sqlite-vec is not usable here" from "no event is close enough" and fall
+        back to the JSON cosine scan without hiding a real empty result.
+        """
+        results = self.search_event_vectors_many(model, {"": vector}, limit=limit, days=days)
+        if results is None:
+            return None
+        return results.get("", [])
+
+    def search_event_vectors_many(
+        self,
+        model: str,
+        vectors: dict[str, list[float]],
+        limit: int = 5,
+        days: int = 14,
+    ) -> dict[str, list[tuple[str, float]]] | None:
+        """One-connection batch form of :meth:`search_event_vectors`."""
+        if not model or not vectors or not self._vector_index_enabled():
+            return None
+        cutoff = (datetime.now(UTC) - timedelta(days=max(1, days))).isoformat()
+        with self.connection() as conn:
+            if not _ensure_sqlite_vec(conn):
+                return None
+            try:
+                import sqlite_vec
+
+                results: dict[str, list[tuple[str, float]]] = {}
+                tables: dict[int, str] = {}
+                for key, vector in vectors.items():
+                    if not vector:
+                        results[key] = []
+                        continue
+                    dimensions = len(vector)
+                    table_name = tables.get(dimensions)
+                    if table_name is None:
+                        table_name = self._ensure_vector_table(conn, model, dimensions)
+                        if table_name is None:
+                            return None
+                        self._backfill_vector_index(conn, model, dimensions, table_name)
+                        tables[dimensions] = table_name
+                    rows = conn.execute(
+                        f"""SELECT event_id, distance FROM {table_name}
+                            WHERE embedding MATCH ? AND k = ? AND last_seen >= ?""",
+                        (
+                            sqlite_vec.serialize_float32([float(value) for value in vector]),
+                            max(1, int(limit)),
+                            cutoff,
+                        ),
+                    ).fetchall()
+                    results[key] = [
+                        (
+                            str(row["event_id"]),
+                            max(-1.0, min(1.0, 1.0 - float(row["distance"]))),
+                        )
+                        for row in rows
+                    ]
+                return results
+            except (TypeError, ValueError, sqlite3.Error):
+                conn.rollback()
+                return None
+
+    def upsert_event_vectors(
+        self,
+        model: str,
+        vectors: dict[str, list[float]],
+        last_seen: dict[str, str] | None = None,
+    ) -> None:
+        """Store vectors in JSON (source of truth) and mirror them into sqlite-vec.
+
+        ``last_seen`` is supplied by the caller because a new event is not in the
+        ``events`` table until ``save_results`` runs; without it the index row would
+        have no recency and the KNN query would ignore it.
+        """
         if not model or not vectors:
             return
         now = datetime.now(UTC).isoformat()
@@ -293,6 +513,42 @@ class Database:
                 "INSERT OR REPLACE INTO event_vectors (event_id, model, vector, updated_at) VALUES (?, ?, ?, ?)",
                 [(event_id, model, json.dumps(vector), now) for event_id, vector in vectors.items()],
             )
+            if not self._vector_index_enabled() or not _ensure_sqlite_vec(conn):
+                return
+            try:
+                import sqlite_vec
+
+                for event_id, vector in vectors.items():
+                    if not vector:
+                        continue
+                    try:
+                        table_name = self._ensure_vector_table(conn, model, len(vector))
+                        if table_name is None:
+                            continue
+                        seen = (last_seen or {}).get(event_id)
+                        if seen is None:
+                            row = conn.execute(
+                                "SELECT last_seen FROM events WHERE id = ?", (event_id,)
+                            ).fetchone()
+                            seen = row["last_seen"] if row else ""
+                        # vec0 does not implement UPSERT or INSERT OR REPLACE: the
+                        # supported way to change a row is delete then insert.
+                        conn.execute(f"DELETE FROM {table_name} WHERE event_id = ?", (event_id,))
+                        conn.execute(
+                            f"""INSERT INTO {table_name} (event_id, last_seen, embedding)
+                                VALUES (?, ?, ?)""",
+                            (
+                                event_id,
+                                seen or "",
+                                sqlite_vec.serialize_float32([float(value) for value in vector]),
+                            ),
+                        )
+                    except (TypeError, ValueError, sqlite3.Error):
+                        # The JSON row above is authoritative; a broken index entry is
+                        # repaired by the next backfill.
+                        continue
+            except (ImportError, sqlite3.Error):
+                return
 
     def delete_events(self, ids: list[str]) -> None:
         if not ids:
@@ -300,6 +556,21 @@ class Database:
         with self.connection() as conn:
             conn.executemany("DELETE FROM events WHERE id = ?", [(event_id,) for event_id in ids])
             conn.executemany("DELETE FROM event_vectors WHERE event_id = ?", [(event_id,) for event_id in ids])
+            tables = [
+                str(row["table_name"])
+                for row in conn.execute("SELECT table_name FROM event_vector_indexes").fetchall()
+            ]
+            if tables and self._vector_index_enabled() and _ensure_sqlite_vec(conn):
+                for table_name in tables:
+                    try:
+                        conn.executemany(
+                            f"DELETE FROM {table_name} WHERE event_id = ?",
+                            [(event_id,) for event_id in ids],
+                        )
+                    except sqlite3.Error:
+                        # A stale metadata row or an unloadable table must not block
+                        # deletion of the event itself; backfill will reconcile it.
+                        continue
 
     def record_source_result(
         self,

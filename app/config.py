@@ -67,6 +67,9 @@ class Settings(BaseSettings):
     # Each semantic round lets a cluster take one partner, so linking a 3+ source story
     # needs another round. Rounds stop early once a round links nothing.
     semantic_link_max_rounds: int = 2
+    # Event-history search uses sqlite-vec KNN when the extension loads; the JSON
+    # event_vectors table remains the source of truth and the fallback scan.
+    vector_index_enabled: bool = True
 
     llm_enabled: bool = False
     llm_base_url: str = "http://127.0.0.1:8001/v1"
