@@ -26,6 +26,11 @@
             :class="{ warn: !canWrite }"
             :title="canWrite ? '该令牌可执行操作' : '只读令牌：运行/审批/恢复/重置需要 operator 令牌'"
           >{{ me.name }} · {{ canWrite ? '操作者' : '只读' }}</span>
+          <button
+            class="theme-btn ghost"
+            :title="'显示主题：' + themeLabel + '，点击切换 深色 → 跟随系统 → 浅色'"
+            @click="cycleTheme()"
+          >{{ themeIcon }} {{ themeLabel }}</button>
           <button class="ghost" @click="loadAll()" :disabled="busy">刷新</button>
         </div>
       </header>
@@ -70,16 +75,39 @@
       <section v-if="tab === 'events'" class="panel">
         <div class="toolbar">
           <input v-model="q" placeholder="搜索标题或摘要（全库）…" />
-          <select v-model="category">
-            <option value="">全部分类</option>
-            <option v-for="c in categories" :key="c.name" :value="c.name">{{ c.name }}（{{ c.count }}）</option>
-          </select>
-          <select v-model="sortBy">
-            <option value="recent">按最近出现</option>
-            <option value="importance">按重要性</option>
-          </select>
+          <div class="sortseg" role="group" aria-label="排序方式">
+            <button :class="{ on: sortBy === 'recent' }" @click="sortBy = 'recent'">按最近出现</button>
+            <button :class="{ on: sortBy === 'importance' }" @click="sortBy = 'importance'">按重要性</button>
+          </div>
           <span v-if="q || category" class="muted">匹配 {{ eventsTotal }} / 库内 {{ libraryTotal }} 个事件</span>
           <span v-else class="muted">已加载 {{ events.length }} / {{ libraryTotal || eventsTotal }} 个事件</span>
+        </div>
+
+        <div class="catrow" role="group" aria-label="分类筛选">
+          <button class="fchip" :class="{ on: category === '' }" @click="category = ''">全部分类</button>
+          <button
+            v-for="c in categories"
+            :key="c.name"
+            class="fchip"
+            :class="{ on: category === c.name }"
+            @click="category = category === c.name ? '' : c.name"
+          >{{ c.name }} <b>{{ c.count }}</b></button>
+        </div>
+
+        <div v-if="sortBy === 'recent' && !q && !category && hotEvents.length" class="hotlist">
+          <h3 class="hot-title">当前热点 <span class="muted">按信号强度 × 独立发布方</span></h3>
+          <ol>
+            <li v-for="(h, i) in hotEvents" :key="h.event.id">
+              <span class="hot-rank">{{ i + 1 }}</span>
+              <div class="hot-body">
+                <a class="hot-name" :href="'#ev-' + h.event.id" @click.prevent="revealEvent(h.event.id)">{{ h.event.title || '（无标题）' }}</a>
+                <span class="muted">{{ shortDomain(h.event) }}</span>
+              </div>
+              <span class="hot-score" :title="'信号强度 ' + (Number(h.event.importance_score) || 0).toFixed(2)">
+                {{ h.heat.toFixed(2) }}<i>热度</i>
+              </span>
+            </li>
+          </ol>
         </div>
 
         <div v-if="!visibleEvents.length" class="empty">
@@ -95,24 +123,34 @@
         >
           <div v-if="!group.flat" class="day-rail">
             <span class="blip" :class="blipClass(group.maxImp)" :title="'当日最高信号强度 ' + group.maxImp.toFixed(2)"></span>
-            <h2 class="day">{{ group.day }}<span class="day-count">{{ group.items.length }}</span></h2>
+            <h2 class="day">{{ dayLabel(group.day) }}<span class="day-count">{{ group.items.length }} 条</span></h2>
           </div>
           <div class="day-body">
-            <article v-for="ev in group.items" :key="ev.id" class="event">
+            <article v-for="ev in group.items" :key="ev.id" :id="'ev-' + ev.id" class="event">
               <div class="ev-head">
-                <h3>
-                  <span v-if="group.flat" class="rank">#{{ group.rank }}</span>
-                  {{ ev.title || '（无标题）' }}
-                </h3>
-                <div class="chips">
-                  <span v-if="group.flat" class="chip dim day-chip">{{ group.day }}</span>
-                  <span class="chip cat">{{ ev.category }}</span>
-                  <span class="chip" :class="ev.source_count > 1 ? 'ok' : 'dim'">
-                    独立发布方 {{ ev.source_count }}
-                  </span>
-                  <span class="meter" :title="'重要性 ' + (Number(ev.importance_score) || 0).toFixed(2) + '（5 级信号强度）'">
+                <div class="ev-main">
+                  <h3>
+                    <span v-if="group.flat" class="rank">#{{ group.rank }}</span>
+                    {{ ev.title || '（无标题）' }}
+                  </h3>
+                  <div class="chips">
+                    <span class="time mono">{{ evTime(ev) }}</span>
+                    <span class="chip dim" v-if="shortDomain(ev)">{{ shortDomain(ev) }}</span>
+                    <span v-if="group.flat" class="chip dim day-chip">{{ group.day }}</span>
+                    <span class="chip cat">{{ ev.category }}</span>
+                    <span class="chip" :class="ev.source_count > 1 ? 'ok' : 'dim'">
+                      独立发布方 {{ ev.source_count }}
+                    </span>
+                  </div>
+                </div>
+                <div
+                  class="score"
+                  :class="ev.importance_score >= 0.7 ? 'hot' : ev.importance_score >= 0.45 ? 'warn' : ''"
+                  :title="'重要性 ' + (Number(ev.importance_score) || 0).toFixed(2) + '（5 级信号强度）'"
+                >
+                  <b>{{ Math.round((Number(ev.importance_score) || 0) * 100) }}</b>
+                  <span class="meter">
                     <i v-for="n in 5" :key="n" :class="{ on: n <= impLevel(ev.importance_score) }"></i>
-                    <em>{{ (Number(ev.importance_score) || 0).toFixed(2) }}</em>
                   </span>
                 </div>
               </div>

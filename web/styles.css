@@ -3,6 +3,7 @@
    phosphor accent that only appears where the data says "signal". */
 
 :root {
+  /* Dark is the factory look; light arrives via [data-theme] or the OS. */
   --bg: #0d1013;
   --panel: #14191f;
   --raise: #1a212a;
@@ -14,8 +15,48 @@
   --signal: #58c9a3;   /* healthy, links, live */
   --caution: #d9a24b;  /* degraded, attention */
   --alert: #e2685f;    /* failures, backoff, hot signal */
+  --press: #222b36;
+  --row-hover: rgba(255, 255, 255, 0.025);
+  --placeholder: #64707f;
   --radius: 10px;
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+/* Light theme: explicit choice, or system preference with no explicit choice.
+   Only tokens change, component rules never branch — one palette per surface. */
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme]), :root[data-theme="auto"] {
+    --bg: #f2f4f7;
+    --panel: #ffffff;
+    --raise: #ffffff;
+    --line: #dfe4ea;
+    --line-strong: #c3ccd6;
+    --text: #141a21;
+    --body: #3d4854;
+    --muted: #67727f;
+    --signal: #14775a;
+    --caution: #8f6115;
+    --alert: #bc372d;
+    --press: #e8edf2;
+    --row-hover: rgba(11, 27, 44, 0.04);
+    --placeholder: #9aa5b1;
+  }
+}
+:root[data-theme="light"] {
+  --bg: #f2f4f7;
+  --panel: #ffffff;
+  --raise: #ffffff;
+  --line: #dfe4ea;
+  --line-strong: #c3ccd6;
+  --text: #141a21;
+  --body: #3d4854;
+  --muted: #67727f;
+  --signal: #14775a;
+  --caution: #8f6115;
+  --alert: #bc372d;
+  --press: #e8edf2;
+  --row-hover: rgba(11, 27, 44, 0.04);
+  --placeholder: #9aa5b1;
 }
 
 * { box-sizing: border-box; }
@@ -59,7 +100,7 @@ button {
   transition: border-color 120ms ease, background-color 120ms ease;
 }
 button:hover:not(:disabled) { border-color: var(--signal); }
-button:active:not(:disabled) { background: #222b36; }
+button:active:not(:disabled) { background: var(--press); }
 button:disabled { opacity: 0.55; cursor: progress; }
 button.ghost { background: transparent; border-color: var(--line); }
 button.link { background: none; border: 0; padding: 0 4px; color: var(--signal); }
@@ -69,7 +110,7 @@ input, select {
   border: 1px solid var(--line-strong); border-radius: 8px; padding: 7px 10px;
 }
 input { min-width: 260px; }
-input::placeholder { color: #64707f; }
+input::placeholder { color: var(--placeholder); }
 
 :focus-visible { outline: 2px solid rgba(88, 201, 163, 0.65); outline-offset: 1px; }
 
@@ -146,13 +187,27 @@ input::placeholder { color: #64707f; }
 .event {
   background: var(--raise); border: 1px solid var(--line);
   border-radius: var(--radius); padding: 13px 15px; margin-bottom: 10px;
-  transition: border-color 120ms ease;
+  transition: border-color 120ms ease; scroll-margin-top: 110px;
 }
 .event:hover { border-color: var(--line-strong); }
-.ev-head { display: flex; justify-content: space-between; gap: 14px; align-items: baseline; }
+.event.flash { border-color: var(--signal); }
+.ev-head { display: flex; justify-content: space-between; gap: 14px; align-items: flex-start; }
+.ev-main { min-width: 0; }
 .ev-head h3 { margin: 0; font-size: 15.5px; font-weight: 600; min-width: 0; }
 .ev-head h3 .rank { font-family: var(--mono); font-size: 12.5px; color: var(--muted); margin-right: 7px; }
 .summary { margin: 7px 0 10px; color: var(--body); }
+
+/* big signal readout: the number carries the rank scan, the meter the band */
+.score {
+  flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 4px;
+  padding-left: 10px;
+}
+.score b {
+  font-family: var(--mono); font-size: 21px; font-weight: 650; line-height: 1;
+  font-variant-numeric: tabular-nums; color: var(--muted);
+}
+.score.warn b { color: var(--caution); }
+.score.hot b { color: var(--alert); }
 details { margin-top: 8px; }
 summary { cursor: pointer; color: var(--muted); font-size: 12.5px; }
 summary:hover { color: var(--body); }
@@ -161,7 +216,8 @@ summary:hover { color: var(--body); }
 .links .muted { font-family: var(--mono); font-size: 11.5px; }
 .reasons li { color: var(--muted); }
 
-.chips { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 6px; }
+.chips .time { color: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
 .chip {
   font-size: 11px; padding: 2px 8px; border-radius: 999px;
   border: 1px solid var(--line-strong); color: var(--muted); white-space: nowrap;
@@ -175,13 +231,53 @@ summary:hover { color: var(--body); }
 
 /* importance as a 5-segment signal meter: instrument, not precision */
 .meter { display: inline-flex; align-items: center; gap: 3px; padding: 0 2px; }
-.meter i { width: 10px; height: 11px; border-radius: 2px; background: var(--line); }
+.meter i { width: 9px; height: 10px; border-radius: 2px; background: var(--line); }
 .meter i.on:nth-child(1) { background: var(--signal); }
 .meter i.on:nth-child(2) { background: var(--signal); }
 .meter i.on:nth-child(3) { background: var(--caution); }
 .meter i.on:nth-child(4) { background: var(--caution); }
 .meter i.on:nth-child(5) { background: var(--alert); }
 .meter em { font-style: normal; font-family: var(--mono); font-size: 11.5px; color: var(--muted); margin-left: 4px; }
+
+/* toolbar: segmented sort control + category chips (one tap, no dropdown hunting) */
+.sortseg { display: inline-flex; border: 1px solid var(--line-strong); border-radius: 8px; overflow: hidden; }
+.sortseg button {
+  border: 0; border-radius: 0; background: transparent; color: var(--muted);
+  padding: 7px 12px; font-size: 13px;
+}
+.sortseg button + button { border-left: 1px solid var(--line); }
+.sortseg button.on { background: var(--panel); color: var(--text); box-shadow: inset 0 -2px 0 var(--signal); }
+
+.catrow { display: flex; gap: 7px; flex-wrap: wrap; margin: 0 0 16px; }
+.fchip {
+  background: transparent; border: 1px solid var(--line); border-radius: 999px;
+  color: var(--muted); font-size: 12.5px; padding: 4px 12px;
+}
+.fchip b { font-family: var(--mono); font-weight: 500; font-size: 11px; color: var(--muted); margin-left: 3px; }
+.fchip:hover { color: var(--text); border-color: var(--line-strong); }
+.fchip.on { color: var(--signal); border-color: rgba(88, 201, 163, 0.55); background: rgba(88, 201, 163, 0.08); }
+
+/* 当前热点: digest-style top list above the feed */
+.hotlist {
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
+  padding: 12px 16px; margin-bottom: 18px;
+}
+.hotlist .hot-title { margin: 0 0 6px; font-size: 13px; letter-spacing: 0.06em; }
+.hotlist ol { list-style: none; margin: 0; padding: 0; }
+.hotlist li {
+  display: flex; align-items: baseline; gap: 10px; padding: 7px 0;
+  border-top: 1px solid var(--line);
+}
+.hotlist li:first-child { border-top: 0; }
+.hot-rank { font-family: var(--mono); font-size: 13px; color: var(--muted); width: 1.2em; flex: none; }
+.hot-body { min-width: 0; display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.hot-name { color: var(--text); font-size: 13.5px; }
+.hot-name:hover { color: var(--signal); }
+.hot-score {
+  margin-left: auto; flex: none; text-align: right; font-family: var(--mono);
+  font-size: 14px; color: var(--caution); font-variant-numeric: tabular-nums;
+}
+.hot-score i { font-style: normal; display: block; font-size: 10px; color: var(--muted); letter-spacing: 0.08em; }
 
 .bar { height: 5px; background: var(--line); border-radius: 999px; overflow: hidden; }
 .bar i { display: block; height: 100%; background: var(--signal); }
@@ -206,7 +302,7 @@ summary:hover { color: var(--body); }
 table.grid { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
 table.grid th, table.grid td { text-align: left; padding: 8px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
 table.grid th { color: var(--muted); font-weight: 500; font-size: 11.5px; letter-spacing: 0.06em; }
-table.grid tbody tr:hover { background: rgba(255, 255, 255, 0.025); }
+table.grid tbody tr:hover { background: var(--row-hover); }
 table.grid tr.sel { box-shadow: inset 2px 0 0 var(--signal); }
 table.grid td.wide, table.grid th.wide { width: 22%; min-width: 120px; }
 table.grid td.err { color: var(--muted); font-size: 12px; max-width: 240px; overflow-wrap: anywhere; }
@@ -221,6 +317,8 @@ table.grid td.err { color: var(--muted); font-size: 12px; max-width: 240px; over
   .day-rail .blip { display: none; }
   .day-body { border-left: 0; padding-left: 0; }
   .ev-head { flex-direction: column; }
+  .score { flex-direction: row; align-items: center; gap: 8px; padding-left: 0; margin-top: 6px; }
+  .hot-score { font-size: 13px; }
   table.grid { display: block; overflow-x: auto; white-space: nowrap; }
 }
 

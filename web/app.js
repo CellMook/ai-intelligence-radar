@@ -26,6 +26,25 @@ try {
   session.token = ""; // storage blocked (private mode): keep the token in memory only
 }
 
+// Display theme: dark is the factory look for this console; auto follows the OS,
+// light is explicit. Persisted beside the token and applied before Vue mounts so
+// a light-theme reload does not flash dark.
+const THEME_KEY = "radar_theme";
+const THEMES = ["dark", "auto", "light"];
+const THEME_LABELS = { dark: "深色", auto: "跟随系统", light: "浅色" };
+function readTheme() {
+  try {
+    const saved = session.storage?.getItem(THEME_KEY);
+    return THEMES.includes(saved) ? saved : "dark";
+  } catch {
+    return "dark";
+  }
+}
+function applyTheme(choice) {
+  globalThis.document?.documentElement?.setAttribute("data-theme", choice);
+}
+applyTheme(readTheme());
+
 function authHeaders() {
   return session.token ? { authorization: `Bearer ${session.token}` } : {};
 }
@@ -98,6 +117,18 @@ createApp({
     const q = ref("");
     const category = ref("");
     const sortBy = ref("recent");
+    const theme = ref(readTheme());
+    const themeLabel = computed(() => THEME_LABELS[theme.value]);
+    const themeIcon = computed(() => ({ dark: "🌙", auto: "🖥", light: "☀️" })[theme.value]);
+    function cycleTheme() {
+      theme.value = THEMES[(THEMES.indexOf(theme.value) + 1) % THEMES.length];
+      try {
+        session.storage?.setItem(THEME_KEY, theme.value);
+      } catch {
+        /* storage blocked: the choice still applies for this page load */
+      }
+      applyTheme(theme.value);
+    }
     const selectedBrief = ref("");
     const selectedRun = ref("");
     const clock = ref(new Date().toISOString().slice(0, 16).replace("T", " ") + " UTC");
@@ -369,6 +400,53 @@ createApp({
 
     const eventDay = (event) => String(event.last_seen || "").slice(0, 10) || "未知日期";
 
+    // Feed header reads like a news digest ("11月09日 周一 · 47 条") instead of
+    // a bare ISO date: the human calendar is what the operator scans.
+    const WEEKDAYS = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
+    function dayLabel(day) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return day;
+      const date = new Date(`${day}T00:00:00Z`);
+      if (Number.isNaN(date.getTime())) return day;
+      return `${Number(date.getUTCMonth()) + 1}月${String(date.getUTCDate()).padStart(2, "0")}日 ${WEEKDAYS[date.getUTCDay()]}`;
+    }
+
+    // "当前热点": what many independent publishers are saying at once, weighted by
+    // signal. Counts on the publisher axis, not on article volume (duplicates of
+    // one story must not inflate it — same principle as the pipeline's dedup).
+    const heat = (event) =>
+      (Number(event.importance_score) || 0) * (1 + 0.15 * Math.max(0, (Number(event.source_count) || 1) - 1));
+    const hotEvents = computed(() =>
+      [...events.value]
+        .map((event) => ({ event, heat: heat(event) }))
+        .sort((a, b) => b.heat - a.heat || String(b.event.last_seen).localeCompare(String(a.event.last_seen)))
+        .slice(0, 5)
+    );
+
+    // Feed rows read like a digest: time and publisher domain carry the scan,
+    // so they move to the front of the meta line.
+    const evTime = (event) => {
+      const iso = String(event.last_seen || "");
+      return iso.length >= 16 ? iso.slice(11, 16) : "";
+    };
+    const shortDomain = (event) => {
+      const domains = event.source_domains || [];
+      if (!domains.length) return "";
+      return domains.length > 1 ? `${domains[0]} +${domains.length - 1}` : domains[0];
+    };
+
+    /** Jump from the hot list to the event card; flash it so the eye catches it. */
+    function revealEvent(id) {
+      const el = globalThis.document?.getElementById(`ev-${id}`);
+      if (!el) return;
+      try {
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
+      } catch {
+        /* headless DOMs have no scroll */
+      }
+      el.classList.add("flash");
+      setTimeout(() => el.classList.remove("flash"), 1600);
+    }
+
     const groupedEvents = computed(() => {
       if (sortBy.value !== "recent") {
         // Importance mode is a flat global ranking: grouping by day there scrambles
@@ -498,6 +576,8 @@ createApp({
       articles, runs, unfinished, sourceHealth, healthSummary, briefs, brief,
       evaluation, evaluationError,
       q, category, sortBy, selectedBrief, selectedRun,
+      theme, themeLabel, themeIcon, cycleTheme,
+      dayLabel, heat, hotEvents, evTime, shortDomain, revealEvent,
       loadAll, runOnce, resume, resetSource, loadBrief, decide,
       categories, visibleEvents, groupedEvents, articlesByEvent, runsWithLlm, totals, pct,
       impLevel, blipClass,

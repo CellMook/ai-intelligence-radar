@@ -82,26 +82,32 @@ ok("event chips show independent publishers", text(".event .chips").includes("�
 
 // Importance mode must render as a flat ranking: no day headers, dates on cards.
 {
-  const selects = $$("select");
-  const sortEl = selects.find((s) => [...s.options].some((o) => o.value === "importance"));
-  sortEl.value = "importance";
-  sortEl.dispatchEvent(new window.Event("change"));
-  await settle(150);
+  const clickSeg = (label) =>
+    $$(".sortseg button")
+      .find((button) => button.textContent.trim() === label)
+      .click();
+  clickSeg("按重要性");
+  await settle(300);
   ok("importance mode has no day headers", $$(".daygroup h2.day").length === 0);
-  const importances = $$(".event .meter em")
+  const scores = $$(".event .score b")
     .map((el) => Number(el.textContent))
     .filter(Number.isFinite);
   ok(
     "importance mode renders a descending ranking",
-    importances.length > 5 && importances.every((value, i) => i === 0 || value <= importances[i - 1]),
-    `${importances.length} 张卡`
+    scores.length > 5 && scores.every((value, i) => i === 0 || value <= scores[i - 1]),
+    `${scores.length} 张卡`
   );
   ok("importance cards carry a date chip", /\d{4}-\d{2}-\d{2}/.test(text(".event .chips")));
-  sortEl.value = "recent";
-  sortEl.dispatchEvent(new window.Event("change"));
-  await settle(150);
+  clickSeg("按最近出现");
+  await settle(300);
   ok("recent mode regroups by day", $$(".daygroup h2.day").length > 0, `${$$(".daygroup h2.day").length} 天`);
+  ok(
+    "day headers read like a digest (11月09日 周一)",
+    /\d{1,2}月\d{2}日 周[一二三四五六日]/.test(text(".daygroup h2.day")),
+    text(".daygroup h2.day")
+  );
 }
+ok("hot list shows the strongest current signals", $$(".hotlist li").length === 5, `${$$(".hotlist li").length} 条热点`);
 ok("evidence chain available", $$("details").length > 0, `${$$("details").length} 个可展开证据链`);
 
 // SSE auto-refresh: the chip appears once the stream from /api/v1/stream connects.
@@ -127,18 +133,19 @@ if (totalEvents > 200) {
 }
 
 const firstBefore = text(".event h3");
-const [categorySelect, sortSelect] = [...window.document.querySelectorAll(".toolbar select")];
-sortSelect.value = "importance";
-sortSelect.dispatchEvent(new window.Event("change"));
-await settle(150);
+const clickChip = (label) =>
+  $$(".catrow .fchip").find((chip) => chip.textContent.trim().startsWith(label)).click();
+$$(".sortseg button").find((button) => button.textContent.trim() === "按重要性").click();
+await settle(300);
 ok("sort switch changes order", text(".event h3") !== firstBefore, `${firstBefore.slice(0, 18)} → ${text(".event h3").slice(0, 18)}`);
-categorySelect.value = [...categorySelect.options][1]?.value ?? "";
-categorySelect.dispatchEvent(new window.Event("change"));
-await settle(150);
-ok("category filter narrows the timeline", $$(".event").length > 0 && $$(".event").length <= 78, `${$$(".event").length} 个事件（分类 ${categorySelect.value}）`);
-categorySelect.value = "";
-categorySelect.dispatchEvent(new window.Event("change"));
-await settle(150);
+const catChip = $$(".catrow .fchip")[1];
+const catName = catChip.textContent.trim().split(/\s/)[0];
+catChip.click();
+await settle(300);
+ok("category chip narrows the timeline", $$(".event").length > 0 && $$(".event").length <= 78, `${$$(".event").length} 个事件（分类 ${catName}）`);
+ok("active category chip is marked", $$(".catrow .fchip.on").length === 1);
+clickChip("全部分类");
+await settle(300);
 
 const search = window.document.querySelector(".toolbar input");
 search.value = "zzz-不可能命中";
@@ -159,6 +166,21 @@ ok("search runs against the whole library", /匹配 \d+ \/ 库内 \d+/.test(text
 search.value = "";
 search.dispatchEvent(new window.Event("input"));
 await settle(900);
+
+// Theme toggle: dark → system → light, written to <html data-theme> and localStorage.
+const themeBtn = window.document.querySelector(".theme-btn");
+ok("theme toggle present", Boolean(themeBtn), themeBtn?.textContent.trim());
+themeBtn.click();
+await settle(50);
+const theme1 = window.document.documentElement.getAttribute("data-theme");
+themeBtn.click();
+await settle(50);
+const theme2 = window.document.documentElement.getAttribute("data-theme");
+ok(
+  "theme cycles dark → system → light and persists",
+  theme1 === "auto" && theme2 === "light" && window.localStorage.getItem("radar_theme") === "light",
+  `${theme1} → ${theme2}`
+);
 
 await clickTab("日报");
 ok("brief markdown rendered", !!window.document.querySelector(".brief h2"), text(".brief h2"));
