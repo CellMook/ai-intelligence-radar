@@ -1,8 +1,9 @@
 """URL safety checks for outbound fetches.
 
-v0.1 scope: scheme allow-list plus public-address validation for configured
-feed URLs (checked before the request). Redirect targets are not yet
-revalidated; keep SSRF_GUARD on until redirect revalidation lands.
+v0.1 scope: scheme allow-list plus public-address validation. The collect node
+checks each configured feed URL before fetching, and the RSS transport calls this
+for every redirect hop. Other source adapters still let httpx follow redirects, so
+keep SSRF_GUARD on.
 """
 
 import asyncio

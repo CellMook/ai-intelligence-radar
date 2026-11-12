@@ -2,12 +2,17 @@ import hashlib
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse
 
 import httpx
 
 from app.models import Article
+from app.security import UnsafeURL, ensure_public_http_url
 from app.sources.base import BaseSource
+from app.sources.limiter import HostRateLimiter, get_host_limiter
+
+REDIRECT_STATUSES = frozenset({301, 302, 303, 307, 308})
+USER_AGENT = "AI-Intelligence-Radar/0.1 (+RSS reader)"
 
 
 def _parse_date(entry: Any) -> datetime | None:
@@ -34,20 +39,53 @@ class RSSSource(BaseSource):
         url: str,
         category: str = "general",
         timeout: float = 20.0,
+        max_redirects: int = 5,
+        host_min_interval: float = 1.0,
+        ssrf_guard: bool = True,
+        limiter: HostRateLimiter | None = None,
     ) -> None:
         self.source_id = source_id
         self.source_name = source_name
         self.url = url
         self.category = category
         self.timeout = timeout
+        self.max_redirects = max(0, int(max_redirects))
+        self.host_min_interval = host_min_interval
+        self.ssrf_guard = ssrf_guard
+        self.limiter = limiter or get_host_limiter()
+
+    async def _get_feed(self, client: httpx.AsyncClient) -> httpx.Response:
+        """GET the feed, following redirects by hand so every hop is revalidated.
+
+        httpx's own redirect support would fetch the ``Location`` target before this
+        application sees it, which turns a public feed URL into an SSRF pivot. Here
+        each hop goes through ``ensure_public_http_url`` (when the guard is on) and
+        through the shared per-host limiter, and the chain is capped.
+        """
+        url = self.url
+        for _ in range(self.max_redirects + 1):
+            if self.ssrf_guard:
+                await ensure_public_http_url(url)
+            host = (urlparse(url).hostname or "").lower()
+            await self.limiter.acquire(host, self.host_min_interval)
+            response = await client.get(
+                url,
+                headers={"User-Agent": USER_AGENT},
+                follow_redirects=False,
+            )
+            if response.status_code not in REDIRECT_STATUSES:
+                response.raise_for_status()
+                return response
+            location = response.headers.get("location", "").strip()
+            await response.aclose()
+            if not location:
+                raise UnsafeURL(f"redirect without Location from {url}")
+            url = urljoin(url, location)
+        raise UnsafeURL(f"too many redirects (max {self.max_redirects}) from {self.url}")
 
     async def fetch(self) -> list[Article]:
-        async with httpx.AsyncClient(timeout=self.timeout, follow_redirects=True) as client:
-            response = await client.get(
-                self.url,
-                headers={"User-Agent": "AI-Intelligence-Radar/0.1 (+RSS reader)"},
-            )
-            response.raise_for_status()
+        async with httpx.AsyncClient(timeout=self.timeout, follow_redirects=False) as client:
+            response = await self._get_feed(client)
 
         import feedparser
 

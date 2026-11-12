@@ -71,6 +71,9 @@ async def collect_node(state: RadarState) -> dict[str, Any]:
             url=item["url"],
             category=item.get("category", "general"),
             timeout=settings.request_timeout,
+            max_redirects=settings.rss_max_redirects,
+            host_min_interval=settings.rss_host_min_interval,
+            ssrf_guard=settings.ssrf_guard,
         )
         for item in config.get("rss", []) or []
         if isinstance(item, dict) and item.get("id") and item.get("url")

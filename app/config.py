@@ -20,6 +20,11 @@ class Settings(BaseSettings):
     llm_concurrency: int = 1
     min_relevance_score: float = 0.20
     ssrf_guard: bool = True
+    # RSS transport: redirects are followed by hand so every hop can be revalidated;
+    # this caps the chain. Requests to one host are spaced by this many seconds
+    # (0 disables spacing), shared by all RSS fetches and their redirect hops.
+    rss_max_redirects: int = 5
+    rss_host_min_interval: float = 1.0
     event_link_days: int = 14
     # Title pass of event clustering. Adjacent releases ("v0.32.0" vs "v0.33.0") score
     # 0.85-0.95 here, so this threshold trades merge recall against false merges;
