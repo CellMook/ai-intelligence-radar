@@ -11,6 +11,7 @@ import { renderBriefHtml } from "./markdown.js";
 
 const api = "/api/v1";
 const TOKEN_KEY = "radar_token";
+const EVENT_PAGE = 200;  // events per fetch; the timeline grows it with 加载更多
 
 /** Thrown when the API asks for a token; the dashboard reacts with a token input. */
 class UnauthorizedError extends Error {}
@@ -79,6 +80,9 @@ createApp({
     const authMessage = ref("");
 
     const events = ref([]);
+    const eventsTotal = ref(0);  // full count server-side, for the 加载更多 button
+    const loadingMore = ref(false);
+    const live = ref(false);     // SSE stream currently open
     const articles = ref([]);
     const runs = ref([]);
     const unfinished = ref([]);
@@ -102,7 +106,7 @@ createApp({
       loadError.value = "";
       try {
         const [eventPage, articlePage, runPage, unfinishedPage, sourcePage, briefIndex] = await Promise.all([
-          getJson(`${api}/events?limit=200&sort=recent`),
+          getJson(`${api}/events?limit=${EVENT_PAGE}&sort=recent`),
           getJson(`${api}/articles?limit=300`),
           getJson(`${api}/runs?limit=20`),
           getJson(`${api}/runs/unfinished`),
@@ -110,6 +114,7 @@ createApp({
           getJson(`${api}/briefs?limit=30`),
         ]);
         events.value = eventPage.items || [];
+        eventsTotal.value = eventPage.total ?? events.value.length;
         articles.value = articlePage.items || [];
         runs.value = runPage.items || [];
         unfinished.value = Array.isArray(unfinishedPage) ? unfinishedPage : unfinishedPage.items || [];
@@ -133,6 +138,77 @@ createApp({
         needToken.value = error instanceof UnauthorizedError;
       } finally {
         busy.value = false;
+      }
+    }
+
+    /** Extend the loaded timeline by one page (the API window is capped at 500). */
+    async function loadMoreEvents() {
+      if (loadingMore.value) return;
+      loadingMore.value = true;
+      try {
+        const page = await getJson(`${api}/events?limit=${EVENT_PAGE}&offset=${events.value.length}&sort=recent`);
+        const seen = new Set(events.value.map((event) => event.id));
+        events.value = [...events.value, ...(page.items || []).filter((event) => !seen.has(event.id))];
+        eventsTotal.value = page.total ?? eventsTotal.value;
+      } catch (error) {
+        loadError.value = error.message;
+      } finally {
+        loadingMore.value = false;
+      }
+    }
+
+    // SSE: the server pushes an `update` frame when the data fingerprint moves,
+    // including changes made by runs in other processes. A first frame only
+    // primes the baseline (we just loaded everything); later frames reload.
+    // Generation counting instead of AbortController: it also works when the
+    // dashboard code runs in a jsdom realm, and body.cancel() closes cleanly.
+    let streamRun = 0;
+    let reloadTimer = null;
+    function scheduleReload() {
+      if (reloadTimer || busy.value) return;
+      reloadTimer = setTimeout(() => {
+        reloadTimer = null;
+        if (!busy.value) loadAll();
+      }, 300);
+    }
+
+    async function startStream() {
+      if (typeof TextDecoder === "undefined") return;  // not a browser-like host
+      const run = ++streamRun;
+      try {
+        const response = await fetch(`${api}/stream`, {
+          headers: { accept: "text/event-stream", ...authHeaders() },
+        });
+        if (run !== streamRun) {
+          response.body?.cancel().catch(() => {});
+          return;
+        }
+        if (!response.ok || !response.body) return;
+        live.value = true;
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+        let primed = false;
+        while (run === streamRun) {
+          const chunk = await reader.read();
+          if (chunk.done) break;
+          buffer += decoder.decode(chunk.value, { stream: true });
+          let boundary;
+          while ((boundary = buffer.indexOf("\n\n")) >= 0) {
+            const frame = buffer.slice(0, boundary);
+            buffer = buffer.slice(boundary + 2);
+            if (frame.includes("event: update")) {
+              if (primed) scheduleReload();
+              primed = true;
+            }
+          }
+        }
+        reader.cancel().catch(() => {});
+        if (run === streamRun) setTimeout(startStream, 5000);  // server restarted, proxy cut
+      } catch {
+        /* older server without /stream, refused stream, or page teardown */
+      } finally {
+        if (run === streamRun) live.value = false;
       }
     }
 
@@ -162,6 +238,7 @@ createApp({
       loadError.value = "";
       await loadWhoAmI();
       await loadAll();
+      startStream();  // reconnect with the new token (startStream replaces any old one)
     }
 
     async function loadBrief(date) {
@@ -349,13 +426,15 @@ createApp({
       await probeAuth();
       await loadWhoAmI();
       await loadAll();
+      startStream();
     });
 
     return {
       vueVersion: Vue.version,
       tab, busy, action, actionMessage, loadError, clock,
       authRequired, needToken, tokenInput, authMessage, saveToken, me, canWrite,
-      events, articles, runs, unfinished, sourceHealth, healthSummary, briefs, brief,
+      events, eventsTotal, loadingMore, live, loadMoreEvents,
+      articles, runs, unfinished, sourceHealth, healthSummary, briefs, brief,
       evaluation, evaluationError,
       q, category, sortBy, selectedBrief, selectedRun,
       loadAll, runOnce, resume, resetSource, loadBrief, decide,

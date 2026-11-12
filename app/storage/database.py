@@ -654,24 +654,56 @@ class Database:
                 cursor = conn.execute("DELETE FROM source_health")
             return cursor.rowcount
 
-    def list_articles(self, limit: int = 50) -> list[dict[str, Any]]:
+    def list_articles(self, limit: int = 50, offset: int = 0) -> list[dict[str, Any]]:
         with self.connection() as conn:
             rows = conn.execute(
-                "SELECT payload FROM articles ORDER BY COALESCE(published_at, '') DESC LIMIT ?",
-                (limit,),
+                "SELECT payload FROM articles ORDER BY COALESCE(published_at, '') DESC, id LIMIT ? OFFSET ?",
+                (limit, offset),
             ).fetchall()
         return [json.loads(row["payload"]) for row in rows]
 
-    def list_events(self, limit: int = 50, sort: str = "importance") -> list[dict[str, Any]]:
+    def count_articles(self) -> int:
+        with self.connection() as conn:
+            return conn.execute("SELECT COUNT(*) FROM articles").fetchone()[0]
+
+    def list_events(self, limit: int = 50, sort: str = "importance", offset: int = 0) -> list[dict[str, Any]]:
+        # The trailing id tie-break is not decoration: LIMIT/OFFSET windows only
+        # page correctly when the order is total, and ties on score/date are common.
         order = {
-            "importance": "importance_score DESC, last_seen DESC",
-            "recent": "last_seen DESC, importance_score DESC",
+            "importance": "importance_score DESC, last_seen DESC, id",
+            "recent": "last_seen DESC, importance_score DESC, id",
         }
         if sort not in order:
             raise ValueError(f"unknown event sort: {sort!r}")
         with self.connection() as conn:
-            rows = conn.execute(f"SELECT payload FROM events ORDER BY {order[sort]} LIMIT ?", (limit,)).fetchall()
+            rows = conn.execute(
+                f"SELECT payload FROM events ORDER BY {order[sort]} LIMIT ? OFFSET ?", (limit, offset)
+            ).fetchall()
         return [json.loads(row["payload"]) for row in rows]
+
+    def count_events(self) -> int:
+        with self.connection() as conn:
+            return conn.execute("SELECT COUNT(*) FROM events").fetchone()[0]
+
+    def change_fingerprint(self) -> dict[str, Any]:
+        """Cheap snapshot that moves whenever dashboard-visible data changes.
+
+        The SSE endpoint polls this instead of receiving in-process notifications:
+        runs also happen in *other* processes (`airadar run`, systemd timers), so
+        the database, not memory, is the shared signal.
+        """
+        with self.connection() as conn:
+            row = conn.execute(
+                """SELECT
+                       (SELECT COUNT(*) FROM events)                          AS events,
+                       (SELECT MAX(COALESCE(last_seen, '')) FROM events)      AS last_event_seen,
+                       (SELECT COUNT(*) FROM articles)                        AS articles,
+                       (SELECT COUNT(*) FROM runs)                            AS runs,
+                       (SELECT MAX(COALESCE(finished_at, started_at, '')) FROM runs) AS last_run_at,
+                       (SELECT COUNT(*) FROM briefs)                          AS briefs
+                   """
+            ).fetchone()
+        return dict(row)
 
     def list_runs(self, limit: int = 20) -> list[dict[str, Any]]:
         with self.connection() as conn:

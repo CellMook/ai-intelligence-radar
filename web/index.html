@@ -19,6 +19,7 @@
         </div>
         <div class="actions">
           <span v-if="busy" class="spinner" title="加载中"></span>
+          <span v-if="live" class="chip ok" title="已连接实时推送（SSE）：库里数据变化时本页自动刷新">自动刷新</span>
           <span
             v-if="me && authRequired"
             class="chip"
@@ -117,6 +118,11 @@
               </ul>
             </details>
           </article>
+        </div>
+        <div v-if="events.length < eventsTotal" class="more">
+          <button class="ghost" @click="loadMoreEvents()" :disabled="loadingMore">
+            {{ loadingMore ? '加载中…' : `加载更多事件（已加载 ${events.length} / ${eventsTotal}）` }}
+          </button>
         </div>
       </section>
 

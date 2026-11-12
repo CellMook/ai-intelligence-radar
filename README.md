@@ -22,7 +22,7 @@ A local-first technology intelligence pipeline built with **LangGraph**, SQLite,
 - FastAPI endpoints for health, articles, events, briefs, the evaluation report, and triggering a run.
 - API access control sized for a local-first deployment: a shared operator bearer token (`API_TOKEN`) plus optional named per-user tokens (`configs/users.yaml`: `viewer` = read-only, `admin` = operator with a name in the audit), enforced by middleware over `/api/*` (health stays public), with a same-site guard that refuses cross-site writes even when no token is set.
 - Built-in fixed-interval scheduler (`airadar schedule`) with graceful SIGINT/SIGTERM shutdown.
-- Web dashboard served by the same FastAPI process at `/`: event timeline with evidence chains, daily brief history, per-run LLM usage, evaluation report with threshold sweeps, and operations (approve/reject a paused run, resume unfinished runs, retry sources in backoff, trigger a run). No build step and no CDN — Vue is vendored under `web/vendor/` (MIT).
+- Web dashboard served by the same FastAPI process at `/`: event timeline with evidence chains (paged past 200 events with a 加载更多 button), daily brief history, per-run LLM usage, evaluation report with threshold sweeps, and operations (approve/reject a paused run, resume unfinished runs, retry sources in backoff, trigger a run). An SSE stream (`/api/v1/stream`) re-checks a database fingerprint every few seconds and the dashboard auto-refreshes when it moves, so runs started by systemd timers show up without manual reload. No build step and no CDN — Vue is vendored under `web/vendor/` (MIT).
 - Pytest coverage for URL normalization, registrable-domain resolution (PSL exact/wildcard/exception rules, IDN forms, private suffixes), publisher ownership grouping (config validation, subdomain/URL normalization, owner-based event counts), filtering, clustering, the URL guard and RSS redirect/rate-limit transport, sqlite-vec event-vector indexing (KNN, recency window, lazy backfill, deletion cleanup, JSON fallback), brief rendering/storage, offline end-to-end graph runs, checkpoint resume after a mid-run crash, source health backoff, and the evaluation harness (metric maths plus structural checks on the shipped dataset).
 - A measured quality baseline for filtering and clustering: `eval/labels.yaml` (hand-written judgements) → `eval/dataset.yaml` (117 articles: 104 real + 13 constructed cross-source copies) → `eval/report.md`. On that set the filter runs at precision 0.889 / recall 1.000, within-run pairwise event clustering at precision 1.000 / recall 1.000 with 0 labelled false merges, and cross-run continuity (stored events → a fresh run) at 1.000 / 1.000 over 16 labelled pairs; the same report shows what each threshold costs.
 
@@ -212,8 +212,9 @@ airadar serve --host 0.0.0.0 --port 8000
 |---|---|---|
 | GET | `/api/v1/health` | Database and record counts |
 | GET | `/api/v1/whoami` | Which principal the caller's token maps to (`{name, role}`) |
-| GET | `/api/v1/articles?limit=50` | Recent articles |
-| GET | `/api/v1/events?limit=50&sort=importance\|recent` | Ranked events, or newest first for the timeline |
+| GET | `/api/v1/articles?limit=50&offset=0` | Recent articles, paged (`total` reports the full count) |
+| GET | `/api/v1/events?limit=50&offset=0&sort=importance\|recent` | Ranked events, or newest first for the timeline; paged with `total` |
+| GET | `/api/v1/stream` | SSE: one `update` frame when dashboard data changed (poll interval `STREAM_POLL_SECONDS`) |
 | GET | `/api/v1/runs?limit=20` | Recent execution history |
 | GET | `/api/v1/briefs?limit=20` | Daily brief index |
 | GET | `/api/v1/briefs/latest` | Latest daily brief (markdown + payload) |
@@ -250,7 +251,7 @@ python -c "import secrets; print(secrets.token_urlsafe(32))"
 
 | 标签页 | 内容 |
 |---|---|
-| 事件时间线 | 按 `last_seen` 分组的事件卡，含重要性条、独立发布方数（域名作为证据）、分类筛选、关键词搜索，以及展开后的证据链（发布方/域名、该事件下的文章链接与模型给出的判断理由） |
+| 事件时间线 | 按 `last_seen` 分组的事件卡，含重要性条、独立发布方数（域名作为证据）、分类筛选、关键词搜索，以及展开后的证据链（发布方/域名、该事件下的文章链接与模型给出的判断理由）；一次加载 200 个事件，超出时出现「加载更多事件（已加载 X / Y）」 |
 | 日报 | 按日期切换历史日报，渲染 brief 的 Markdown（转义优先的内置渲染器，不引入第三方 Markdown 库） |
 | LLM 用量 | 各次运行的调用数、失败数、prompt/completion token、模型总耗时与最长单次耗时，点击一行看 `by_purpose` 构成 |
 | 评测 | 读 `eval/report.md.json`：数据集规模、关键词过滤阈值扫描、标题/语义聚类扫描（生产行高亮）、生产配置端到端 P/R/F1、跨运行事件接续（历史事件 → 当前运行）的成对 P/R/F1 与漏合并/误合并明细、误留文章与合并对明细；报告未生成时显示生成命令 |
@@ -278,7 +279,7 @@ airadar schedule   # one run every SCHEDULE_INTERVAL_MINUTES; SIGINT/SIGTERM sto
 pytest -q
 ```
 
-192 个测试覆盖：URL 规范化与去重、可注册域名解析（PSL 精确/通配/例外规则、IDN、私有后缀）、发布方归属映射（配置校验、域名/URL 归一化、按 owner 重算事件独立信源数）、关键词过滤（词边界）、SSRF 守卫与 RSS 传输（手动重定向、逐跳校验、跳数上限、同主机限速）、五种信源解析与配置错误隔离、嵌入语义链接与阈值判定（含多轮链接、历史链接在运行内合并后的索引重映射、簇与历史事件索引空间不串扰）、sqlite-vec 事件向量索引（KNN、时间窗、懒回填、删除清理、JSON 回退）、日报渲染与存储、每次运行的 LLM 用量统计、检查点断点续跑（含模拟崩溃后 collect 不重跑）、人工审批门（暂停/批准/拒绝、拒绝不落库、暂停运行不被隐式恢复、API 与 CLI 决策路径）、信源健康计数与退避、看板静态资源与相关接口（含转义优先的 Markdown 渲染器）、评测报告接口（缺失/损坏/非对象/令牌保护）与评测页、API 令牌鉴权与跨站写防护（含"后加的接口也被中间件覆盖"、per-user 令牌的角色：viewer 读全部/写全部 403、users.yaml 格式错误 fail closed、`whoami` 映射、只有用户令牌时 API 同样受保护）、评测脚本的指标数学（含跨运行接续测量）与评测集结构校验（含 cross_run 切分）（装了 node 时看板检查直接执行）。
+197 个测试覆盖：URL 规范化与去重、可注册域名解析（PSL 精确/通配/例外规则、IDN、私有后缀）、发布方归属映射（配置校验、域名/URL 归一化、按 owner 重算事件独立信源数）、关键词过滤（词边界）、SSRF 守卫与 RSS 传输（手动重定向、逐跳校验、跳数上限、同主机限速）、五种信源解析与配置错误隔离、嵌入语义链接与阈值判定（含多轮链接、历史链接在运行内合并后的索引重映射、簇与历史事件索引空间不串扰）、sqlite-vec 事件向量索引（KNN、时间窗、懒回填、删除清理、JSON 回退）、日报渲染与存储、每次运行的 LLM 用量统计、检查点断点续跑（含模拟崩溃后 collect 不重跑）、人工审批门（暂停/批准/拒绝、拒绝不落库、暂停运行不被隐式恢复、API 与 CLI 决策路径）、信源健康计数与退避、看板静态资源与相关接口（含转义优先的 Markdown 渲染器）、评测报告接口（缺失/损坏/非对象/令牌保护）与评测页、API 令牌鉴权与跨站写防护（含"后加的接口也被中间件覆盖"、per-user 令牌的角色：viewer 读全部/写全部 403、users.yaml 格式错误 fail closed、`whoami` 映射、只有用户令牌时 API 同样受保护）、事件与文章的分页（tie-break 全序保证窗口不丢不重、`total` 正确）、SSE 变更流（基线帧、变化推送、令牌保护、fingerprint 随运行/日报移动且稳定时不变）、评测脚本的指标数学（含跨运行接续测量）与评测集结构校验（含 cross_run 切分）（装了 node 时看板检查直接执行）。
 
 看板还有一份可选的浏览器级渲染检查（jsdom 挂载真实 Vue 组件，打到运行中的服务，只发 GET）：
 
@@ -291,7 +292,7 @@ DASHBOARD_TOKEN=xxx DASHBOARD_EXPECT_ROLE=admin node scripts/dashboard_render_ch
 # 用 viewer 令牌跑，改验只读看板（见下）
 DASHBOARD_TOKEN=<viewer令牌> DASHBOARD_EXPECT_ROLE=viewer node scripts/dashboard_render_check.mjs http://127.0.0.1:8000
 ```
-它在真实数据上验证 22 项基础行为：事件卡与按天分组、排序/分类/搜索联动、证据链展开、日报渲染、LLM 用量表与 `by_purpose` 明细、评测页的汇总卡/三张扫描表/生产行高亮/跨运行接续区块（报告里有 `cross_run` 时验卡片，没有时验提示文案）、信源状态；运维页按令牌角色分叉——operator 令牌验「立即运行一次」可用与右上角「操作者」角标（共 24 项），`DASHBOARD_EXPECT_ROLE=viewer` 改验 4 项只读行为：运行按钮与「立即重试」消失、只读提示与「只读」角标出现（共 26 项）；若当前有停在审批门的运行，operator 模式再加验「批准并分析」/「拒绝」按钮。没装 jsdom 时会直接提示并退出码 2。
+它在真实数据上验证 26 项基础行为：事件卡与按天分组、排序/分类/搜索联动、证据链展开、SSE 自动刷新角标、分页按钮与库内事件总数的一致性（装得下就不出现）、日报渲染、LLM 用量表与 `by_purpose` 明细、评测页的汇总卡/三张扫描表/生产行高亮/跨运行接续区块（报告里有 `cross_run` 时验卡片，没有时验提示文案）、信源状态、运维页空闲时按钮可用、operator 令牌的操作者角标；若当前有停在审批门的运行，再加验「批准并分析」/「拒绝」按钮（共 27 项）。`DASHBOARD_EXPECT_ROLE=viewer` 改验只读看板：运维区两项换成 4 项——「立即运行一次」与「立即重试」消失、只读提示与「只读」角标出现（共 28 项）。没装 jsdom 时会直接提示并退出码 2。
 
 ## 9. 部署（原生 systemd，本项目不打包镜像）
 
@@ -405,7 +406,7 @@ journalctl -u airadar.service -f
 6. The LLM fallback catches per-item errors and continues, but prompt-injection defenses and source-content trust boundaries need further hardening.
 7. The API guards every `/api/*` endpoint except `/api/v1/health` with bearer tokens and refuses cross-site writes, but it is not an account system: `API_TOKEN` is the operator secret and `configs/users.yaml` adds named tokens under it (`role: viewer` reads everything, every mutation answers 403; `role: admin` matches the operator and records the name in approval audits). There is no login, session, expiry or per-endpoint authorization beyond that, and no rate limiting — `whoami` trusts the token itself, and "who approved this" is audited at token granularity, not human granularity. An empty `API_TOKEN` with no users file means "open to whoever can reach the socket" — fine on loopback, not on a shared network. Leaking a token is full read (or read/write) access, and rotating it means editing `.env`/`users.yaml`. A malformed users file fails closed (the API answers 500 until it is fixed). Public exposure still needs TLS, a reverse proxy that forwards `Host`, and rate limiting in front of it.
 8. GitHub collection is unauthenticated by default (60 requests/hour per IP) and Reddit rejects many datacenter IP ranges, so those two classes may record isolation errors until `GITHUB_TOKEN` is set or the network changes. Collection stays correct in the meantime — the other sources still complete the run. Source health now makes this visible and stops the repeated timeouts from costing time (`airadar sources`).
-9. The dashboard inherits limitation 7: there is no login of its own, it only holds your token in `localStorage`, and its buttons call the mutating endpoints (trigger a run, approve/reject a paused run, resume a run, reset a source). A viewer token hides those buttons, but the real refusal is server-side. The same-site guard stops a stranger's web page from firing them, but anyone holding an admin token can. Bind it to localhost or a private network. It also loads at most 200 events and 300 articles per refresh and does not poll — press 刷新 to reload.
+9. The dashboard inherits limitation 7: there is no login of its own, it only holds your token in `localStorage`, and its buttons call the mutating endpoints (trigger a run, approve/reject a paused run, resume a run, reset a source). A viewer token hides those buttons, but the real refusal is server-side. The same-site guard stops a stranger's web page from firing them, but anyone holding an admin token can. Bind it to localhost or a private network. The timeline pages 200 events at a time (加载更多 appends the next window), and the SSE auto-refresh notices changes within `STREAM_POLL_SECONDS` (default 5s) — it is a change *signal*, not row-level push: each frame makes the dashboard re-fetch its usual JSON endpoints. Each open dashboard tab costs one long-lived connection and one cheap aggregate query per poll.
 10. The keyword filter is a measured recall-first gate: precision 0.889 / recall 1.000 at `MIN_RELEVANCE_SCORE=0.2`, and the residual noise is mostly non-LLM ML papers from arXiv. Tightening the threshold is measurably worse overall (F1 0.941 → 0.723 at 0.5), so precision is expected to come from importance ranking and the brief's Top-15 cut rather than from the filter. The evaluation labels behind those numbers were written by an agent and are marked `待人工复核` in `eval/labels.yaml`.
 
 ## Optional settings
@@ -413,6 +414,7 @@ journalctl -u airadar.service -f
 | Variable | Default | Purpose |
 |---|---|---|
 | `DASHBOARD_DIR` | `web` | Static dashboard directory served at `/`; set to a missing directory to disable the dashboard |
+| `STREAM_POLL_SECONDS` | `5` | How often `/api/v1/stream` re-checks the database fingerprint (dashboard auto-refresh freshness; clamped to ≥0.5s) |
 | `PUBLISHERS_CONFIG` | `configs/publishers.yaml` | Domain → owner map used for independent-publisher counts; a missing file means every registrable domain is its own publisher |
 | `API_HOST` / `API_PORT` | `127.0.0.1` / `8000` | Default bind for `airadar serve` (loopback: keep it there unless you set a token) |
 | `API_TOKEN` | *(empty)* | Operator bearer token for every `/api/*` endpoint except `/api/v1/health`. Empty means open to whoever can reach the socket; cross-site writes are refused either way |
@@ -454,7 +456,7 @@ It embeds stored articles and prints the similarity distribution plus the highes
 ## Next engineering milestones
 
 - Have a human confirm the labels in `eval/labels.yaml` (still marked `待人工复核`). The set itself has since grown to 117 articles / 14 event groups, and cross-run continuity (stored events + event vectors) is now measured in the same pairwise frame as section 4 of the report — only the human review is outstanding.
-- Poll or push dashboard updates (SSE) and paginate the timeline beyond the current 200-event window.
+- The SSE stream polls one database fingerprint per interval; a write-heavy deployment would want per-table fingerprints or event-driven notification instead of the single aggregate. The dashboard also keeps all loaded events in memory when 加载更多 appends pages — fine for tens of thousands of events, worth revisiting beyond that.
 
 ## License
 

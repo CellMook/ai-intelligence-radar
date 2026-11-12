@@ -1,8 +1,10 @@
+import asyncio
 import json
 from datetime import UTC, datetime
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 from app.config import get_settings
@@ -76,17 +78,60 @@ def evaluation():
 
 
 @router.get("/articles")
-async def articles(limit: int = Query(default=50, ge=1, le=500)):
-    return {"items": _db().list_articles(limit=limit)}
+async def articles(limit: int = Query(default=50, ge=1, le=500), offset: int = Query(default=0, ge=0)):
+    page = _db()
+    items = page.list_articles(limit=limit, offset=offset)
+    return {"items": items, "total": page.count_articles(), "offset": offset, "limit": limit}
 
 
 @router.get("/events")
 async def events(
     limit: int = Query(default=50, ge=1, le=500),
+    offset: int = Query(default=0, ge=0),
     sort: Literal["importance", "recent"] = Query(default="importance"),
 ):
-    """Events for the dashboard: ranked by importance, or newest first for a timeline."""
-    return {"items": _db().list_events(limit=limit, sort=sort)}
+    """Events for the dashboard: ranked by importance, or newest first for a timeline.
+
+    ``total`` lets the dashboard show "loaded X of Y" and offer a 加载更多 button
+    instead of silently truncating at one page.
+    """
+    page = _db()
+    items = page.list_events(limit=limit, sort=sort, offset=offset)
+    return {"items": items, "total": page.count_events(), "offset": offset, "limit": limit}
+
+
+@router.get("/stream")
+async def stream(request: Request):
+    """Server-sent events: an ``update`` frame whenever dashboard data changed.
+
+    The dashboard re-fetches its JSON endpoints on each frame rather than
+    receiving row-level deltas: simple, and it keeps the stream correct for runs
+    started in *other* processes (timers, CLI), which this process never sees
+    in memory. The cost is ``stream_poll_seconds`` of staleness and one cheap
+    aggregate query per connected client per poll.
+    """
+    settings = get_settings()
+    database = _db()
+    poll = max(0.5, settings.stream_poll_seconds)
+
+    async def frames():
+        seen: dict[str, object] | None = None
+        while True:
+            if await request.is_disconnected():
+                return
+            fingerprint = await asyncio.to_thread(database.change_fingerprint)
+            if fingerprint != seen:
+                yield f"event: update\ndata: {json.dumps(fingerprint, ensure_ascii=False)}\n\n"
+                seen = fingerprint
+            else:
+                yield ": ping\n\n"  # keeps proxies from closing an idle stream
+            await asyncio.sleep(poll)
+
+    return StreamingResponse(
+        frames(),
+        media_type="text/event-stream",
+        headers={"cache-control": "no-cache", "x-accel-buffering": "no"},  # nginx: no buffering
+    )
 
 
 @router.get("/runs")

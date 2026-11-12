@@ -21,6 +21,10 @@ class Settings(BaseSettings):
     # open to whoever can reach the socket, which is only safe on loopback. When set, it is
     # the operator (full-authority) token; see USERS_CONFIG for named lower-privilege tokens.
     api_token: str = ""
+    # How often the SSE dashboard stream re-checks the database fingerprint. Runs also
+    # happen in other processes (timers, CLI), so polling the DB is the cross-process
+    # signal; this is the freshness cost of that choice.
+    stream_poll_seconds: float = 5.0
     request_timeout: float = 20.0
     max_concurrency: int = 4
     llm_concurrency: int = 1

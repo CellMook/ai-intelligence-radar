@@ -81,6 +81,28 @@ ok("timeline grouped by day", $$(".daygroup").length > 0, `${$$(".daygroup").len
 ok("event chips show independent publishers", text(".event .chips").includes("独立发布方"));
 ok("evidence chain available", $$("details").length > 0, `${$$("details").length} 个可展开证据链`);
 
+// SSE auto-refresh: the chip appears once the stream from /api/v1/stream connects.
+ok(
+  "auto-refresh stream connected",
+  $$(".topbar .chip.ok").some((chip) => chip.textContent.includes("自动刷新")),
+  $$(".topbar .chip.ok").map((chip) => chip.textContent.trim()).join(" / ")
+);
+
+// Pagination: the 加载更多 button must appear exactly when the loaded window
+// is smaller than the server's total.
+let totalEvents = 0;
+try {
+  totalEvents = (await (await fetch(new URL("/api/v1/health", base))).json()).events ?? 0;
+} catch {
+  /* health probe optional; the consistency check below still runs */
+}
+const moreButton = $$("button").find((button) => button.textContent.includes("加载更多"));
+if (totalEvents > 200) {
+  ok("load-more offered beyond the first page", Boolean(moreButton), moreButton?.textContent.trim());
+} else {
+  ok("load-more hidden when the timeline fits one page", !moreButton, `库里共 ${totalEvents} 个事件`);
+}
+
 const firstBefore = text(".event h3");
 const [categorySelect, sortSelect] = [...window.document.querySelectorAll(".toolbar select")];
 sortSelect.value = "importance";
@@ -168,7 +190,7 @@ if (expectRole === "viewer") {
   }
 }
 const pausedChips = $$(".chip").filter((chip) => chip.textContent.trim() === "awaiting_approval");
-if (pausedChips.length) {
+if (pausedChips.length && expectRole !== "viewer") {
   const hasApprove = $$("button").some((button) => button.textContent.includes("批准并分析"));
   ok("paused run shows approve/reject buttons", hasApprove, `${pausedChips.length} 个待审批`);
 }
