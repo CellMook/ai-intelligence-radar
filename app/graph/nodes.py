@@ -66,20 +66,27 @@ async def collect_node(state: RadarState) -> dict[str, Any]:
     settings = get_settings()
     config = load_source_config(settings.sources_path)
     errors = list(state.get("errors", []))
-    sources: list[Any] = [
-        RSSSource(
-            source_id=item["id"],
-            source_name=item.get("name", item["id"]),
-            url=item["url"],
-            category=item.get("category", "general"),
-            timeout=settings.request_timeout,
-            max_redirects=settings.rss_max_redirects,
-            host_min_interval=settings.rss_host_min_interval,
-            ssrf_guard=settings.ssrf_guard,
+    sources: list[Any] = []
+    for item in config.get("rss", []) or []:
+        if not isinstance(item, dict) or not item.get("id") or not item.get("url"):
+            continue
+        fallbacks = item.get("fallback_urls")
+        if fallbacks is not None and not isinstance(fallbacks, list):
+            errors.append({"source": str(item["id"]), "error": "fallback_urls must be a list of URLs"})
+            fallbacks = None
+        sources.append(
+            RSSSource(
+                source_id=item["id"],
+                source_name=item.get("name", item["id"]),
+                url=item["url"],
+                category=item.get("category", "general"),
+                timeout=settings.request_timeout,
+                max_redirects=settings.rss_max_redirects,
+                host_min_interval=settings.rss_host_min_interval,
+                ssrf_guard=settings.ssrf_guard,
+                fallback_urls=[str(u) for u in fallbacks] if fallbacks else None,
+            )
         )
-        for item in config.get("rss", []) or []
-        if isinstance(item, dict) and item.get("id") and item.get("url")
-    ]
     hn_config = config.get("hackernews", {})
     if isinstance(hn_config, dict) and hn_config.get("enabled", False):
         for query in hn_config.get("queries", []) or []:

@@ -1,4 +1,5 @@
 import hashlib
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 from typing import Any
@@ -15,6 +16,10 @@ from app.sources.limiter import HostRateLimiter, get_host_limiter
 
 REDIRECT_STATUSES = frozenset({301, 302, 303, 307, 308})
 USER_AGENT = "AI-Intelligence-Radar/0.1 (+RSS reader)"
+
+
+class FeedUnavailable(RuntimeError):
+    """Every URL configured for one RSS source (primary + fallback_urls) failed."""
 
 
 def _parse_date(entry: Any) -> datetime | None:
@@ -45,6 +50,7 @@ class RSSSource(BaseSource):
         host_min_interval: float = 1.0,
         ssrf_guard: bool = True,
         limiter: HostRateLimiter | None = None,
+        fallback_urls: Sequence[str] | None = None,
     ) -> None:
         self.source_id = source_id
         self.source_name = source_name
@@ -55,16 +61,51 @@ class RSSSource(BaseSource):
         self.host_min_interval = host_min_interval
         self.ssrf_guard = ssrf_guard
         self.limiter = limiter or get_host_limiter()
+        self.fallback_urls: list[str] = list(dict.fromkeys(u.strip() for u in fallback_urls or [] if u.strip()))
+        # Final URL the last successful fetch actually read from (after redirects).
+        # Only set once a fetch succeeds; the collect node learns redirects from it.
+        self.last_final_url: str | None = None
 
-    async def _get_feed(self, client: httpx.AsyncClient) -> httpx.Response:
-        """GET the feed, following redirects by hand so every hop is revalidated.
+    def _candidate_urls(self) -> list[str]:
+        """Primary URL first, then configured fallbacks, deduplicated."""
+        return list(dict.fromkeys([self.url, *self.fallback_urls]))
 
-        httpx's own redirect support would fetch the ``Location`` target before this
-        application sees it, which turns a public feed URL into an SSRF pivot. Here
-        each hop goes through ``ensure_public_http_url`` (when the guard is on) and
-        through the shared per-host limiter, and the chain is capped.
+    async def _fetch_first_available(self, client: httpx.AsyncClient) -> httpx.Response:
+        """Try each configured URL in order; use the first that answers.
+
+        With only the primary URL configured the exception propagates untouched,
+        exactly as before. Fallbacks only change behaviour once they exist: an
+        unreachable (or unsafe) URL becomes a per-candidate failure that moves on
+        to the next URL, and only an all-URL failure is reported upstream.
         """
-        url = self.url
+        candidates = self._candidate_urls()
+        if len(candidates) == 1:
+            response, final_url = await self._get_feed(client, candidates[0])
+            self.last_final_url = final_url
+            return response
+
+        failures: list[str] = []
+        for candidate in candidates:
+            try:
+                response, final_url = await self._get_feed(client, candidate)
+            except (httpx.HTTPError, UnsafeURL) as exc:
+                failures.append(f"{candidate} [{type(exc).__name__}]")
+                continue
+            self.last_final_url = final_url
+            return response
+        raise FeedUnavailable(f"all feed URLs failed for {self.source_id}: {'; '.join(failures)}")
+
+    async def _get_feed(self, client: httpx.AsyncClient, url: str) -> tuple[httpx.Response, str]:
+        """GET one feed URL, following redirects by hand so every hop is revalidated.
+
+        Returns the final response plus the URL it was actually fetched from, so
+        the caller can learn where a feed really lives. httpx's own redirect
+        support would fetch the ``Location`` target before this application sees
+        it, which turns a public feed URL into an SSRF pivot. Here each hop goes
+        through ``ensure_public_http_url`` (when the guard is on) and through the
+        shared per-host limiter, and the chain is capped.
+        """
+        start_url = url
         for _ in range(self.max_redirects + 1):
             if self.ssrf_guard:
                 await ensure_public_http_url(url)
@@ -77,17 +118,17 @@ class RSSSource(BaseSource):
             )
             if response.status_code not in REDIRECT_STATUSES:
                 response.raise_for_status()
-                return response
+                return response, url
             location = response.headers.get("location", "").strip()
             await response.aclose()
             if not location:
                 raise UnsafeURL(f"redirect without Location from {url}")
             url = urljoin(url, location)
-        raise UnsafeURL(f"too many redirects (max {self.max_redirects}) from {self.url}")
+        raise UnsafeURL(f"too many redirects (max {self.max_redirects}) from {start_url}")
 
     async def fetch(self) -> list[Article]:
         async with source_client(timeout=self.timeout, follow_redirects=False) as client:
-            response = await self._get_feed(client)
+            response = await self._fetch_first_available(client)
 
         import feedparser
 

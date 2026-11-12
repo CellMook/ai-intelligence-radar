@@ -101,7 +101,7 @@ Edit `configs/sources.yaml`. Five source classes are configured in separate bloc
 
 | Block | Shape | Notes |
 |---|---|---|
-| `rss` | list of `id`, `name`, `url`, optional `category` | any Atom/RSS feed |
+| `rss` | list of `id`, `name`, `url`, optional `category`, optional `fallback_urls` | any Atom/RSS feed |
 | `hackernews` | `enabled`, `queries`, `max_results_per_query` | Algolia search API, no key needed |
 | `github` | `enabled`, `repos` (`owner/name`), `max_releases_per_repo` | release notes + tags; set `GITHUB_TOKEN` for a 5000/hour limit |
 | `reddit` | `enabled`, `subreddits`, `sort` (hot/new/top), `limit` | public JSON API; Reddit blocks many datacenter IPs, which surfaces as a recorded isolation error |
@@ -110,6 +110,21 @@ Edit `configs/sources.yaml`. Five source classes are configured in separate bloc
 A failed source is recorded in the run's `errors` and does not stop other sources, and an invalid entry (malformed repo name, bad arXiv category) is recorded as a `config` error instead of aborting collection.
 
 RSS is the hardened adapter: redirects are followed manually (httpx's automatic redirects would fetch the target before it can be checked), every hop goes through the SSRF guard, the chain is capped at `RSS_MAX_REDIRECTS`, and requests to one host are spaced by `RSS_HOST_MIN_INTERVAL` seconds. The limiter is shared across all RSS feeds in the process, so two feeds on the same host cannot fire simultaneously.
+
+### Feed fallback URLs
+
+An RSS entry can list alternative addresses that are tried, in order, when the primary URL fails (HTTP error, connection failure, or a redirect the guard rejects):
+
+```yaml
+rss:
+  - id: openai-blog
+    name: OpenAI Blog
+    url: https://openai.com/blog/rss.xml
+    fallback_urls:
+      - https://openai.feedpress.app/feed   # mirror, used only if the primary fails
+```
+
+The primary URL is always tried first, so a healthy feed never touches the mirrors. A fallback that passes the SSRF guard is fetched normally; a private or non-HTTP fallback is rejected per candidate before any request, same as a redirect. Only when every URL fails is the source recorded as an error (the message lists each attempted URL and why it failed). Article identity stays keyed to the configured `url` — collecting through a mirror does not create duplicate events. A `fallback_urls` value that is not a list is recorded as a `config` error and the source runs without fallbacks.
 
 ### Source health and backoff
 
