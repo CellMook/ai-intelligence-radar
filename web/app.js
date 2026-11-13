@@ -13,6 +13,11 @@ const api = "/api/v1";
 const TOKEN_KEY = "radar_token";
 const EVENT_PAGE = 200;  // events per fetch; the timeline grows it with 加载更多
 const ARTICLE_CAP = 500;  // matches the /articles API cap; at the cap we say so
+// Build stamp, cross-checked against data-build in index.html (a pytest keeps
+// them in sync). If the browser mixes an old app.js with a new page — the
+// heuristic-cache bug that once blanked the dashboard — the mismatch is shown
+// instead of rendering half-blind.
+const BUILD = "2026-11-13.1";
 
 /** Thrown when the API asks for a token; the dashboard reacts with a token input. */
 class UnauthorizedError extends Error {}
@@ -87,7 +92,7 @@ async function postJson(path, body) {
 
 const { createApp, ref, computed, onMounted, watch } = Vue;
 
-createApp({
+const app = createApp({
   setup() {
     const tab = ref("events");
     const busy = ref(false);
@@ -642,4 +647,21 @@ createApp({
       evalCoverage, fmt, isProdThreshold,
     };
   },
-}).mount("#app");
+});
+
+// Vue's production build swallows render errors (console only) and leaves the
+// DOM half-patched — that is how a broken update looks like a blank page.
+// Route every caught error through the boot banner instead.
+app.config.errorHandler = (err, _instance, info) => {
+  console.error("dashboard render error:", info, err);
+  globalThis.__radarBootError?.(`渲染（${info}）`, (err && err.message) || String(err));
+};
+app.mount("#app");
+
+// Stale-cache tripwire: the served page carries its build stamp; a script from
+// a different deploy would otherwise half-render silently (new template, old
+// helpers → missing widgets or a crash). Say it out loud instead.
+const buildStamp = globalThis.document?.querySelector("#app")?.getAttribute("data-build");
+if (buildStamp && buildStamp !== BUILD) {
+  globalThis.__radarBootError?.("版本", `页面是 ${buildStamp}，脚本是 ${BUILD}，浏览器混用了新旧版本`);
+}

@@ -26,6 +26,21 @@ app = FastAPI(title=get_settings().app_name, version="0.1.0", lifespan=lifespan)
 app.include_router(router, prefix="/api/v1")
 
 
+class DashboardStatic(StaticFiles):
+    """Dashboard assets always revalidate (cheap: the ETag turns re-requests into 304s).
+
+    Without an explicit Cache-Control the browser falls back to heuristic caching
+    and can serve an old app.js beside a freshly fetched index.html after an
+    update. That version mix blanks the page — the new template calls helpers an
+    old script never defined — so every asset must be validated as a set.
+    """
+
+    def file_response(self, *args, **kwargs):
+        response = super().file_response(*args, **kwargs)
+        response.headers["cache-control"] = "no-cache"
+        return response
+
+
 @app.middleware("http")
 async def api_guard(request: Request, call_next):
     """Token/role + same-site guard, applied as middleware so a future endpoint cannot forget it."""
@@ -75,7 +90,7 @@ def _patched_openapi() -> dict:
 app.openapi = _patched_openapi  # type: ignore[method-assign]
 
 if DASHBOARD_DIR.is_dir():
-    app.mount("/", StaticFiles(directory=DASHBOARD_DIR, html=True), name="dashboard")
+    app.mount("/", DashboardStatic(directory=DASHBOARD_DIR, html=True), name="dashboard")
 else:  # dashboard assets not deployed: keep the root informative
 
     @app.get("/")

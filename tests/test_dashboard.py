@@ -120,6 +120,27 @@ def test_no_external_asset_references():
     assert license_text.startswith("The MIT License")
 
 
+def test_dashboard_assets_always_revalidate():
+    """No heuristic caching: when a page and a script from different deploys mix
+    in the browser, the new template calls helpers an old app.js lacks and the
+    panel blanks. Every asset must carry an explicit revalidation header."""
+    with TestClient(app) as client:
+        for path in ("/", "/app.js", "/styles.css", "/markdown.js", "/vendor/vue.global.prod.js"):
+            response = client.get(path)
+            assert response.status_code == 200, path
+            assert response.headers.get("cache-control") == "no-cache", path
+
+
+def test_build_stamp_keeps_page_and_script_in_sync():
+    """The stale-cache tripwire compares index.html's data-build with app.js's
+    BUILD constant; the check is worthless if the two files drift apart."""
+    html = (DASHBOARD_DIR / "index.html").read_text(encoding="utf-8")
+    script = (DASHBOARD_DIR / "app.js").read_text(encoding="utf-8")
+    stamps = re.findall(r'data-build="([^"]+)"', html)
+    builds = re.findall(r'const BUILD = "([^"]+)"', script)
+    assert len(builds) == 1 and stamps == builds, (stamps, builds)
+
+
 def test_api_wins_over_the_root_mount():
     """The dashboard is mounted at '/', but /api/v1/* and /docs must stay the API."""
     with TestClient(app) as client:

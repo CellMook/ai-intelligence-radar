@@ -8,7 +8,36 @@
     <link rel="stylesheet" href="/styles.css" />
   </head>
   <body>
-    <div id="app" v-cloak>
+    <script>
+      // Boot-level error surface. The app module or Vue itself can die (stale
+      // cache mix, parse error, blocked storage); a white screen with no
+      // message is the worst outcome for an operator, so any uncaught failure
+      // paints a plain banner that does not depend on Vue rendering at all.
+      (function () {
+        var shown = false;
+        function show(where, message) {
+          if (shown) return;
+          shown = true;
+          var box = document.createElement("div");
+          box.setAttribute("role", "alert");
+          box.style.cssText = "position:fixed;top:0;left:0;right:0;z-index:999;padding:10px 14px;" +
+            "background:#bc372d;color:#fff;font:14px/1.6 system-ui,sans-serif;";
+          box.textContent = "⚠ 面板脚本出错（" + where + "）：" + message +
+            "　·　若刚更新过面板，请按 Ctrl+Shift+R（Mac：Cmd+Shift+R）强制刷新。";
+          document.body.insertBefore(box, document.body.firstChild);
+        }
+        window.addEventListener("error", function (event) {
+          show("加载", (event.message || "未知错误") + (event.filename ? " @" + event.filename.split("/").pop() : ""));
+        });
+        window.addEventListener("unhandledrejection", function (event) {
+          var reason = (event.reason && event.reason.message) || String(event.reason);
+          if (/failed to fetch|networkerror|load failed/i.test(reason)) return;  // server blips get their own banner
+          show("异步", reason);
+        });
+        window.__radarBootError = show;
+      })();
+    </script>
+    <div id="app" v-cloak data-build="2026-11-13.1">
       <header class="topbar">
         <div class="brand">
           <span class="logo">📡</span>

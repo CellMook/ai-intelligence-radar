@@ -76,6 +76,12 @@ await settle();
 console.log(`\nrender check against ${base}`);
 ok("mounted without errors", !window.JSDOM_ERROR, text(".banner.error"));
 ok("alert strip consistent with unfinished runs", $$(".alerts .alert").length <= 3);
+{
+  const appSrc = await (await fetch(`${base}/app.js`)).text();
+  const build = appSrc.match(/const BUILD = "([^"]+)"/);
+  const stamp = window.document.querySelector("#app")?.getAttribute("data-build");
+  ok("served page and script share one build stamp", !!build && stamp === build[1], `${stamp} vs ${build?.[1]}`);
+}
 ok("events rendered", $$(".event").length > 0, `${$$(".event").length} 个事件卡`);
 ok("timeline grouped by day", $$(".daygroup").length > 0, `${$$(".daygroup").length} 天`);
 ok("event chips show independent publishers", text(".event .chips").includes("独立发布方"));
