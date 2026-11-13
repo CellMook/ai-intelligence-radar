@@ -303,7 +303,7 @@ python -c "import secrets; print(secrets.token_urlsafe(32))"
 
 页面顶部会在有待审批运行、未完成运行或信源退避时给出提示条；服务端设了 `API_TOKEN` 或 `configs/users.yaml` 时，页面顶部还会出现令牌输入框（`/api/v1/health` 告诉它需要令牌），保存后所有请求都带上 `Authorization` 头。看板还会调 `GET /api/v1/whoami` 确认手里的令牌是谁：operator/admin 令牌在右上角显示「operator · 操作者」，viewer 令牌显示「名字 · 只读」并把「立即运行一次」「批准/拒绝」「从断点恢复」「立即重试」换成只读提示（服务端本来就会 403，隐藏只是少踩一次错误）。所有数据来自上表接口，读写操作（审批、恢复、重置、立即运行）都需要确认后才发出。
 
-`web/` 是纯静态文件：`index.html` + `app.js` + `markdown.js` + `styles.css`，加 `web/vendor/vue.global.prod.js`（Vue 3.5.13，MIT，许可证同目录）。没有 Node/npm 构建步骤，也不需要外网；改动 `web/` 后刷新页面即可生效。顶栏有显示主题按钮，循环「深色 → 跟随系统 → 浅色」（存 `localStorage`，在 Vue 挂载前应用到 `<html data-theme>`，不闪白）；浅色主题只替换 CSS 变量令牌，组件规则零分支，离线约束不变。
+`web/` 是纯静态文件：`index.html` + `app.js` + `markdown.js` + `styles.css`，加 `web/vendor/vue.global.prod.js`（Vue 3.5.13，MIT，许可证同目录）。没有 Node/npm 构建步骤，也不需要外网；改动 `web/` 后刷新页面即可生效。顶栏有显示主题按钮，循环「深色 → 跟随系统 → 浅色」（存 `localStorage`，在 Vue 挂载前应用到 `<html data-theme>`，不闪白）；浅色主题只替换 CSS 变量令牌，组件规则零分支，离线约束不变。渲染是纵深防御的：Markdown 渲染器转义优先、只把 http(s) 目标变成链接；证据链里的文章地址同样过 scheme 白名单（非 http(s) 渲染为不可点的警示文本）——即使数据库被手滑注入了 `javascript:` 地址，面板也不提供可点的攻击面。评分 0 的事件信号计全空、当日无信号的圆点中性灰：面板不用「看起来正常」的颜色粉饰没有信号的数据。
 
 ## 7. Daily brief and scheduling
 

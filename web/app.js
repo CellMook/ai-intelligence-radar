@@ -476,6 +476,15 @@ createApp({
       setTimeout(() => el.classList.remove("flash"), 1600);
     }
 
+    // Defense in depth for evidence links: the pipeline's URL normalizer
+    // (graph/nodes.py) already refuses non-http(s) schemes at write time, but a
+    // hand-edited or older database must not turn the dashboard into a
+    // javascript:/data: click target either. Unsafe targets render as text.
+    const safeHref = (url) => {
+      const s = String(url || "");
+      return /^https?:\/\//i.test(s) ? s : "";
+    };
+
     const groupedEvents = computed(() => {
       if (sortBy.value !== "recent") {
         // Importance mode is a flat global ranking: grouping by day there scrambles
@@ -502,12 +511,14 @@ createApp({
     });
 
     /** Signal-strength buckets: the model's score is not a precise measurement,
-     *  so the panel reads it as a 5-level meter, never as a hair-thin exact bar. */
+     *  so the panel reads it as a 5-level meter, never as a hair-thin exact bar.
+     *  A zero/absent score lights nothing: an empty meter is honest, one green
+     *  segment for "no signal at all" would not be. */
     const impLevel = (score) => {
       const s = Number(score) || 0;
-      return s >= 0.8 ? 5 : s >= 0.65 ? 4 : s >= 0.5 ? 3 : s >= 0.3 ? 2 : 1;
+      return s >= 0.8 ? 5 : s >= 0.65 ? 4 : s >= 0.5 ? 3 : s >= 0.3 ? 2 : s > 0 ? 1 : 0;
     };
-    const blipClass = (score) => (score >= 0.7 ? "hot" : score >= 0.45 ? "warn" : "ok");
+    const blipClass = (score) => (score >= 0.7 ? "hot" : score >= 0.45 ? "warn" : score > 0 ? "ok" : "");
 
     const articlesByEvent = computed(() => {
       const map = {};
@@ -613,7 +624,7 @@ createApp({
       evaluation, evaluationError,
       q, category, sortBy, selectedBrief, selectedRun,
       theme, themeLabel, themeIcon, cycleTheme,
-      dayLabel, heat, hotEvents, evTime, shortDomain, revealEvent,
+      dayLabel, heat, hotEvents, evTime, shortDomain, revealEvent, safeHref,
       loadAll, runOnce, resume, resetSource, loadBrief, decide,
       visibleEvents, groupedEvents, articlesByEvent, runsWithLlm, totals, pct,
       impLevel, blipClass,

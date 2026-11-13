@@ -165,7 +165,8 @@
                 </summary>
                 <ul class="links">
                   <li v-for="a in articlesByEvent[ev.id] || []" :key="a.id">
-                    <a :href="a.url" target="_blank" rel="noopener noreferrer">{{ a.title }}</a>
+                    <a v-if="safeHref(a.url)" :href="safeHref(a.url)" target="_blank" rel="noopener noreferrer">{{ a.title }}</a>
+                    <span v-else class="bad" :title="'非 http(s) 地址不渲染为可点链接：' + a.url">{{ a.title }}</span>
                     <span class="muted">{{ a.source_name || a.source_id }} · {{ (a.published_at || '').slice(0, 16) }}</span>
                   </li>
                 </ul>
@@ -209,7 +210,7 @@
           <div class="card"><span class="k">模型总耗时</span><span class="v">{{ totals.latency_seconds_total.toFixed(1) }}s</span><span class="muted">单次最长 {{ totals.latency_seconds_max.toFixed(1) }}s</span></div>
           <div class="card"><span class="k">复用分析</span><span class="v">{{ totals.reused }}</span><span class="muted">本轮新分析 {{ totals.analyzed_now }}</span></div>
         </div>
-        <p class="muted note">统计口径来自每次运行的 <code>stats.llm</code>（含嵌入与验证调用）；下表为最近 {{ runs.length }} 次运行。</p>
+        <p class="muted note">统计口径来自每次运行的 <code>stats.llm</code>（含嵌入与验证调用）；下表为最近 {{ runs.length }} 次运行中的 {{ runsWithLlm.length }} 次含模型调用。</p>
         <table class="grid">
           <thead>
             <tr><th>运行</th><th>结束时间</th><th>调用</th><th>失败</th><th>token</th><th class="wide">占比</th><th>模型耗时</th><th>最长</th></tr>
@@ -222,8 +223,8 @@
               <td :class="{ bad: r.llm.failures }">{{ r.llm.failures }}</td>
               <td>{{ r.llm.total_tokens }}</td>
               <td class="wide"><div class="bar"><i :style="{ width: pct(r.llm.total_tokens) + '%' }"></i></div></td>
-              <td>{{ r.llm.latency_seconds_total.toFixed(1) }}s</td>
-              <td>{{ r.llm.latency_seconds_max.toFixed(1) }}s</td>
+              <td>{{ fmt(r.llm.latency_seconds_total, 1) }}{{ Number.isFinite(r.llm.latency_seconds_total) ? 's' : '' }}</td>
+              <td>{{ fmt(r.llm.latency_seconds_max, 1) }}{{ Number.isFinite(r.llm.latency_seconds_max) ? 's' : '' }}</td>
             </tr>
           </tbody>
         </table>
@@ -233,7 +234,7 @@
             <thead><tr><th>用途</th><th>调用</th><th>失败</th><th>token</th><th>耗时</th></tr></thead>
             <tbody>
               <tr v-for="(v, k) in selectedRunDetail.by_purpose" :key="k">
-                <td>{{ k }}</td><td>{{ v.calls }}</td><td :class="{ bad: v.failures }">{{ v.failures }}</td><td>{{ v.total_tokens }}</td><td>{{ v.latency_seconds_total.toFixed(1) }}s</td>
+                <td>{{ k }}</td><td>{{ v.calls }}</td><td :class="{ bad: v.failures }">{{ v.failures }}</td><td>{{ v.total_tokens }}</td><td>{{ fmt(v.latency_seconds_total, 1) }}{{ Number.isFinite(v.latency_seconds_total) ? 's' : '' }}</td>
               </tr>
             </tbody>
           </table>
@@ -414,7 +415,7 @@
               <td>{{ r.stats.raw_articles == null ? '-' : r.stats.raw_articles }}</td>
               <td>{{ r.stats.filtered_articles == null ? '-' : r.stats.filtered_articles }}</td>
               <td>{{ r.stats.events == null ? '-' : r.stats.events }}</td>
-              <td :class="{ bad: r.errors.length }">{{ r.errors.length }}</td>
+              <td :class="{ bad: (r.errors || []).length }">{{ (r.errors || []).length }}</td>
             </tr>
           </tbody>
         </table>
