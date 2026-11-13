@@ -213,8 +213,9 @@ createApp({
       if (loadingMore.value || events.value.length >= EVENT_WINDOW_MAX) return;
       loadingMore.value = true;
       const epoch = eventEpoch;
+      const room = EVENT_WINDOW_MAX - events.value.length;  // never overshoot the cap
       try {
-        const page = await getJson(eventQuery(EVENT_PAGE, events.value.length));
+        const page = await getJson(eventQuery(Math.min(EVENT_PAGE, room), events.value.length));
         if (epoch !== eventEpoch) return;  // filters changed mid-flight
         const seen = new Set(events.value.map((event) => event.id));
         events.value = [...events.value, ...(page.items || []).filter((event) => !seen.has(event.id))];
