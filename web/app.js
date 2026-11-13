@@ -302,11 +302,16 @@ createApp({
           }
         }
         reader.cancel().catch(() => {});
-        if (run === streamRun) setTimeout(startStream, 5000);  // server restarted, proxy cut
       } catch {
-        /* older server without /stream, refused stream, or page teardown */
+        /* server down, refused stream, or page teardown */
       } finally {
-        if (run === streamRun) live.value = false;
+        // Reconnect on every exit path. Scheduling only after a clean stream end
+        // meant the first failed reconnect (server still restarting) gave up on
+        // auto-refresh for the rest of the page's life.
+        if (run === streamRun) {
+          live.value = false;
+          setTimeout(startStream, 5000);
+        }
       }
     }
 
