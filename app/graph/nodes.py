@@ -552,6 +552,7 @@ async def analyze_node(state: RadarState) -> dict[str, Any]:
     for article in articles:
         stored = known.get(article.id)
         if stored and (stored.get("importance_score") or 0) > 0 and stored.get("summary"):
+            article.title_zh = str(stored.get("title_zh") or article.title_zh or "")
             article.summary = str(stored.get("summary") or "")
             article.category = str(stored.get("category") or article.category)
             article.relevance_score = float(stored.get("relevance_score", article.relevance_score))
@@ -577,6 +578,7 @@ async def analyze_node(state: RadarState) -> dict[str, Any]:
     async def analyze_one(article: Article) -> Article:
         body = article.content[:5000].strip() or "(正文为空，仅依据标题和来源分析，分数保持保守)"
         prompt = f"""分析以下技术情报材料，返回一个JSON对象，字段：
+title_zh（不超过24字的中文标题：中文资讯面板的事件标题，产品名、版本号、论文缩写保留原文，如「vLLM v0.33.0 发布」「Say Shibboleth：智能体攻击的模型指纹识别」；不得添加原文没有的信息，不要标题党）、
 summary（不超过120字的中文摘要）、category（research/model_release/product_update/developer_tool/business/other）、relevance_score（0到1）、importance_score（0到1）、reasons（最多4条简短理由）。
 
 标题：{article.title}
@@ -603,6 +605,7 @@ summary（不超过120字的中文摘要）、category（research/model_release/
                 ])
                 _record_llm_call(llm_metrics, "article_analysis", time.monotonic() - started, _extract_llm_usage(response))
                 result = AnalysisResult.model_validate(_extract_json(_response_text(response)))
+                article.title_zh = str(result.title_zh or "").strip()[:80]
                 article.summary = result.summary or article.title
                 article.category = result.category
                 article.relevance_score = result.relevance_score
@@ -785,9 +788,14 @@ def _assemble_events(
         # corroboration of a different kind than two independent publishers.
         owners = publishers.owners_for(domains)
         score = min(1.0, primary.importance_score * 0.8 + min(len(owners), 4) * 0.05)
+        # Headline policy, in order of trust: this run's model-rendered Chinese
+        # title; else the existing event headline (kept across merges so a merge
+        # never regresses a curated/backfilled title to a raw source title —
+        # reused old articles carry no title_zh); last resort the raw title.
+        headline = primary.title_zh or (match.title if match is not None else "") or primary.title
         event = Event(
             id=event_id,
-            title=primary.title,
+            title=headline,
             summary=primary.summary,
             category=primary.category,
             article_ids=member_ids,

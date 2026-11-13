@@ -135,8 +135,11 @@
                 <a class="hot-name" :href="'#ev-' + h.event.id" @click.prevent="revealEvent(h.event.id)">{{ h.event.title || '（无标题）' }}</a>
                 <span class="muted">{{ shortDomain(h.event) }}</span>
               </div>
-              <span class="hot-score" :title="'信号强度 ' + (Number(h.event.importance_score) || 0).toFixed(2)">
-                {{ h.heat.toFixed(2) }}<i>热度</i>
+              <span
+                class="hot-score"
+                :title="'热度 = 信号强度 ' + (Number(h.event.importance_score) || 0).toFixed(2) + ' × 发布方加成 ×' + h.boost.toFixed(2) + '（独立发布方 ' + (h.event.source_count || 1) + ' 个）；同热度按发布方、信号、时间排序'"
+              >
+                {{ Math.round(h.heat * 100) }}<i>热度</i>
               </span>
             </li>
           </ol>

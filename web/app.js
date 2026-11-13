@@ -458,8 +458,20 @@ const app = createApp({
       (Number(event.importance_score) || 0) * (1 + 0.15 * Math.max(0, (Number(event.source_count) || 1) - 1));
     const hotEvents = computed(() =>
       [...events.value]
-        .map((event) => ({ event, heat: heat(event) }))
-        .sort((a, b) => b.heat - a.heat || String(b.event.last_seen).localeCompare(String(a.event.last_seen)))
+        .map((event) => ({
+          event,
+          heat: heat(event),
+          // The publisher boost kept per row so the "按信号强度 × 独立发布方"
+          // claim is verifiable in the tooltip instead of invisible in the number.
+          boost: 1 + 0.15 * Math.max(0, (Number(event.source_count) || 1) - 1),
+        }))
+        .sort(
+          (a, b) =>
+            b.heat - a.heat ||
+            (Number(b.event.source_count) || 1) - (Number(a.event.source_count) || 1) ||
+            (Number(b.event.importance_score) || 0) - (Number(a.event.importance_score) || 0) ||
+            String(b.event.last_seen).localeCompare(String(a.event.last_seen))
+        )
         .slice(0, 5)
     );
 

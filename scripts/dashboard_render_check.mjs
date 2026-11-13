@@ -114,6 +114,20 @@ ok("event chips show independent publishers", text(".event .chips").includes("�
   );
 }
 ok("hot list shows the strongest current signals", $$(".hotlist li").length === 5, `${$$(".hotlist li").length} 条热点`);
+ok(
+  "hot list headlines are Chinese (raw titles live on evidence links)",
+  $$(".hotlist .hot-name").every((el) => /[\u4e00-\u9fff]/.test(el.textContent)),
+  $$(".hotlist .hot-name").map((e) => e.textContent.trim().slice(0, 18)).join(" / ")
+);
+ok(
+  "hot scores are whole-number heat on the 0-100 scale",
+  $$(".hotlist .hot-score").every((el) => /^(?:[1-9]\d?|100)热度$/.test(el.textContent.trim())),
+  $$(".hotlist .hot-score").map((e) => e.textContent.trim()).join("/")
+);
+ok(
+  "hot rows explain the formula (signal × publisher boost)",
+  $$(".hotlist .hot-score").every((el) => (el.getAttribute("title") || "").includes("发布方加成"))
+);
 {
   const hotLink = window.document.querySelector(".hotlist .hot-name");
   hotLink.click();

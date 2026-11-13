@@ -1,5 +1,115 @@
-from app.graph.nodes import cluster_articles, normalize_articles, normalize_url, rule_relevance
+from app.config import get_settings
+from app.graph.nodes import (
+    _assemble_events,
+    analyze_node,
+    cluster_articles,
+    normalize_articles,
+    normalize_url,
+    rule_relevance,
+)
 from app.models import Article
+
+
+def test_events_prefer_the_models_chinese_title():
+    """Event headlines (hot list, cards) use the model's Chinese title; the raw
+    source title stays on evidence links. Articles without title_zh — older
+    stored rows or a model that omitted it — keep the original headline."""
+    zh = Article(
+        id="zh-1",
+        title="vLLM v0.33.0",
+        url="https://github.example.com/vllm/releases/33",
+        source_id="gh",
+        source_name="GitHub",
+        publisher_domain="github.com",
+        title_zh="vLLM v0.33.0 发布，新增多家模型支持",
+        summary="新增 Reflection、Yandex 等模型支持。",
+        importance_score=0.7,
+    )
+    plain = Article(
+        id="plain-2",
+        title="Raw English headline",
+        url="https://blog.example.com/post",
+        source_id="rss",
+        source_name="RSS",
+        publisher_domain="blog.example.com",
+        importance_score=0.5,
+    )
+    _, events, _ = _assemble_events([[zh], [plain]])
+    titles = {event["title"] for event in events}
+    assert "vLLM v0.33.0 发布，新增多家模型支持" in titles
+    assert "Raw English headline" in titles
+    assert "vLLM v0.33.0" not in titles  # the bare version string no longer headlines
+
+
+def test_merged_events_keep_their_established_headline():
+    """A reused old article (no title_zh) merging into an existing event must
+    not regress the event headline to the raw source title — the backfilled
+    Chinese headline survives the merge."""
+    known = [{
+        "id": "ev-known",
+        "title": "vLLM v0.31.0 发布",  # backfilled/established Chinese headline
+        "summary": "vLLM v0.31.0 发布。",
+        "category": "product_update",
+        "article_ids": ["old-art"],
+        "source_count": 1,
+        "importance_score": 0.6,
+        "first_seen": "2026-11-09T00:00:00+00:00",
+        "last_seen": "2026-11-09T00:00:00+00:00",
+    }]
+    reused = Article(
+        id="old-art",
+        title="v0.31.0",  # raw source title, no title_zh (analysis predates the field)
+        url="https://github.example.com/vllm/releases/31",
+        source_id="gh",
+        source_name="GitHub",
+        publisher_domain="github.com",
+        importance_score=0.6,
+    )
+    _, events, merge = _assemble_events([[reused]], known_events=known)
+    assert merge["linked_events"] == 1
+    assert events[0]["title"] == "vLLM v0.31.0 发布"
+
+
+def test_analyze_passes_the_chinese_title_through(tmp_path, monkeypatch):
+    """The analyze step's JSON contract now carries title_zh end to end."""
+    import asyncio
+    import json
+    from types import SimpleNamespace
+
+    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path / 'radar.db'}")
+    monkeypatch.setenv("LLM_ENABLED", "true")
+    monkeypatch.setenv("REANALYZE_KNOWN_ARTICLES", "true")
+    get_settings.cache_clear()
+
+    payload = {
+        "title_zh": "某智能体框架达到 1.0 里程碑",
+        "summary": "该框架发布 1.0 版本。",
+        "category": "developer_tool",
+        "relevance_score": 0.8,
+        "importance_score": 0.66,
+        "reasons": ["major release"],
+    }
+
+    class _FakeModel:
+        async def ainvoke(self, messages):
+            return SimpleNamespace(content=json.dumps(payload, ensure_ascii=False))
+
+    monkeypatch.setattr("app.graph.nodes._build_llm", lambda settings: _FakeModel())
+
+    article = Article(
+        id="a1",
+        title="Agent framework reaches 1.0",
+        url="https://a.example.com/1",
+        source_id="feed-a",
+        source_name="Feed A",
+        publisher_domain="a.example.com",
+        content="The project announced its 1.0 release.",
+        relevance_score=0.8,
+    )
+    result = asyncio.run(analyze_node({"articles": [article.model_dump(mode="json")], "errors": [], "stats": {}}))
+    assert not result["errors"], result["errors"]
+    assert result["articles"][0]["title_zh"] == "某智能体框架达到 1.0 里程碑"
+    assert result["articles"][0]["title"] == "Agent framework reaches 1.0"  # source title untouched
 
 
 def test_normalize_url_removes_tracking_parameters():

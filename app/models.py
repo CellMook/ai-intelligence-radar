@@ -11,6 +11,9 @@ def utc_now() -> datetime:
 class Article(BaseModel):
     id: str
     title: str
+    # The model's Chinese rendering of the title; empty when analysis did not run
+    # or the model omitted it. Event titles prefer this over the raw source title.
+    title_zh: str = ""
     url: str
     source_id: str
     source_name: str
@@ -46,6 +49,7 @@ class Event(BaseModel):
 
 
 class AnalysisResult(BaseModel):
+    title_zh: str = ""
     summary: str = ""
     category: str = "general"
     relevance_score: float = Field(default=0.5, ge=0, le=1)
