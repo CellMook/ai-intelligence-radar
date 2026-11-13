@@ -26,35 +26,35 @@
    Only tokens change, component rules never branch — one palette per surface. */
 @media (prefers-color-scheme: light) {
   :root:not([data-theme]), :root[data-theme="auto"] {
-    --bg: #f2f4f7;
-    --panel: #ffffff;
+    --bg: #edf0f4;
+    --panel: #f7f9fb;
     --raise: #ffffff;
-    --line: #dfe4ea;
-    --line-strong: #c3ccd6;
+    --line: #d9e0e7;
+    --line-strong: #b6c0cb;
     --text: #141a21;
     --body: #3d4854;
     --muted: #67727f;
     --signal: #14775a;
     --caution: #8f6115;
     --alert: #bc372d;
-    --press: #e8edf2;
+    --press: #e3e9ef;
     --row-hover: rgba(11, 27, 44, 0.04);
     --placeholder: #9aa5b1;
   }
 }
 :root[data-theme="light"] {
-  --bg: #f2f4f7;
-  --panel: #ffffff;
+  --bg: #edf0f4;
+  --panel: #f7f9fb;
   --raise: #ffffff;
-  --line: #dfe4ea;
-  --line-strong: #c3ccd6;
+  --line: #d9e0e7;
+  --line-strong: #b6c0cb;
   --text: #141a21;
   --body: #3d4854;
   --muted: #67727f;
   --signal: #14775a;
   --caution: #8f6115;
   --alert: #bc372d;
-  --press: #e8edf2;
+  --press: #e3e9ef;
   --row-hover: rgba(11, 27, 44, 0.04);
   --placeholder: #9aa5b1;
 }

@@ -757,6 +757,21 @@ class Database:
             ).fetchall()
         return [json.loads(row["payload"]) for row in rows]
 
+    def event_category_counts(self, *, q: str | None = None) -> list[dict[str, Any]]:
+        """Category facet for the dashboard chips: counts under the current
+        search but ignoring the selected category, so the chip row keeps every
+        category visible with honest whole-library counts (the client used to
+        recount the loaded page, which collapsed the row once a filter ran).
+        """
+        clause, params = self._event_filters(q, None)
+        with self.connection() as conn:
+            rows = conn.execute(
+                f"SELECT json_extract(payload, '$.category') AS name, COUNT(*) AS count "
+                f"FROM events{clause} GROUP BY name ORDER BY count DESC, name",
+                params,
+            ).fetchall()
+        return [{"name": row["name"] or "未分类", "count": row["count"]} for row in rows]
+
     def count_events(self, *, q: str | None = None, category: str | None = None) -> int:
         clause, params = self._event_filters(q, category)
         with self.connection() as conn:

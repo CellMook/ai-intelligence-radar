@@ -76,20 +76,22 @@
         <div class="toolbar">
           <input v-model="q" placeholder="搜索标题或摘要（全库）…" />
           <div class="sortseg" role="group" aria-label="排序方式">
-            <button :class="{ on: sortBy === 'recent' }" @click="sortBy = 'recent'">按最近出现</button>
-            <button :class="{ on: sortBy === 'importance' }" @click="sortBy = 'importance'">按重要性</button>
+            <button :class="{ on: sortBy === 'recent' }" :aria-pressed="sortBy === 'recent'" @click="sortBy = 'recent'">按最近出现</button>
+            <button :class="{ on: sortBy === 'importance' }" :aria-pressed="sortBy === 'importance'" @click="sortBy = 'importance'">按重要性</button>
           </div>
+          <span v-if="filtering" class="spinner" title="正在按新的搜索/分类/排序查询服务端"></span>
           <span v-if="q || category" class="muted">匹配 {{ eventsTotal }} / 库内 {{ libraryTotal }} 个事件</span>
           <span v-else class="muted">已加载 {{ events.length }} / {{ libraryTotal || eventsTotal }} 个事件</span>
         </div>
 
         <div class="catrow" role="group" aria-label="分类筛选">
-          <button class="fchip" :class="{ on: category === '' }" @click="category = ''">全部分类</button>
+          <button class="fchip" :class="{ on: category === '' }" :aria-pressed="category === ''" @click="category = ''">全部分类</button>
           <button
-            v-for="c in categories"
+            v-for="c in categoryFacets"
             :key="c.name"
             class="fchip"
             :class="{ on: category === c.name }"
+            :aria-pressed="category === c.name"
             @click="category = category === c.name ? '' : c.name"
           >{{ c.name }} <b>{{ c.count }}</b></button>
         </div>
@@ -175,9 +177,15 @@
           </div>
         </div>
         <div v-if="events.length < eventsTotal" class="more">
-          <button class="ghost" @click="loadMoreEvents()" :disabled="loadingMore">
+          <button
+            v-if="events.length < eventWindowMax"
+            class="ghost"
+            @click="loadMoreEvents()"
+            :disabled="loadingMore"
+          >
             {{ loadingMore ? '加载中…' : `加载更多事件（已加载 ${events.length} / ${eventsTotal}）` }}
           </button>
+          <span v-else class="muted">时间线一次最多加载 {{ eventWindowMax }} 条；用搜索或分类 chips 收窄范围</span>
         </div>
       </section>
 

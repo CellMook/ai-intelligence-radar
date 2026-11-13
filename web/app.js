@@ -101,6 +101,7 @@ createApp({
     const events = ref([]);
     const eventsTotal = ref(0);  // filtered total (server-side q/category/sort aware)
     const libraryTotal = ref(0);  // unfiltered count, for honest "matches X of Y" copy
+    const categoryFacets = ref([]);  // server-side chip counts (q-aware, category-agnostic)
     const loadingMore = ref(false);
     const live = ref(false);     // SSE stream currently open
     const articles = ref([]);
@@ -147,23 +148,40 @@ createApp({
       events.value = page.items || [];
       eventsTotal.value = page.total ?? events.value.length;
       libraryTotal.value = page.library_total ?? eventsTotal.value;
+      if (Array.isArray(page.categories)) categoryFacets.value = page.categories;
+    }
+
+    // The first page must be re-fetched when search/category/sort change. The
+    // API hard-caps limit at 500 (routes.py ge/le); loading more than that
+    // would 422 the next SSE refresh, so the window stops at the cap and
+    // 加载更多 stops offering pages past it.
+    const EVENT_WINDOW_MAX = 500;
+    let eventEpoch = 0;  // stale-response guard: only the newest query may write
+    async function fetchEvents(query) {
+      const epoch = ++eventEpoch;
+      const page = await getJson(query);
+      if (epoch !== eventEpoch) return null;  // a newer filter/sort won; discard
+      applyEventPage(page);
+      return page;
     }
 
     async function loadAll() {
       busy.value = true;
       loadError.value = "";
       try {
+        const keepWindow = Math.min(EVENT_WINDOW_MAX, Math.max(EVENT_PAGE, events.value.length));
+        const epoch = ++eventEpoch;
         const [eventPage, articlePage, runPage, unfinishedPage, sourcePage, briefIndex] = await Promise.all([
           // Reload keeps the expanded window (加载更多), so an SSE refresh does not
           // collapse the timeline the operator was already reading.
-          getJson(eventQuery(Math.max(EVENT_PAGE, events.value.length))),
+          getJson(eventQuery(keepWindow)),
           getJson(`${api}/articles?limit=300`),
           getJson(`${api}/runs?limit=20`),
           getJson(`${api}/runs/unfinished`),
           getJson(`${api}/sources/health`),
           getJson(`${api}/briefs?limit=30`),
         ]);
-        applyEventPage(eventPage);
+        if (epoch === eventEpoch) applyEventPage(eventPage);
         articles.value = articlePage.items || [];
         runs.value = runPage.items || [];
         unfinished.value = Array.isArray(unfinishedPage) ? unfinishedPage : unfinishedPage.items || [];
@@ -190,15 +208,18 @@ createApp({
       }
     }
 
-    /** Extend the loaded timeline by one page (the API window is capped at 500). */
+    /** Extend the loaded timeline by one page (window capped like the API). */
     async function loadMoreEvents() {
-      if (loadingMore.value) return;
+      if (loadingMore.value || events.value.length >= EVENT_WINDOW_MAX) return;
       loadingMore.value = true;
+      const epoch = eventEpoch;
       try {
         const page = await getJson(eventQuery(EVENT_PAGE, events.value.length));
+        if (epoch !== eventEpoch) return;  // filters changed mid-flight
         const seen = new Set(events.value.map((event) => event.id));
         events.value = [...events.value, ...(page.items || []).filter((event) => !seen.has(event.id))];
         eventsTotal.value = page.total ?? eventsTotal.value;
+        if (Array.isArray(page.categories)) categoryFacets.value = page.categories;
       } catch (error) {
         loadError.value = error.message;
       } finally {
@@ -207,17 +228,29 @@ createApp({
     }
 
     /** Re-fetch the first page when search/category/sort change. */
+    let filtering = ref(false);
     async function loadEvents() {
+      filtering.value = true;
       try {
-        applyEventPage(await getJson(eventQuery(EVENT_PAGE)));
+        await fetchEvents(eventQuery(EVENT_PAGE));
       } catch (error) {
         loadError.value = error.message;
+      } finally {
+        filtering.value = false;
       }
     }
 
+    let suppressFilterWatch = false;  // clearFilters refetches once, not twice
     function clearFilters() {
+      if (!q.value && !category.value) return;
+      // Keep the flag up until after the watchers flush (microtasks run before
+      // this macrotask), then the single loadEvents() below is the only fetch.
+      suppressFilterWatch = true;
       q.value = "";
       category.value = "";
+      clearTimeout(filterTimer);
+      loadEvents();
+      setTimeout(() => { suppressFilterWatch = false; }, 0);
     }
 
     // SSE: the server pushes an `update` frame when the data fingerprint moves,
@@ -308,8 +341,16 @@ createApp({
       if (!date) { brief.value = null; return; }
       try {
         brief.value = await getJson(`${api}/briefs/${encodeURIComponent(date)}`);
-      } catch (error) {
-        brief.value = briefs.value.length && date === briefs.value[0].brief_date ? await getJson(`${api}/briefs/latest`) : null;
+      } catch {
+        // Fall back to the newest brief, but never let the fallback itself reject:
+        // this runs inside a watcher, and an unhandled rejection is silent rot.
+        try {
+          brief.value = briefs.value.length && date === briefs.value[0].brief_date
+            ? await getJson(`${api}/briefs/latest`)
+            : null;
+        } catch {
+          brief.value = null;
+        }
       }
     }
 
@@ -376,27 +417,15 @@ createApp({
       }
     }
 
-    const categories = computed(() => {
-      const counts = new Map();
-      for (const event of events.value) counts.set(event.category, (counts.get(event.category) || 0) + 1);
-      return [...counts.entries()]
-        .map(([name, count]) => ({ name, count }))
-        .sort((a, b) => b.count - a.count);
-    });
+    // Category chip counts come from the server (facet on /events): counting the
+    // loaded page locally collapsed the chip row to the active category and
+    // under-counted libraries bigger than one page.
 
-    const visibleEvents = computed(() => {
-      const needle = q.value.trim().toLowerCase();
-      const filtered = events.value.filter((event) => {
-        if (category.value && event.category !== category.value) return false;
-        if (!needle) return true;
-        return `${event.title} ${event.summary}`.toLowerCase().includes(needle);
-      });
-      return filtered.sort((a, b) =>
-        sortBy.value === "importance"
-          ? b.importance_score - a.importance_score
-          : String(b.last_seen).localeCompare(String(a.last_seen))
-      );
-    });
+    // The server already filtered and ordered the loaded window (q/category/sort
+    // travel in the query). Re-filtering here was redundant, and the old local
+    // re-sort used numeric subtraction on importance_score: a null score made
+    // the comparator return NaN and silently shuffled the ranking.
+    const visibleEvents = computed(() => events.value);
 
     const eventDay = (event) => String(event.last_seen || "").slice(0, 10) || "未知日期";
 
@@ -554,13 +583,19 @@ createApp({
 
     watch(selectedBrief, (date) => loadBrief(date));
     // Typing re-queries the server, but debounced: one keystroke should not be a request.
+    // The q watcher only schedules; category/sort switch immediately.
     let filterTimer = null;
     watch(q, () => {
       clearTimeout(filterTimer);
+      if (suppressFilterWatch) return;
       filterTimer = setTimeout(loadEvents, 250);
     });
-    watch(category, loadEvents);
-    watch(sortBy, loadEvents);
+    watch(category, () => {
+      if (!suppressFilterWatch) loadEvents();
+    });
+    watch(sortBy, () => {
+      if (!suppressFilterWatch) loadEvents();
+    });
     onMounted(async () => {
       await probeAuth();
       await loadWhoAmI();
@@ -572,14 +607,15 @@ createApp({
       vueVersion: Vue.version,
       tab, busy, action, actionMessage, loadError, clock,
       authRequired, needToken, tokenInput, authMessage, saveToken, me, canWrite,
-      events, eventsTotal, libraryTotal, loadingMore, live, loadMoreEvents, clearFilters,
+      events, eventsTotal, libraryTotal, categoryFacets, loadingMore, live, loadMoreEvents, clearFilters, filtering,
+      eventWindowMax: EVENT_WINDOW_MAX,
       articles, runs, unfinished, sourceHealth, healthSummary, briefs, brief,
       evaluation, evaluationError,
       q, category, sortBy, selectedBrief, selectedRun,
       theme, themeLabel, themeIcon, cycleTheme,
       dayLabel, heat, hotEvents, evTime, shortDomain, revealEvent,
       loadAll, runOnce, resume, resetSource, loadBrief, decide,
-      categories, visibleEvents, groupedEvents, articlesByEvent, runsWithLlm, totals, pct,
+      visibleEvents, groupedEvents, articlesByEvent, runsWithLlm, totals, pct,
       impLevel, blipClass,
       selectedRunDetail, briefHtml, backoffSources, statusClass, pausedRuns, crashedRuns, runNote,
       evalStats, evalConfig, evalFilter, filterRows, titleRows, semanticRows,

@@ -104,6 +104,7 @@ async def events(
         "items": items,
         "total": page.count_events(q=q, category=category),
         "library_total": page.count_events(),
+        "categories": page.event_category_counts(q=q),
         "offset": offset,
         "limit": limit,
     }

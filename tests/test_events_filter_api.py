@@ -75,6 +75,29 @@ def test_events_filter_by_query_and_category(tmp_path, monkeypatch):
     assert both["total"] == 1
 
 
+def test_category_facet_keeps_all_chips_visible(tmp_path, monkeypatch):
+    """The chip row must survive filtering: counts follow the search but ignore
+    the selected category, and they cover the whole library, not one page."""
+    _seed(tmp_path)
+    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path / 'radar.db'}")
+    get_settings.cache_clear()
+    client = _client()
+
+    plain = client.get("/api/v1/events").json()
+    facets = {row["name"]: row["count"] for row in plain["categories"]}
+    assert facets == {"product_update": 2, "research": 1}  # sorted by count desc
+
+    # With a category selected, the other categories keep their chips (the old
+    # client-side recount collapsed the row to the active category only).
+    filtered = client.get("/api/v1/events", params={"category": "research"}).json()
+    assert {row["name"] for row in filtered["categories"]} == {"product_update", "research"}
+
+    # With a search active, counts reflect the search (facet stays honest).
+    searched = client.get("/api/v1/events", params={"q": "vllm"}).json()
+    facets = {row["name"]: row["count"] for row in searched["categories"]}
+    assert facets == {"product_update": 1}
+
+
 def test_query_matches_summary_case_insensitively_and_pagination_counts_filtered(tmp_path, monkeypatch):
     _seed(tmp_path)
     monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path / 'radar.db'}")

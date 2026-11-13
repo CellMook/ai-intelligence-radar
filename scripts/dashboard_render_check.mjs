@@ -108,6 +108,12 @@ ok("event chips show independent publishers", text(".event .chips").includes("�
   );
 }
 ok("hot list shows the strongest current signals", $$(".hotlist li").length === 5, `${$$(".hotlist li").length} 条热点`);
+{
+  const hotLink = window.document.querySelector(".hotlist .hot-name");
+  hotLink.click();
+  await settle(50);
+  ok("hot list jumps to its event card", !!window.document.querySelector(".event.flash"), "闪烁定位生效");
+}
 ok("evidence chain available", $$("details").length > 0, `${$$("details").length} 个可展开证据链`);
 
 // SSE auto-refresh: the chip appears once the stream from /api/v1/stream connects.
@@ -144,13 +150,22 @@ catChip.click();
 await settle(300);
 ok("category chip narrows the timeline", $$(".event").length > 0 && $$(".event").length <= 78, `${$$(".event").length} 个事件（分类 ${catName}）`);
 ok("active category chip is marked", $$(".catrow .fchip.on").length === 1);
+ok(
+  "other category chips stay visible while filtered",
+  $$(".catrow .fchip").length > 2,
+  `${$$(".catrow .fchip").length} chips（服务端 facet）`
+);
+ok(
+  "filter controls expose aria-pressed state",
+  $$(".catrow .fchip, .sortseg button").every((el) => el.getAttribute("aria-pressed") !== null)
+);
 clickChip("全部分类");
 await settle(300);
 
 const search = window.document.querySelector(".toolbar input");
 search.value = "zzz-不可能命中";
 search.dispatchEvent(new window.Event("input"));
-await settle(150);
+await settle(800);  // 250ms debounce + server round-trip: honest debounced search, no optimistic fake
 ok("search filters the timeline", $$(".event").length === 0, text(".empty"));
 search.value = "";
 search.dispatchEvent(new window.Event("input"));
