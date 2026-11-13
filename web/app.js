@@ -12,6 +12,7 @@ import { renderBriefHtml } from "./markdown.js";
 const api = "/api/v1";
 const TOKEN_KEY = "radar_token";
 const EVENT_PAGE = 200;  // events per fetch; the timeline grows it with 加载更多
+const ARTICLE_CAP = 500;  // matches the /articles API cap; at the cap we say so
 
 /** Thrown when the API asks for a token; the dashboard reacts with a token input. */
 class UnauthorizedError extends Error {}
@@ -175,7 +176,7 @@ createApp({
           // Reload keeps the expanded window (加载更多), so an SSE refresh does not
           // collapse the timeline the operator was already reading.
           getJson(eventQuery(keepWindow)),
-          getJson(`${api}/articles?limit=300`),
+          getJson(`${api}/articles?limit=${ARTICLE_CAP}`),
           getJson(`${api}/runs?limit=20`),
           getJson(`${api}/runs/unfinished`),
           getJson(`${api}/sources/health`),
@@ -621,7 +622,7 @@ createApp({
       authRequired, needToken, tokenInput, authMessage, saveToken, me, canWrite,
       events, eventsTotal, libraryTotal, categoryFacets, loadingMore, live, loadMoreEvents, clearFilters, filtering,
       eventWindowMax: EVENT_WINDOW_MAX,
-      articles, runs, unfinished, sourceHealth, healthSummary, briefs, brief,
+      articles, articleCap: ARTICLE_CAP, runs, unfinished, sourceHealth, healthSummary, briefs, brief,
       evaluation, evaluationError,
       q, category, sortBy, selectedBrief, selectedRun,
       theme, themeLabel, themeIcon, cycleTheme,

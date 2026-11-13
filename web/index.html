@@ -82,6 +82,7 @@
           <span v-if="filtering" class="spinner" title="正在按新的搜索/分类/排序查询服务端"></span>
           <span v-if="q || category" class="muted">匹配 {{ eventsTotal }} / 库内 {{ libraryTotal }} 个事件</span>
           <span v-else class="muted">已加载 {{ events.length }} / {{ libraryTotal || eventsTotal }} 个事件</span>
+          <span v-if="articles.length >= articleCap" class="muted" title="文章按发布时间取最近 N 篇；更早事件的文章链接与证据链计数可能不完整">证据链仅载最近 {{ articleCap }} 篇文章</span>
         </div>
 
         <div class="catrow" role="group" aria-label="分类筛选">
@@ -139,7 +140,7 @@
                     <span class="time mono">{{ evTime(ev) }}</span>
                     <span class="chip dim" v-if="shortDomain(ev)">{{ shortDomain(ev) }}</span>
                     <span v-if="group.flat" class="chip dim day-chip">{{ group.day }}</span>
-                    <span class="chip cat">{{ ev.category }}</span>
+                    <span class="chip cat">{{ ev.category || '未分类' }}</span>
                     <span class="chip" :class="ev.source_count > 1 ? 'ok' : 'dim'">
                       独立发布方 {{ ev.source_count }}
                     </span>
