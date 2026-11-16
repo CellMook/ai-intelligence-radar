@@ -8,6 +8,7 @@ article text, which is what gets embedded.
 """
 
 import json
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -214,10 +215,12 @@ async def test_review_band_is_decided_by_the_model(semantic_env, monkeypatch):
     get_settings.cache_clear()
     seen = _verdict_model(monkeypatch, [True])
     articles = [
-        # Titles are deliberately kept apart by the title pass (score 0.5) while the
-        # embeddings land in the review band, so the model has to decide.
-        _payload("a1", "vllm 0.4.42 release notes", "github.com", "beta"),
-        _payload("a2", "Release 0.4.41 of vllm", "news.example.org", "betab"),
+        # Titles are deliberately kept apart by the title pass (score ~0.35) while the
+        # embeddings land in the review band, so the model has to decide. (Versioned
+        # pairs never reach the model at all: the deterministic veto in _semantic_link
+        # refuses conflicting versions outright — see the version tests below.)
+        _payload("a1", "vllm inference engine release notes", "github.com", "beta"),
+        _payload("a2", "vllm engine updates published", "news.example.org", "betab"),
     ]
     result = await _cluster(articles)
     info = result["stats"]["semantic"]
@@ -235,8 +238,8 @@ async def test_model_rejection_keeps_events_separate(semantic_env, monkeypatch):
     get_settings.cache_clear()
     _verdict_model(monkeypatch, [False])
     articles = [
-        _payload("a1", "vllm 0.4.42 release notes", "github.com", "beta"),
-        _payload("a2", "Release 0.4.41 of vllm", "news.example.org", "betab"),
+        _payload("a1", "vllm inference engine release notes", "github.com", "beta"),
+        _payload("a2", "vllm engine updates published", "news.example.org", "betab"),
     ]
     result = await _cluster(articles)
     assert result["stats"]["semantic"]["model_rejected"] == 1
@@ -255,8 +258,8 @@ async def test_verifier_failure_leaves_events_separate(semantic_env, monkeypatch
 
     monkeypatch.setattr(nodes_module, "_build_llm", lambda settings: BrokenModel())
     articles = [
-        _payload("a1", "vllm 0.4.42 release notes", "github.com", "beta"),
-        _payload("a2", "Release 0.4.41 of vllm", "news.example.org", "betab"),
+        _payload("a1", "vllm inference engine release notes", "github.com", "beta"),
+        _payload("a2", "vllm engine updates published", "news.example.org", "betab"),
     ]
     result = await _cluster(articles)
     assert any(error["source"] == "event_verification" for error in result["errors"])
@@ -280,12 +283,30 @@ async def test_unrelated_topics_are_not_reviewed_or_merged(semantic_env, monkeyp
 async def test_review_band_without_model_does_not_link(semantic_env):
     """LLM disabled: candidates are counted but nothing merges (no blind linking)."""
     articles = [
+        _payload("a1", "vllm inference engine release notes", "github.com", "beta"),
+        _payload("a2", "vllm engine updates published", "news.example.org", "betab"),
+    ]
+    result = await _cluster(articles)
+    info = result["stats"]["semantic"]
+    assert info["reviewed_pairs"] == 1 and info["model_linked"] == 0
+    assert len(result["events"]) == 2
+
+
+async def test_conflicting_versions_are_never_asked_of_the_model(semantic_env, monkeypatch):
+    """Policy pin: a pair whose titles carry different explicit versions is vetoed
+    deterministically before the question stage — asking the model costs tokens and
+    it once approved exactly such a merge (three vLLM releases, one stored event)."""
+    monkeypatch.setenv("LLM_ENABLED", "true")
+    get_settings.cache_clear()
+    seen = _verdict_model(monkeypatch, [True])
+    articles = [
         _payload("a1", "vllm 0.4.42 release notes", "github.com", "beta"),
         _payload("a2", "Release 0.4.41 of vllm", "news.example.org", "betab"),
     ]
     result = await _cluster(articles)
     info = result["stats"]["semantic"]
-    assert info["reviewed_pairs"] == 1 and info["model_linked"] == 0
+    assert info["reviewed_pairs"] == 0 and info["auto_linked"] == 0 and info["model_linked"] == 0
+    assert seen == []  # the model was never consulted
     assert len(result["events"]) == 2
 
 
@@ -340,6 +361,60 @@ async def test_history_link_uses_embeddings_not_only_article_ids(semantic_env):
     assert second["events"][0]["id"] == historical_event_id
     assert second["events"][0]["source_count"] == 2
     assert "embedding_history_link" in second["events"][0]["reasons"]
+
+
+async def test_adjacent_release_versions_never_merge_even_in_the_auto_band(semantic_env):
+    """vLLM v0.32.0 and v0.33.0 notes embed at similarity 1.0 (auto band): only the
+    version guard keeps adjacent releases from collapsing into one event — the
+    lesson from three vLLM releases merging into a single stored event."""
+    result = await _cluster(
+        [
+            _payload("a-32", "vLLM v0.32.0 release notes", "github.com", "alpha"),
+            _payload("a-33", "vLLM v0.33.0 release notes", "github.com", "alpha"),
+        ]
+    )
+    info = result["stats"]["semantic"]
+    assert info["auto_linked"] == 0
+    assert len(result["events"]) == 2
+
+
+async def test_history_link_vetoed_for_conflicting_versions(semantic_env):
+    """A v0.31.0 article must not history-link into the stored v0.30.0 event even
+    at similarity 1.0: differing explicit versions are different stories."""
+    first = await _cluster([_payload("a1", "vLLM v0.30.0 release notes", "github.com", "alpha")])
+    first_event = first["events"][0]["id"]
+    database = Database(get_settings().database_url)
+    database.initialize()
+    database.save_results(
+        first["articles"], first["events"], uuid4().hex[:8], "2026-11-15T00:00:00+00:00", first["stats"], []
+    )
+    second = await _cluster([_payload("b1", "vLLM v0.31.0 release notes", "github.com", "alpha")])
+    assert second["stats"]["events_linked_to_history"] == 0
+    assert second["events"][0]["id"] != first_event
+
+
+async def test_recollected_old_article_rejoins_its_aged_out_event(semantic_env):
+    """GitHub release feeds keep publishing an item for weeks; once its event has
+    aged out of EVENT_LINK_DAYS the recollection must still rejoin that event
+    (article-id ownership), not mint a duplicate — the 2026-11-16 vLLM dupe."""
+    old = (datetime.now(UTC) - timedelta(days=30)).isoformat()
+    first = await _cluster([_payload("a-old", "vLLM v0.20.0 release notes", "github.com", "alpha", published_at=old)])
+    historical_event_id = first["events"][0]["id"]
+    database = Database(get_settings().database_url)
+    database.initialize()
+    database.save_results(
+        first["articles"], first["events"], uuid4().hex[:8], "2026-10-17T00:00:00+00:00", first["stats"], []
+    )
+
+    # The recency window alone would no longer see the event...
+    assert database.get_recent_event_payloads(14) == []
+    # ...but ownership by article id does.
+    owned = database.get_event_payloads_for_articles(["a-old"])
+    assert [event["id"] for event in owned] == [historical_event_id]
+
+    second = await _cluster([_payload("a-old", "vLLM v0.20.0 release notes", "github.com", "alpha", published_at=old)])
+    assert second["stats"]["events_linked_to_history"] == 1
+    assert second["events"][0]["id"] == historical_event_id
 
 
 async def test_history_link_falls_back_to_json_when_vector_index_is_disabled(semantic_env, monkeypatch):

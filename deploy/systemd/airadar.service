@@ -19,6 +19,8 @@ RestartSec=5
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
+# Same caveat as airadar-run.service: ProtectHome breaks uv-managed venvs whose
+# interpreter lives under the service user's home (status=203/EXEC).
 ProtectHome=true
 ReadWritePaths=/opt/ai-intelligence-radar/data
 ProtectKernelTunables=true

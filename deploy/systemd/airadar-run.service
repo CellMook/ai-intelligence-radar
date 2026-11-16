@@ -14,6 +14,11 @@ TimeoutStartSec=3600
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
+# ProtectHome=true hides home directories, which is only safe when the venv's
+# interpreter lives outside home (the `python3.12 -m venv` install flow above).
+# A uv-managed interpreter lives under the user's home (~/.local/share/uv/python/...),
+# so with a uv-created venv the exec fails with status=203/EXEC ("No such file
+# or directory" even though .venv/bin/airadar exists). Remove this line in that case.
 ProtectHome=true
 ReadWritePaths=/opt/ai-intelligence-radar/data
 ProtectKernelTunables=true

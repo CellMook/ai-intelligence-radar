@@ -166,9 +166,14 @@ await settle(300);
 ok("sort switch changes order", text(".event h3") !== firstBefore, `${firstBefore.slice(0, 18)} → ${text(".event h3").slice(0, 18)}`);
 const catChip = $$(".catrow .fchip")[1];
 const catName = catChip.textContent.trim().split(/\s/)[0];
+const beforeChipCount = $$(".event").length;
 catChip.click();
 await settle(300);
-ok("category chip narrows the timeline", $$(".event").length > 0 && $$(".event").length <= 78, `${$$(".event").length} 个事件（分类 ${catName}）`);
+ok(
+  "category chip narrows the timeline",
+  $$(".event").length > 0 && $$(".event").length < beforeChipCount,
+  `${$$(".event").length} 个事件（分类 ${catName}，全部 ${beforeChipCount}）`
+);
 ok("active category chip is marked", $$(".catrow .fchip.on").length === 1);
 ok(
   "other category chips stay visible while filtered",

@@ -639,6 +639,24 @@ def _version_signature(title: str) -> set[str]:
     return set(VERSION_RE.findall(title.lower()))
 
 
+def _group_versions(group: list[Article]) -> set[str]:
+    signature: set[str] = set()
+    for article in group:
+        signature |= _version_signature(article.title)
+    return signature
+
+
+def _version_conflict(left: set[str], right: set[str]) -> bool:
+    """Deterministic veto on links that mix different explicit versions.
+
+    Adjacent release notes of one project embed to 0.85-1.00 similarity, so the
+    embedding channels alone cannot tell v0.32.0 from v0.33.0. Title clustering
+    already refuses to group them; the semantic channels get the same guard:
+    two non-empty version signatures that differ are different stories.
+    """
+    return bool(left) and bool(right) and left != right
+
+
 def _title_clusters(parsed: list[Article], threshold: float | None = None) -> list[list[Article]]:
     """Group articles by title similarity. `threshold` defaults to TITLE_CLUSTER_THRESHOLD."""
     if threshold is None:
@@ -982,6 +1000,8 @@ async def _semantic_link(
 
     # --- history pass (single round): link this run's clusters to events already stored ---
     first_centroids = [centroid([vectors[article.id] for article in group if article.id in vectors]) for group in clusters]
+    cluster_version_sig = [_group_versions(group) for group in clusters]
+    known_version_sig = [_version_signature(str(event.get("title") or "")) for event in known_events]
     history_index_hits: dict[int, list[tuple[str, float]]] | None = None
     centroid_map = {str(index): vector for index, vector in enumerate(first_centroids) if vector}
     if centroid_map:
@@ -1004,6 +1024,8 @@ async def _semantic_link(
                 known_index = known_index_by_id.get(event_id)
                 if known_index is None:
                     continue
+                if _version_conflict(cluster_version_sig[cluster_index], known_version_sig[known_index]):
+                    continue
                 if score >= settings.semantic_review_threshold and score > best_score:
                     best_index, best_score = known_index, score
             if best_index >= 0:
@@ -1022,6 +1044,8 @@ async def _semantic_link(
             for known_index, event in enumerate(known_events):
                 known_vector = history_vectors.get(event["id"])
                 if not known_vector:
+                    continue
+                if _version_conflict(cluster_version_sig[cluster_index], known_version_sig[known_index]):
                     continue
                 score = cosine_similarity(vector, known_vector)
                 if score >= settings.semantic_review_threshold and score > best_score:
@@ -1044,6 +1068,10 @@ async def _semantic_link(
     for round_index in range(max(1, settings.semantic_link_max_rounds)):
         centroids = [centroid([vectors[article.id] for article in group if article.id in vectors]) for group in clusters]
         candidates = _greedy_pairs(_all_pairs_above(centroids, settings.semantic_review_threshold))
+        # Recomputed per round: merged groups accumulate their members' versions,
+        # and any pair whose explicit versions differ is vetoed outright.
+        round_version_sig = [_group_versions(group) for group in clusters]
+        candidates = [pair for pair in candidates if not _version_conflict(round_version_sig[pair[0]], round_version_sig[pair[1]])]
         auto_links = [(left, right) for left, right, score in candidates if score >= settings.semantic_auto_threshold]
         review_candidates = [pair for pair in candidates if pair[2] < settings.semantic_auto_threshold]
         info["auto_linked"] += len(auto_links)
@@ -1123,6 +1151,14 @@ async def cluster_node(state: RadarState) -> dict[str, Any]:
     errors = list(state.get("errors", []))
     parsed = [Article.model_validate(item) for item in state.get("articles", [])]
     parsed.sort(key=lambda a: a.importance_score, reverse=True)
+    # Feeds keep republishing old items (GitHub release lists for weeks). Once the
+    # event that owns such an article has aged out of the recency window, the
+    # article would otherwise form a brand-new duplicate event; matching stored
+    # events by article id regardless of age keeps the story linked.
+    owned_events = await asyncio.to_thread(database.get_event_payloads_for_articles, [a.id for a in parsed])
+    if owned_events:
+        known_ids = {str(event.get("id")) for event in known_events}
+        known_events += [event for event in owned_events if str(event.get("id")) not in known_ids]
     clusters = _title_clusters(parsed, settings.title_cluster_threshold)
 
     metrics = _new_llm_metrics()

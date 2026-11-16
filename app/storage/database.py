@@ -279,6 +279,37 @@ class Database:
             ).fetchall()
         return [json.loads(row["payload"]) for row in rows]
 
+    def get_event_payloads_for_articles(self, article_ids: list[str]) -> list[dict[str, Any]]:
+        """Stored events that already own any of these articles, regardless of recency.
+
+        ``get_recent_event_payloads`` only sees the link window, but feeds (GitHub
+        release lists especially) keep publishing the same item for weeks: once the
+        owning event ages out of the window, an article-id overlap match against it
+        is what keeps ``_assemble_events`` linking instead of minting a duplicate
+        event for the same story.
+        """
+        result: list[dict[str, Any]] = []
+        seen: set[str] = set()
+        with self.connection() as conn:
+            for start in range(0, len(article_ids), 400):  # stay well under SQLITE_LIMIT_VARIABLE_NUMBER
+                chunk = article_ids[start : start + 400]
+                if not chunk:
+                    continue
+                placeholders = ",".join("?" for _ in chunk)
+                rows = conn.execute(
+                    "SELECT payload FROM events WHERE EXISTS ("
+                    f"SELECT 1 FROM json_each(json_extract(events.payload, '$.article_ids')) j "
+                    f"WHERE j.value IN ({placeholders}))",
+                    chunk,
+                ).fetchall()
+                for row in rows:
+                    payload = json.loads(row["payload"])
+                    event_id = str(payload.get("id") or "")
+                    if event_id and event_id not in seen:
+                        seen.add(event_id)
+                        result.append(payload)
+        return result
+
     def get_article_vectors(self, model: str, ids: list[str]) -> dict[str, list[float]]:
         result: dict[str, list[float]] = {}
         if not ids or not model:
