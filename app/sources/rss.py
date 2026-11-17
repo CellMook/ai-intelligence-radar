@@ -1,4 +1,6 @@
 import hashlib
+import html
+import re
 from collections.abc import Sequence
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
@@ -36,6 +38,37 @@ def _parse_date(entry: Any) -> datetime | None:
     return None
 
 
+_TAG_RE = re.compile(r"<[^>]+>")
+
+
+def _entry_title(entry: Any) -> str:
+    """Title for a feed entry, derived from its body when the feed carries none.
+
+    Microblog feeds (Mastodon hashtag timelines and the like) publish untitled
+    items where the whole message is the body; requiring a title silently dropped
+    such a whole source. So the body, tags stripped and whitespace collapsed,
+    becomes the title (capped, and the full text still goes into ``content``).
+    """
+    title = str(entry.get("title") or "").strip()
+    if title:
+        return title
+    body = str(entry.get("summary") or entry.get("description") or "")
+    return re.sub(r"\s+", " ", html.unescape(_TAG_RE.sub(" ", body))).strip()[:200]
+
+
+def _newest_entries(entries: list[Any], limit: int) -> list[Any]:
+    """Keep the newest ``limit`` entries, by parsed date, newest first.
+
+    Aggregator feeds are cumulative documents: the AINews digest ships 700+ daily
+    issues, oldest-last. Taking the first N of that would silently pick the oldest
+    entries, so the cap sorts first. Python's sort is stable, so entries without a
+    usable date keep their feed order behind the dated ones.
+    """
+    epoch = datetime(1970, 1, 1, tzinfo=UTC)
+    ordered = sorted(enumerate(entries), key=lambda pair: _parse_date(pair[1]) or epoch, reverse=True)
+    return [entry for _, entry in ordered[:limit]]
+
+
 class RSSSource(BaseSource):
     source_type = "rss"
 
@@ -52,6 +85,7 @@ class RSSSource(BaseSource):
         limiter: HostRateLimiter | None = None,
         fallback_urls: Sequence[str] | None = None,
         redirect_override: str | None = None,
+        max_items: int | None = None,
     ) -> None:
         self.source_id = source_id
         self.source_name = source_name
@@ -70,6 +104,9 @@ class RSSSource(BaseSource):
         # to learn (or forget) redirects. Only set once a fetch succeeds.
         self.last_used_url: str | None = None
         self.last_final_url: str | None = None
+        # Cap for aggregator feeds that ship years of history in one document (the
+        # AINews digest RSS carries 700+ daily issues). None means "take everything".
+        self.max_items = max_items if max_items and max_items > 0 else None
 
     def _candidate_urls(self) -> list[str]:
         """Learned redirect target first, then primary, then fallbacks; deduplicated."""
@@ -141,9 +178,12 @@ class RSSSource(BaseSource):
 
         feed = feedparser.parse(response.text)
         host = registrable_domain_from_url(self.url)
+        entries = list(feed.entries)
+        if self.max_items and len(entries) > self.max_items:
+            entries = _newest_entries(entries, self.max_items)
         articles: list[Article] = []
-        for entry in feed.entries:
-            title = str(entry.get("title") or "").strip()
+        for entry in entries:
+            title = _entry_title(entry)
             url = str(entry.get("link") or self.url).strip()
             if not title or not url:
                 continue

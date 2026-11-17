@@ -24,6 +24,37 @@ rss:
     name: Reddit r/LangChain
     url: https://www.reddit.com/r/LangChain/hot.rss?limit=15
     category: general
+  # X/Twitter 热点的免费替代通道。实测（2026-11，经本部署代理出口）：官方 X 没有免费
+  # 读取接口（免费档只能写），Nitter 系镜像全部 451/403 或反机器人验证，Bluesky 的搜索
+  # 接口被 WAF 挡、trending 接口 501。可用的是两类：别人已经把 X 读成公开 RSS（聚合订阅
+  # 源），以及同一批作者在开放网络上（Mastodon 标签 RSS、Bluesky 作者时间线）。
+  # 曾经用过 AINews（news.smol.ai/rss.xml，716 期日报）：实测最后一期停在 2026-09-09，
+  # 已停更两个多月，再挂上去只会喂历史噪声，故换成仍在日更的两家。
+  - id: rundown_ai
+    name: The Rundown AI（AI 热点日报，含 X 上的热议）
+    url: https://www.therundown.ai/feed
+    max_items: 15
+    category: general
+  - id: hachyderm_ai
+    name: Mastodon #AI（hachyderm）
+    url: https://hachyderm.io/tags/AI.rss
+    max_items: 25
+    category: community
+  - id: hachyderm_llm
+    name: Mastodon #LLM（hachyderm）
+    url: https://hachyderm.io/tags/LLM.rss
+    max_items: 25
+    category: community
+  - id: tldr_ai
+    name: TLDR AI 日报
+    url: https://tldr.tech/api/rss/ai
+    max_items: 15
+    category: general
+  - id: bensbites
+    name: Ben's Bites（AI 产品与热点日报）
+    url: https://bensbites.com/feed
+    max_items: 10
+    category: business
 
 hackernews:
   enabled: true
@@ -54,6 +85,22 @@ reddit:
     - LangChain
   sort: hot
   limit: 15
+
+# Bluesky：官方公开 AppView（public.api.bsky.app），无需 token、无需账号，作者时间线
+# 自带点赞/转发/回复计数——这就是可直接排序过滤的热度信号。X 上没有免费读取接口，
+# 而这些账号里相当一部分两边都发，所以把它当「X 大V 热点」的免费替身。
+# handle 逐个实测过（活跃 + 能解析）；不活跃的别留在列表里，只会白耗一次请求。
+bsky:
+  enabled: true
+  accounts:
+    - simonwillison.net
+    - emollick.bsky.social
+    - rasbt.bsky.social
+    - swyx.io
+  posts_per_account: 15
+  filter: posts_no_replies
+  # 低于该点赞数的帖子不入库：这批账号的正常广播帖多在 20-60+ 赞，随手回复普遍个位数。
+  min_likes: 10
 
 # Recent papers per category via the official arXiv API (replaces the old rss/cs.AI feed).
 arxiv:

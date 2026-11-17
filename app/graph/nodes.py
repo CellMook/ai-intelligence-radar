@@ -24,6 +24,7 @@ from app.publishers import load_publishers
 from app.reporting import build_brief_markdown, fallback_commentary
 from app.security import ensure_public_http_url
 from app.sources.arxiv import ArxivSource
+from app.sources.bsky import BlueskySource
 from app.sources.github import GitHubSource
 from app.sources.hackernews import HackerNewsSource
 from app.sources.health import backoff_seconds_left
@@ -60,6 +61,15 @@ def load_source_config(path: Path) -> dict[str, Any]:
         raise FileNotFoundError(f"Sources configuration not found: {path}")
     data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
     return data if isinstance(data, dict) else {}
+
+
+def _positive_int(value: Any, default: int | None = None) -> int | None:
+    """Config counts, tolerant of a quoted number in YAML (``"30"``)."""
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        return default
+    return number if number > 0 else default
 
 
 def _learn_redirect_override(database: Database, source: Any, error: str | None) -> None:
@@ -105,6 +115,7 @@ async def collect_node(state: RadarState) -> dict[str, Any]:
                 host_min_interval=settings.rss_host_min_interval,
                 ssrf_guard=settings.ssrf_guard,
                 fallback_urls=[str(u) for u in fallbacks] if fallbacks else None,
+                max_items=_positive_int(item.get("max_items")),
             )
         )
     hn_config = config.get("hackernews", {})
@@ -150,6 +161,28 @@ async def collect_node(state: RadarState) -> dict[str, Any]:
                 )
             except ValueError as exc:
                 errors.append({"source": "config", "error": f"invalid reddit subreddit {subreddit!r}: {exc}"})
+
+    # Bluesky: the credential-free public AppView, one author feed per configured
+    # handle. Unlike X (no free read API, mirrors bot-walled) this carries like /
+    # repost counts, so `min_likes` can drop low-engagement chatter before analysis.
+    bsky_config = config.get("bsky", {})
+    if isinstance(bsky_config, dict) and bsky_config.get("enabled", False):
+        posts_per_account = _positive_int(bsky_config.get("posts_per_account"), 20) or 20
+        feed_filter = str(bsky_config.get("filter", "posts_no_replies"))
+        min_likes = _positive_int(bsky_config.get("min_likes"), 0) or 0
+        for account in bsky_config.get("accounts", []) or []:
+            try:
+                sources.append(
+                    BlueskySource(
+                        account=str(account),
+                        limit=posts_per_account,
+                        timeout=settings.request_timeout,
+                        post_filter=feed_filter,
+                        min_likes=min_likes,
+                    )
+                )
+            except ValueError as exc:
+                errors.append({"source": "config", "error": f"invalid bsky account {account!r}: {exc}"})
 
     arxiv_config = config.get("arxiv", {})
     if isinstance(arxiv_config, dict) and arxiv_config.get("enabled", False):

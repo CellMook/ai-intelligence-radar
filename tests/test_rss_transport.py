@@ -226,3 +226,59 @@ async def test_redirect_hops_share_the_per_host_spacing(monkeypatch):
 
     # The first hop is immediate; the same-host redirect waits for its slot.
     assert clock.sleeps == [2.0]
+
+
+# --------------------------------------------------------------- item cap ----
+# Aggregator feeds are cumulative documents: the AINews digest ships 700+ daily
+# issues and puts the oldest last. A cap therefore has to select by date, not
+# slice the front of the list.
+
+DATED_FEED = """<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"><channel><title>Digest</title>
+  <item><title>Oldest issue</title><link>https://a.example.com/1</link><guid>1</guid>
+        <pubDate>Mon, 01 Jan 2024 08:00:00 GMT</pubDate></item>
+  <item><title>Newest issue</title><link>https://a.example.com/3</link><guid>3</guid>
+        <pubDate>Tue, 17 Nov 2026 08:00:00 GMT</pubDate></item>
+  <item><title>Middle issue</title><link>https://a.example.com/2</link><guid>2</guid>
+        <pubDate>Wed, 09 Sep 2026 08:00:00 GMT</pubDate></item>
+  <item><title>Undated issue</title><link>https://a.example.com/0</link><guid>0</guid></item>
+</channel></rss>
+"""
+
+
+async def test_max_items_keeps_the_newest_entries_not_the_first_ones(monkeypatch):
+    _patch_transport(monkeypatch, lambda request: httpx.Response(200, text=DATED_FEED))
+    articles = await _source(max_items=2).fetch()
+    assert [a.title for a in articles] == ["Newest issue", "Middle issue"]
+
+
+UNTITLED_FEED = """<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"><channel><title>Tag timeline</title>
+  <item><title></title><link>https://mastodon.example/@a/1</link><guid>1</guid>
+        <description>&lt;p&gt;New release: &lt;a href="https://x.example/rel"&gt;vLLM 0.35&lt;/a&gt; lands &amp;gt;2x throughput.&lt;/p&gt;
+        &lt;p&gt;Second paragraph.&lt;/p&gt;</description>
+        <pubDate>Tue, 17 Nov 2026 08:00:00 GMT</pubDate></item>
+  <item><link>https://mastodon.example/@b/2</link><guid>2</guid><description>   </description></item>
+</channel></rss>
+"""
+
+
+async def test_untitled_entries_get_a_title_from_the_body(monkeypatch):
+    """Microblog feeds (Mastodon hashtag timelines) publish untitled items: requiring a
+    title used to discard such a whole source, silently and with an 'ok' status."""
+    _patch_transport(monkeypatch, lambda request: httpx.Response(200, text=UNTITLED_FEED))
+    articles = await _source().fetch()
+
+    assert len(articles) == 1  # an entry with no title *and* no body is still skipped
+    assert articles[0].title == "New release: vLLM 0.35 lands >2x throughput. Second paragraph."
+    assert "<" not in articles[0].title  # tags stripped, entities unescaped
+
+
+async def test_item_cap_is_off_by_default_and_a_noop_when_generous(monkeypatch):
+    _patch_transport(monkeypatch, lambda request: httpx.Response(200, text=DATED_FEED))
+    assert len(await _source().fetch()) == 4  # undated entries are kept, not dropped
+    _patch_transport(monkeypatch, lambda request: httpx.Response(200, text=DATED_FEED))
+    capped = await _source(max_items=99).fetch()
+    assert len(capped) == 4 and capped[0].title == "Oldest issue"  # cap never bites → feed order kept
+    _patch_transport(monkeypatch, lambda request: httpx.Response(200, text=DATED_FEED))
+    assert len(await _source(max_items=0).fetch()) == 4  # zero/negative means "no cap"

@@ -101,10 +101,11 @@ Edit `configs/sources.yaml`. Five source classes are configured in separate bloc
 
 | Block | Shape | Notes |
 |---|---|---|
-| `rss` | list of `id`, `name`, `url`, optional `category`, optional `fallback_urls` | any Atom/RSS feed |
+| `rss` | list of `id`, `name`, `url`, optional `category`, optional `fallback_urls`, optional `max_items` | any Atom/RSS feed; `max_items` keeps only the newest N entries (aggregator feeds ship years of history) |
 | `hackernews` | `enabled`, `queries`, `max_results_per_query` | Algolia search API, no key needed |
 | `github` | `enabled`, `repos` (`owner/name`), `max_releases_per_repo` | release notes + tags; set `GITHUB_TOKEN` for a 5000/hour limit |
 | `reddit` | `enabled`, `subreddits`, `sort` (hot/new/top), `limit` | public JSON API; Reddit blocks many datacenter IPs, which surfaces as a recorded isolation error |
+| `bsky` | `enabled`, `accounts` (handles), `posts_per_account`, `filter`, `min_likes` | Bluesky public AppView: no key or account, and posts carry like/repost/reply counts (the hotness signal); see the free-X section below |
 | `arxiv` | `enabled`, `categories` (`cs.AI`, `cs.CL`, ...), `max_results` | official API over HTTPS with abstracts and authors |
 
 A failed source is recorded in the run's `errors` and does not stop other sources, and an invalid entry (malformed repo name, bad arXiv category) is recorded as a `config` error instead of aborting collection.
@@ -190,6 +191,34 @@ FETCH_PROXY=socks5://127.0.0.1:1080   # SOCKS5
 - **健康/退避照常工作**：代理不通时的失败同样进入 `SOURCE_BACKOFF_*` 计数，代理恢复后用 `airadar sources --reset <id>` 立即重试。
 - **实测过的两条替代路**（2026-11，境外出口 IP）：Reddit 的 JSON API（内置 `reddit:` 信源）对这类出口普遍 403（任何 UA 都一样），但 RSS 端点 `https://www.reddit.com/r/<sub>/hot.rss` 通常 200——把社区改写成 `rss:` 条目即可（本仓库默认配置已因此关闭 `reddit:` 并用 RSS 跟踪）；Google Research 的 blogspot 旧 feed 重定向到 Feedburner，部分出口不可达，直接用官方 feed `https://research.google/blog/rss/` 更稳（旧地址保留为 fallback）。
 - **是否访问境外网络、用什么工具，请按你所在地的法律法规自行判断与选择**。本项目的代码与仓库不包含任何代理工具、节点或配置。
+
+### X/Twitter 热点：免费渠道怎么选（2026-11 逐个实测）
+
+「把 X 的热点抓回来」没有免费的正解：**官方 API 的免费档只能写、不能读**（读取要付费档），而过去用来读个人时间线的镜像站已经全灭。下表是在本部署（经代理出口）实测过的结果，配置照这张表选就行：
+
+| 渠道 | 实测结果 | 结论 |
+| --- | --- | --- |
+| X 官方 API 免费档 | 没有读取接口（只能发帖） | 排除（付费方案按前提不考虑） |
+| Nitter 系镜像（`xcancel.com`、`nitter.poast.org`、`nitter.space`、`lightbrd.com`、`nitter.privacyredirect.com`、`nitter.tiekoetter.com`） | 451 / 403 / 反机器人验证页 | 已死，别写进配置 |
+| RSSHub 公共实例（`/twitter/user/…`） | Cloudflare 验证页 / 404 | 公共实例不可用；自建要塞 X cookie |
+| X syndication 端点（`syndication.twitter.com/srv/timeline-profile/…`） | 可达但 `429` | 非官方、按 IP 限流、ToS 风险自担——本项目不实现 |
+| 热搜聚合站（`getdaytrends.com`、`trends24.in`） | 一个 403，一个只给 HTML 没有 RSS | 需要扒 HTML，脆且踩灰区——不实现 |
+| 聚合日报 RSS（The Rundown AI、TLDR AI、Ben's Bites） | 200，日更 | **在用**：它们已经把 X 热议读成公开 RSS |
+| AINews（`news.smol.ai/rss.xml`） | 200，但最后一期停在 2026-09-09 | 已停更，摘掉（记录在此，别再挂回来） |
+| Mastodon 标签 RSS（`https://hachyderm.io/tags/AI.rss`、`/tags/LLM.rss`） | 200，条目**没有** `<title>` | **在用**；解析器已支持从正文派生标题 |
+| Bluesky 公开 AppView（`public.api.bsky.app`） | 200，无需 token/账号 | **在用**（`bsky:` 信源）。注意搜索接口被 WAF 挡、trending 接口 501 |
+
+于是这里的免费「X 热点」= **聚合日报（别人已经在读 X）+ 同批作者在开放网络上的账号（带互动计数）**。两点设计说明：
+
+- **热度是显式字段**：Bluesky 条目自带点赞/转发/回复/引用数，写进 `metadata` 并附在正文末尾给分析模型看；`min_likes` 在花钱调模型之前就把随手回复滤掉。Mastodon / Reddit 的 RSS 没有互动字段，只能退化成「按时间 + 关键词过滤」。
+- **不做灰区抓取**：不调 X 的非官方端点，也不扒别人站点的 HTML 充当下游。真要 X 原生时间线，正解是付费档或自带 cookie 的自建 RSSHub，那是另一套边界（要处理凭据与封号风险），本项目不提供。
+
+加 Bluesky 账号前先验证 handle 能解析且账号活跃（不活跃的账号留在列表里只会白耗一次请求，`karpathy.bsky.social` 就是例子——最后一条停在 2023 年）：
+
+```bash
+curl -s "https://public.api.bsky.app/xrpc/app.bsky.feed.getAuthorFeed?actor=<handle>&limit=1&filter=posts_no_replies" \
+  | python3 -c "import json,sys; p=json.load(sys.stdin)['feed'][0]['post']; print(p['record']['createdAt'], p['likeCount'], p['record']['text'][:60])"
+```
 
 ## 5. Run once
 
@@ -324,7 +353,7 @@ airadar schedule   # one run every SCHEDULE_INTERVAL_MINUTES; SIGINT/SIGTERM sto
 pytest -q
 ```
 
-231 个测试覆盖：URL 规范化与去重、可注册域名解析（PSL 精确/通配/例外规则、IDN、私有后缀）、发布方归属映射（配置校验、域名/URL 归一化、按 owner 重算事件独立信源数）、关键词过滤（词边界）、SSRF 守卫与 RSS 传输（手动重定向、逐跳校验、跳数上限、同主机限速）、per-source RSS 备用地址（主地址失败才依次尝试、私有备用地址在请求前被守卫拒绝、主备相同时行为与无备用一致、文章身份不因镜像抓取而漂移）、重定向自愈（feed_overrides 只从「主地址出发的成功抓取」学习、直连恢复即遗忘、改配置后旧学习失效、reset 一并清除、健康接口与看板的 `redirect_override` 展示）、五种信源解析与配置错误隔离、中文事件标题链路（分析 JSON 契约携带 `title_zh`、事件优先采用中文标题、复用旧文章合并事件时标题不回退为英文）、嵌入语义链接与阈值判定（含多轮链接、历史链接在运行内合并后的索引重映射、簇与历史事件索引空间不串扰、版本号冲突在自动与复核两个通道都被确定性否决、不问模型、老文章再次被抓取时按「文章归属」反查超出接续窗口的老事件并回链，不再产生重复事件）、sqlite-vec 事件向量索引（KNN、时间窗、懒回填、删除清理、JSON 回退）、日报渲染与存储、每次运行的 LLM 用量统计、检查点断点续跑（含模拟崩溃后 collect 不重跑）、人工审批门（暂停/批准/拒绝、拒绝不落库、暂停运行不被隐式恢复、API 与 CLI 决策路径）、信源健康计数与退避、看板静态资源与相关接口（含转义优先的 Markdown 渲染器、静态资源 no-cache 防混版白屏、HTML 与 JS 的 BUILD 版本戳同步）、评测报告接口（缺失/损坏/非对象/令牌保护）与评测页、API 令牌鉴权与跨站写防护（含"后加的接口也被中间件覆盖"、per-user 令牌的角色：viewer 读全部/写全部 403、users.yaml 格式错误 fail closed、`whoami` 映射、只有用户令牌时 API 同样受保护）、事件与文章的分页（tie-break 全序保证窗口不丢不重、`total` 正确）、事件搜索的服务端全库过滤（q/category、LIKE 通配符按字面匹配、`total` 为筛选后计数并另报库内总数、分类 facet 跟随搜索但忽略已选分类且覆盖全库——选中一个分类后 chips 行不塌缩）、SSE 变更流（基线帧、变化推送、令牌保护、fingerprint 随运行/日报移动且稳定时不变）、`FETCH_PROXY` 只作用于信源抓取（默认真连、代理参数贯通到真实信源代码路径、模型/嵌入客户端永不走代理的静态不变量）、测试与部署 `.env` 的隔离（测试进程从不读 `.env`，鉴权/代理/绑定地址按测试自己声明）、评测脚本的指标数学（含跨运行接续测量）与评测集结构校验（含 cross_run 切分）（装了 node 时看板检查直接执行）。
+246 个测试覆盖：URL 规范化与去重、可注册域名解析（PSL 精确/通配/例外规则、IDN、私有后缀）、发布方归属映射（配置校验、域名/URL 归一化、按 owner 重算事件独立信源数）、关键词过滤（词边界）、SSRF 守卫与 RSS 传输（手动重定向、逐跳校验、跳数上限、同主机限速）、per-source RSS 备用地址（主地址失败才依次尝试、私有备用地址在请求前被守卫拒绝、主备相同时行为与无备用一致、文章身份不因镜像抓取而漂移）、重定向自愈（feed_overrides 只从「主地址出发的成功抓取」学习、直连恢复即遗忘、改配置后旧学习失效、reset 一并清除、健康接口与看板的 `redirect_override` 展示）、六种信源解析与配置错误隔离、RSS 的 `max_items` 只保留最新 N 条（上限不触发时保持 feed 原顺序、0/负值等于不设上限）、无标题条目从正文派生标题（微博客 feed 的 `<title>` 是空的，旧代码会整源静默丢掉）、Bluesky 信源（互动计数同时进 `metadata` 与分析正文、转发条目按记录类型跳过、`min_likes` 过滤、handle/参数校验、`collect` 配置接线）、中文事件标题链路（分析 JSON 契约携带 `title_zh`、事件优先采用中文标题、复用旧文章合并事件时标题不回退为英文）、嵌入语义链接与阈值判定（含多轮链接、历史链接在运行内合并后的索引重映射、簇与历史事件索引空间不串扰、版本号冲突在自动与复核两个通道都被确定性否决、不问模型、老文章再次被抓取时按「文章归属」反查超出接续窗口的老事件并回链，不再产生重复事件）、sqlite-vec 事件向量索引（KNN、时间窗、懒回填、删除清理、JSON 回退）、日报渲染与存储、每次运行的 LLM 用量统计、检查点断点续跑（含模拟崩溃后 collect 不重跑）、人工审批门（暂停/批准/拒绝、拒绝不落库、暂停运行不被隐式恢复、API 与 CLI 决策路径）、信源健康计数与退避、看板静态资源与相关接口（含转义优先的 Markdown 渲染器、静态资源 no-cache 防混版白屏、HTML 与 JS 的 BUILD 版本戳同步）、评测报告接口（缺失/损坏/非对象/令牌保护）与评测页、API 令牌鉴权与跨站写防护（含"后加的接口也被中间件覆盖"、per-user 令牌的角色：viewer 读全部/写全部 403、users.yaml 格式错误 fail closed、`whoami` 映射、只有用户令牌时 API 同样受保护）、事件与文章的分页（tie-break 全序保证窗口不丢不重、`total` 正确）、事件搜索的服务端全库过滤（q/category、LIKE 通配符按字面匹配、`total` 为筛选后计数并另报库内总数、分类 facet 跟随搜索但忽略已选分类且覆盖全库——选中一个分类后 chips 行不塌缩）、SSE 变更流（基线帧、变化推送、令牌保护、fingerprint 随运行/日报移动且稳定时不变）、`FETCH_PROXY` 只作用于信源抓取（默认真连、代理参数贯通到真实信源代码路径、模型/嵌入客户端永不走代理的静态不变量）、测试与部署 `.env` 的隔离（测试进程从不读 `.env`，鉴权/代理/绑定地址按测试自己声明）、评测脚本的指标数学（含跨运行接续测量）与评测集结构校验（含 cross_run 切分）（装了 node 时看板检查直接执行）。
 
 看板还有一份可选的浏览器级渲染检查（jsdom 挂载真实 Vue 组件，打到运行中的服务，只发 GET）：
 
