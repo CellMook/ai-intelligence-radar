@@ -5,7 +5,9 @@ precision/recall cannot slip into the committed report; the real eval/dataset.ya
 for structural consistency (unique ids, groups that reference real articles, ...).
 """
 
+import json
 import sys
+from copy import deepcopy
 from itertools import combinations
 from pathlib import Path
 
@@ -270,3 +272,92 @@ def test_constructed_copies_are_labelled_and_use_fixture_domains(shipped_dataset
 
     titles = {article["title"] for article in constructed}
     assert len(titles) == len(constructed)  # each copy is a rewrite, not a title duplicate
+
+
+# ---------------------------------------------------------------- evidence tiers ---
+
+
+def test_evidence_metrics_score_only_labelled_articles(tmp_path):
+    """Unlabelled articles are neither right nor wrong; the matrix keeps every tier
+    row so a missing label class stays visible instead of vanishing from the table."""
+    dataset = {
+        "articles": [
+            {
+                **_row("e-official", "Official release note", "openai.com"),
+                "evidence_tier_expected": "primary",
+            },
+            {
+                # Deliberately wrong label: the shipped policy reads openai.com as
+                # first-party, so this row must land in the confusion matrix's
+                # (social -> primary) cell and in errors, not in the accuracy count.
+                **_row("e-mislabelled", "Another official note", "openai.com"),
+                "evidence_tier_expected": "social",
+            },
+            {**_row("e-unlabelled", "Some other story", "example.org")},
+        ]
+    }
+    articles, labels = evaluate.split_dataset(dataset)
+
+    result = evaluate.evaluate_evidence(articles, labels)
+    assert result["labelled"] == 2  # the unlabelled row is not scored at all
+    assert result["correct"] == 1
+    assert result["accuracy"] == 0.5
+    assert result["confusion"]["primary"]["primary"] == 1
+    assert result["confusion"]["social"]["primary"] == 1  # the mislabel shows up as a cell
+    assert result["confusion"]["unknown"] == dict.fromkeys(result["confusion"]["primary"], 0)
+    assert [item["id"] for item in result["errors"]] == ["e-mislabelled"]
+    error = result["errors"][0]
+    assert (error["expected"], error["predicted"]) == ("social", "primary")
+    assert error["reason"]
+
+
+def test_shipped_dataset_labels_every_evidence_class(shipped_dataset: dict):
+    stats = shipped_dataset["stats"]
+    labelled = [item for item in shipped_dataset["articles"] if item.get("evidence_tier_expected")]
+    assert stats["evidence_labelled"] == len(labelled) > 0
+    assert {item["evidence_tier_expected"] for item in labelled} <= {
+        "primary",
+        "authoritative",
+        "social",
+        "aggregator",
+        "unknown",
+    }
+    # A tier label must sit on an article the dataset actually keeps, or the report
+    # would silently score nothing.
+    ids = {item["id"] for item in shipped_dataset["articles"]}
+    assert all(item["evidence_tier_expected"] and item["id"] in ids for item in labelled)
+
+
+def test_shipped_evidence_labels_agree_with_the_shipped_policy(shipped_dataset: dict):
+    """The tier rules and the domain lists are edited separately, and that is exactly
+    where they drift apart: a label that the current policy no longer reproduces is a
+    bug in one of them, not a score to average out."""
+    articles, labels = evaluate.split_dataset(deepcopy(shipped_dataset))
+
+    result = evaluate.evaluate_evidence(articles, labels)
+    mistakes = [
+        f"{item['id']} {item['title'][:40]}: 期望 {item['expected']}，判成 {item['predicted']}（{item['reason']}）"
+        for item in result["errors"]
+    ]
+    assert not mistakes, "出处分级与标注不一致：\n" + "\n".join(mistakes)
+
+
+def test_committed_report_accounts_for_every_false_positive():
+    """The report used to print "FP 1" while listing zero merges, because only labelled
+    hard negatives were itemised. FP must always be fully itemised, in the JSON the
+    dashboard reads as well as in the markdown."""
+    report = json.loads((ROOT / "eval" / "report.md.json").read_text(encoding="utf-8"))
+
+    for name, block in (
+        ("production", report["clustering"]["production"]),
+        ("cross_run", report["clustering"]["cross_run"]),
+    ):
+        metrics = block["metrics"]
+        listed = len(block["false_merges"]) + len(block["extra_merges"])
+        assert metrics["fp"] == listed, f"{name}: FP {metrics['fp']} 但只列了 {listed} 对"
+
+    evidence = report["evidence"]
+    assert evidence["labelled"] > 0
+    assert evidence["accuracy"] == evidence["correct"] / evidence["labelled"]
+    assert sum(sum(row.values()) for row in evidence["confusion"].values()) == evidence["labelled"]
+    assert len(evidence["errors"]) == evidence["labelled"] - evidence["correct"]

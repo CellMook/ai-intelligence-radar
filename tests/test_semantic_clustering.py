@@ -522,9 +522,14 @@ async def test_brief_reports_cross_source_corroboration(tmp_path, monkeypatch, s
     from app.sources.rss import RSSSource
 
     async def fake_rss(self):
+        # Both bodies carry the "alpha" marker so the semantic pass links them; the
+        # wording differs on purpose, otherwise the two publishers are the same text
+        # (a syndicated copy) and would collapse into one evidence chain.
         return [
             Article.model_validate(_payload("a1", "vLLM 发布 0.33 版，推理吞吐翻倍", "github.com", "alpha")),
-            Article.model_validate(_payload("a2", "vLLM ships 0.33 with faster inference", "news.example.org", "alpha")),
+            Article.model_validate(
+                _payload("a2", "vLLM ships 0.33 with faster inference", "techcrunch.com", "alpha second-hand")
+            ),
         ]
 
     monkeypatch.setattr(RSSSource, "fetch", fake_rss)
@@ -548,4 +553,5 @@ async def test_brief_reports_cross_source_corroboration(tmp_path, monkeypatch, s
 
     brief = Database(get_settings().database_url).get_latest_brief()
     assert "多源印证 1 个" in brief["markdown"]
-    assert "独立信源 2" in brief["markdown"]
+    # Corroboration counts the two trusted publishers, not the article rows.
+    assert "可信发布方 2" in brief["markdown"]

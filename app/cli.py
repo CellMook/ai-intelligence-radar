@@ -8,7 +8,16 @@ from datetime import UTC, datetime
 import uvicorn
 
 from app.config import get_settings
+from app.evidence import (
+    EventEvidence,
+    classify_article,
+    is_trusted,
+    load_evidence_policy,
+    summarize_event,
+)
 from app.graph.runner import ApprovalRequired, RunNotFound, continue_run, inspect_run, start_run
+from app.models import Article, Event
+from app.publishers import load_publishers
 from app.sources.health import health_report
 from app.storage.database import Database
 from app.users import UsersConfigError, load_api_users
@@ -206,6 +215,82 @@ def sources_command(reset_source: str | None = None, reset_all: bool = False) ->
             print(f"    redirect_override: 实际按 {row['redirect_override']} 抓取（主地址重定向所学，--reset 清除）")
 
 
+def backfill_evidence(dry_run: bool = False) -> None:
+    """Recompute provenance for every stored article and event.
+
+    The tier rules are deterministic, so old rows can be upgraded in place
+    without re-running collection or the model. Event scores are recomputed with
+    the same formula as the pipeline (verified publishers only), otherwise the
+    stored ``importance_score`` column would keep the old social-relay boost.
+    """
+    settings = get_settings()
+    database = Database(settings.database_url)
+    database.initialize()
+    policy = load_evidence_policy()
+    publishers = load_publishers()
+
+    articles: dict[str, Article] = {}
+    article_updates: list[dict] = []
+    article_tiers: dict[str, int] = {}
+    for payload in database.list_article_payloads():
+        article = Article.model_validate(payload)
+        evidence = classify_article(article, policy)
+        article_tiers[evidence.tier] = article_tiers.get(evidence.tier, 0) + 1
+        if (
+            article.evidence_tier != evidence.tier
+            or tuple(article.evidence_flags) != evidence.flags
+            or article.evidence_reason != evidence.reason
+        ):
+            article.evidence_tier = evidence.tier
+            article.evidence_flags = list(evidence.flags)
+            article.evidence_reason = evidence.reason
+            article_updates.append(article.model_dump(mode="json"))
+        articles[article.id] = article
+
+    event_updates: list[dict] = []
+    event_tiers: dict[str, int] = {}
+    trusted = corroborated = 0
+    for payload in database.list_event_payloads():
+        event = Event.model_validate(payload)
+        members = [articles[article_id] for article_id in event.article_ids if article_id in articles]
+        evidence = summarize_event(members, policy, publishers)
+        if not members:
+            evidence = EventEvidence(
+                "unknown",
+                (),
+                (),
+                tuple(sorted(set(evidence.flags) | {"missing_members"})),
+            )
+            score = event.importance_score
+        else:
+            primary = max(members, key=lambda article: article.importance_score)
+            score = min(1.0, primary.importance_score * 0.8 + min(len(evidence.verified_owners), 4) * 0.05)
+        event_tiers[evidence.tier] = event_tiers.get(evidence.tier, 0) + 1
+        trusted += 1 if is_trusted(evidence.tier) else 0
+        corroborated += 1 if len(evidence.verified_owners) >= 2 else 0
+        event.evidence_tier = evidence.tier
+        event.evidence_flags = list(evidence.flags)
+        event.verified_source_count = len(evidence.verified_owners)
+        event.verified_source_owners = list(evidence.verified_owners)
+        event.corroborated = len(evidence.verified_owners) >= 2
+        event.importance_score = score
+        event_updates.append(event.model_dump(mode="json"))
+
+    print(f"文章 {len(articles)} 篇：需更新 {len(article_updates)} 篇")
+    print("文章分级：" + "，".join(f"{tier}={article_tiers.get(tier, 0)}" for tier in ("primary", "authoritative", "social", "aggregator", "unknown")))
+    print(
+        f"事件 {len(event_updates)} 个：可信 {trusted} / 未证实 {len(event_updates) - trusted} / "
+        f"多源印证 {corroborated}"
+    )
+    print("事件分级：" + "，".join(f"{tier}={event_tiers.get(tier, 0)}" for tier in ("primary", "authoritative", "social", "aggregator", "unknown")))
+    if dry_run:
+        print("--dry-run：未写入数据库")
+        return
+    changed_articles = database.update_article_payloads(article_updates)
+    changed_events = database.update_event_payloads(event_updates)
+    print(f"已写入：文章 {changed_articles} 篇，事件 {changed_events} 个")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="airadar")
     subparsers = parser.add_subparsers(dest="command", required=True)
@@ -226,6 +311,10 @@ def main() -> None:
         default=None,
         help="Clear counters so backoff stops (one source id, or all sources when the id is omitted)",
     )
+    backfill = subparsers.add_parser(
+        "backfill-evidence", help="Recompute stored article/event provenance tiers (one-off)"
+    )
+    backfill.add_argument("--dry-run", action="store_true", help="Report the change without writing")
     serve = subparsers.add_parser("serve", help="Start the HTTP API and dashboard")
     serve.add_argument("--host", default=None, help="default: API_HOST setting (127.0.0.1; use 0.0.0.0 to expose)")
     serve.add_argument("--port", type=int, default=None, help="default: API_PORT setting (8000)")
@@ -245,6 +334,8 @@ def main() -> None:
             sources_command(reset_source=args.reset)
         else:
             sources_command()
+    elif args.command == "backfill-evidence":
+        backfill_evidence(dry_run=args.dry_run)
     elif args.command == "serve":
         settings = get_settings()
         try:

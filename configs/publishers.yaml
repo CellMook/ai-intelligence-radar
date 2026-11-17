@@ -60,3 +60,207 @@ owners:
   ByteDance:
     - bytedance.com
     - volcengine.com
+
+# 出处可信度分级（app/evidence.py 的确定性判定，不调用模型）。
+#
+# primary        官方一手：厂商/实验室/政府/论文/官方仓库的原始发布
+# authoritative  权威媒体：有编辑责任的通讯社、报纸、专业科技媒体
+# social         社交转述：微博客、论坛、视频、个人博客——只能当线索，不能当证据
+# aggregator     聚合/农场：日报摘要、模型信息站、SEO 内容站
+# unknown        未收录域名：刻意不信任，新信源不会因为「没被拉黑」就自动可信
+#
+# 域名按可注册域（eTLD+1）匹配，子域无需单独列出；同一域名只能出现在一个分级列表里。
+# farm 是内容农场/模型信息站名单：本身按 aggregator 计，社交帖正文只外链到这些站点时
+# 也会被降为 aggregator。mirror 把镜像域映射回原站，避免转载被算成第二个发布方。
+# relay_markers 是「转述标记」：只给文章加 relayed_claim 标记，未收录域名会因此归为
+# social；它永远不会把已收录的官方/权威域名升级或降级。
+evidence:
+  primary:
+    # 官方博客 / 文档 / 发布页
+    - huggingface.co
+    - openai.com
+    - anthropic.com
+    - google.com
+    - deepmind.com
+    - research.google
+    - microsoft.com
+    - meta.com
+    - amazon.com
+    - apple.com
+    - nvidia.com
+    - mistral.ai
+    - cohere.com
+    - x.ai
+    - deepseek.com
+    - alibaba.com
+    - qwen.ai
+    - modelscope.cn
+    - tencent.com
+    - baidu.com
+    - bytedance.com
+    - moonshot.cn
+    - zhipuai.cn
+    - bigmodel.cn
+    - minimax.io
+    - baichuan-ai.com
+    - stepfun.com
+    - sensetime.com
+    - iflytek.com
+    - openrouter.ai
+    - together.ai
+    - fireworks.ai
+    - groq.com
+    - cerebras.ai
+    - sambanova.ai
+    - modal.com
+    - runpod.io
+    - ollama.com
+    - vllm.ai
+    - langchain.com
+    - llamaindex.ai
+    - weightsandbiases.com
+    - pinecone.io
+    - qdrant.tech
+    - weaviate.io
+    - unsloth.ai
+    - sierra.ai
+    - perplexity.ai
+    - baseten.co
+    - neon.com
+    - comfy.org
+    - ngrok.com
+    - coderabbit.ai
+    - linuxfoundation.org
+    - ibm.com
+    # 论文 / 研究机构：作者本人的原始材料
+    - arxiv.org
+    - openreview.net
+    - eleuther.ai
+    - allenai.org
+    # 代码仓库：release notes 是项目的一手发布
+    - github.com
+    # 政府/官方机构
+    - nist.gov
+    - whitehouse.gov
+    - europa.eu
+
+  authoritative:
+    - reuters.com
+    - apnews.com
+    - bloomberg.com
+    - nytimes.com
+    - wsj.com
+    - ft.com
+    - cnbc.com
+    - bbc.com
+    - theguardian.com
+    - economist.com
+    - wired.com
+    - arstechnica.com
+    - theverge.com
+    - techcrunch.com
+    - venturebeat.com
+    - zdnet.com
+    - cnet.com
+    - engadget.com
+    - technologyreview.com
+    - theinformation.com
+    - semianalysis.com
+    - the-decoder.com
+    - theregister.com
+    - spectrum.ieee.org
+    - ieee.org
+    - acm.org
+    - nature.com
+    - science.org
+    - calmatters.org
+    - restofworld.org
+    - theatlantic.com
+    - politico.com
+    - axios.com
+    - businessinsider.com
+    - siliconangle.com
+    - heise.de
+    - nikkei.com
+    - scmp.com
+    - simonwillison.net
+    # 中文科技媒体
+    - jiqizhixin.com
+    - qbitai.com
+    - 36kr.com
+    - infoq.cn
+    - thepaper.cn
+    - caixin.com
+    - huxiu.com
+    - tmtpost.com
+
+  social:
+    - bsky.app
+    - reddit.com
+    - ycombinator.com
+    - medium.com
+    - youtube.com
+    - stackoverflow.com
+    - dev.to
+    - hackernoon.com
+    - substack.com
+    - zhihu.com
+    - weibo.com
+    - bilibili.com
+    - v2ex.com
+    - x.com
+    - twitter.com
+    - linkedin.com
+    - facebook.com
+    - threads.net
+    - instagram.com
+    - t.me
+    - discord.com
+    # Mastodon 实例（其余实例由 /@user/<id> 状态 URL 自动识别）
+    - mastodon.social
+    - mstdn.social
+    - infosec.exchange
+    - hachyderm.io
+    - crazynewworld.net
+    - sayzard.org
+
+  aggregator:
+    - tldr.tech
+    - therundown.ai
+    - bensbites.com
+    - smol.ai
+    - marktechpost.com
+    - analyticsvidhya.com
+    - kdnuggets.com
+    - llm-stats.com
+    - llmpricecheck.com
+    - pricepertoken.com
+
+  # 内容农场 / 模型信息站 / SEO 站：本身按 aggregator 计，外链到这些站点也会被降级。
+  farm:
+    - olud.ai
+    - gamer-geek-news.com
+    - theresanaiforthat.com
+    - futurepedia.io
+    - topai.tools
+    - aitoolnet.com
+
+  # 镜像域 -> 原站：转载不能算第二个独立发布方。
+  # mirror:
+  #   mirror.example.com: original.example.com
+  mirror: {}
+
+  relay_markers:
+    - 来源称
+    - 据报道
+    - 据悉
+    - 消息称
+    - 有消息称
+    - 网传
+    - 传闻
+    - 爆料
+    - according to
+    - reportedly
+    - sources say
+    - is said to
+    - rumor

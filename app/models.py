@@ -29,6 +29,11 @@ class Article(BaseModel):
     reasons: list[str] = Field(default_factory=list)
     event_id: str | None = None
     metadata: dict[str, Any] = Field(default_factory=dict)
+    # Deterministic provenance tier (app/evidence.py). Stored on the payload so the
+    # dashboard, API filters and the brief can all read the same verdict.
+    evidence_tier: str = "unknown"
+    evidence_flags: list[str] = Field(default_factory=list)
+    evidence_reason: str = ""
 
 
 class Event(BaseModel):
@@ -46,6 +51,13 @@ class Event(BaseModel):
     first_seen: datetime = Field(default_factory=utc_now)
     last_seen: datetime = Field(default_factory=utc_now)
     reasons: list[str] = Field(default_factory=list)
+    # Provenance: the best tier among member articles, plus the corroboration count
+    # that only trusted, non-syndicated publishers can raise.
+    evidence_tier: str = "unknown"
+    evidence_flags: list[str] = Field(default_factory=list)
+    verified_source_count: int = 0
+    verified_source_owners: list[str] = Field(default_factory=list)
+    corroborated: bool = False
 
 
 class AnalysisResult(BaseModel):

@@ -12,12 +12,23 @@
 # 2026-11-12 扩充：第二次运行把同一 GitHub release 的另一条采集链路（RSS vs GitHub 适配器）
 # 带进了库里，形成 3 组**真实跨链路重复**；cross_run 节把一部分文章划成历史、一部分划成当前，
 # 用来单独测「新文章接到历史事件」这条链路，而不是只测同一批文章里的合并。
+#
+# 出处分级（evidence_tiers）判定标准，与 app/evidence.py 一致：
+#   primary       官方一手：厂商/实验室/政府/论文/官方仓库的原始发布
+#   authoritative 权威媒体：有编辑责任的通讯社、报纸、专业科技媒体
+#   social        社交转述：微博客、论坛、视频、个人博客
+#   aggregator    聚合/农场：日报摘要、模型信息站、SEO 站；社交帖只外链到农场也归此类
+#   unknown       未收录域名（保守视为不可溯源）
+# 期望值按「文章」标注，不是按事件：事件 tier 取成员文章最可信的一级；多源印证只数
+# primary/authoritative，且按发布方去重、相同正文的跨域转载合并为 1 条链。
 
 version: 2
 created: "2026-11-12"
 source_database: sqlite:///./data/radar.db
 labeler: "agent 逐个判定（依据标题与模型生成的中文摘要），待人工复核"
 criteria: "相关 = LLM/智能体领域情报（基础设施、安全、评测、部署、模型发版）；不相关 = 非 LLM 的 ML（视觉、机器人、临床、VR/HCI）、闲聊、纯营销软文"
+evidence_labeler: "agent 逐个判定（依据域名、正文外链与转述标记），待人工复核"
+evidence_criteria: "primary=官方一手；authoritative=权威媒体；social=社交转述；aggregator=聚合/农场；unknown=未收录域名（保守视为不可溯源）"
 
 not_relevant:
   - 4961e9eba7fb2715a9ab  # 2D Gum-Net 指纹图像配准
@@ -258,3 +269,32 @@ cross_run:
     - 0b7da23af7a155650149
     - dc378a30b8736b8d39e6
     - 2ee49e3f25b31ecc0270
+
+# 出处分级的代表性真实文章（覆盖每条判定路径）。
+# 选例理由写在这里，改规则时先看这些例子是否仍然成立。
+evidence_tiers:
+  # GitHub release：项目自己的一手发布
+  1b7a65d47d2bc4d25340: primary
+  61757fe9ab142ee86586: primary
+  # arXiv：作者本人的论文
+  cb1b43c333f6d759e8bc: primary
+  # 官方博客（Hugging Face）
+  26a094fefdb1948d55df: primary
+  # 官方实验室页面经 HN 提交：链接本身就是一手证据，HN 只加标记不降级
+  aa2683db9c930b53b08a: primary
+  # 权威媒体（HN 提交，域名本身有编辑责任）
+  54bf7e7935e224efed7c: authoritative
+  # Reddit 帖子：社交转述
+  8aa37b0236da98641124: social
+  b5d08cafeed37121a3c3: social
+  # Bluesky 作者时间线：社交线索
+  7a2e6112f99d172aef12: social
+  # Mastodon 帖只外链到模型信息农场 olud.ai：农场链接降级
+  8d2462adf8cf8119b1b5: aggregator
+  # 聚合日报
+  1632c63b3fbf2c2e8336: aggregator
+  6316304be22c57b82d40: aggregator
+  # 转载/聚合站（正文自述转自 Slashdot/CNBC）
+  093e3814560be09a9ce8: aggregator
+  # 未收录的独立站点：保守归 unknown，不因为「没被拉黑」就进入可信层
+  f11a6d35abd8362e2dff: unknown

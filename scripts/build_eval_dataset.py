@@ -28,6 +28,7 @@ from app.models import Article
 from app.storage.database import Database
 
 REQUIRED_LABEL_KEYS = ("version", "not_relevant", "groups")
+EVIDENCE_TIERS = ("primary", "authoritative", "social", "aggregator", "unknown")
 
 
 def load_labels(path: Path) -> dict:
@@ -40,15 +41,25 @@ def load_labels(path: Path) -> dict:
     return labels
 
 
-def fetch_real_articles(database: Database, limit: int) -> dict[str, dict]:
+def fetch_real_articles(
+    database: Database, limit: int, ids: set[str] | None = None
+) -> dict[str, dict]:
     """id -> article payload, after URL/publisher normalization but without cross-article dedup.
 
     ``normalize_articles`` intentionally drops duplicate URLs *within one collection
     window*. The evaluation set must not drop them: the same release fetched by two
     adapters in different runs is exactly the cross-run duplicate case we measure.
+
+    With ``ids`` the set is explicit (frozen snapshot) instead of "the newest N", so a
+    growing library cannot quietly turn unjudged articles into eval positives.
     """
+    rows = (
+        list(database.get_article_payloads(sorted(ids)).values())
+        if ids is not None
+        else database.list_articles(limit=limit)
+    )
     result: dict[str, dict] = {}
-    for row in database.list_articles(limit=limit):
+    for row in rows:
         try:
             article = Article.model_validate(row)
             article.url = normalize_url(article.url)
@@ -60,12 +71,26 @@ def fetch_real_articles(database: Database, limit: int) -> dict[str, dict]:
     return result
 
 
+def frozen_ids(path: Path) -> set[str]:
+    """Real-article ids already pinned in a dataset, so a snapshot survives library growth."""
+    payload = yaml.safe_load(path.read_text(encoding="utf-8"))
+    if not isinstance(payload, dict) or not payload.get("articles"):
+        raise SystemExit(f"{path} 不是可复用的评测数据集")
+    return {str(item["id"]) for item in payload["articles"] if item.get("origin") == "real"}
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--labels", default=str(ROOT / "eval" / "labels.yaml"))
     parser.add_argument("--out", default=str(ROOT / "eval" / "dataset.yaml"))
     parser.add_argument("--db", default=None, help="override DATABASE_URL for this run")
     parser.add_argument("--limit", type=int, default=500)
+    parser.add_argument(
+        "--ids-from",
+        default=None,
+        help="keep a frozen snapshot: take article ids from this dataset plus every id "
+        "labels.yaml references, instead of pulling the newest N articles",
+    )
     args = parser.parse_args()
 
     if args.db:
@@ -78,7 +103,6 @@ def main() -> None:
     settings = get_settings()
     database = Database(settings.database_url)
     database.initialize()
-    real = fetch_real_articles(database, args.limit)
 
     not_relevant = set(labels["not_relevant"])
     group_of: dict[str, str] = {}
@@ -87,6 +111,34 @@ def main() -> None:
             group_of[member] = key
 
     constructed = {str(item["id"]): item for item in labels.get("synthetic_articles", [])}
+
+    raw_evidence = labels.get("evidence_tiers") or {}
+    evidence_expected: dict[str, str] = {}
+    for article_id, tier in raw_evidence.items():
+        tier = str(tier)
+        if tier not in EVIDENCE_TIERS:
+            raise SystemExit(f"evidence_tiers 里 {article_id} 的分级 {tier!r} 不在 {EVIDENCE_TIERS}")
+        evidence_expected[str(article_id)] = tier
+
+    raw_cross_run = labels.get("cross_run") or {}
+    cross_history = [str(item) for item in (raw_cross_run.get("history") or [])]
+    cross_current = [str(item) for item in (raw_cross_run.get("current") or [])]
+
+    if args.ids_from:
+        wanted = (
+            frozen_ids(Path(args.ids_from))
+            | not_relevant
+            | set(group_of)
+            | set(evidence_expected)
+            | set(cross_history)
+            | set(cross_current)
+            | {str(item["of"]) for item in constructed.values()}
+        )
+        real = fetch_real_articles(database, args.limit, wanted)
+        print(f"冻结快照模式：{len(wanted)} 个候选 id（快照 + labels.yaml 引用）")
+    else:
+        real = fetch_real_articles(database, args.limit)
+
     for cid, item in constructed.items():
         if item["of"] not in real:
             raise SystemExit(f"构造副本 {cid} 引用的真实文章 {item['of']} 不在数据库里")
@@ -95,6 +147,10 @@ def main() -> None:
     missing += sorted(set(group_of) - set(real) - set(constructed))
     if missing:
         raise SystemExit(f"标签引用了数据库里不存在的 id：{missing}")
+
+    evidence_missing = sorted(set(evidence_expected) - set(real) - set(constructed))
+    if evidence_missing:
+        raise SystemExit(f"evidence_tiers 引用了数据集中不存在的 id：{evidence_missing}")
 
     articles: list[dict] = []
     for article_id in sorted(real):
@@ -115,6 +171,7 @@ def main() -> None:
                 "relevance": article_id not in not_relevant,
                 "group": group_of.get(article_id),
                 "origin": "real",
+                "evidence_tier_expected": evidence_expected.get(article_id),
             }
         )
 
@@ -139,6 +196,7 @@ def main() -> None:
                 "relevance": item["of"] not in not_relevant,
                 "group": group_of.get(article_id),
                 "origin": "constructed",
+                "evidence_tier_expected": evidence_expected.get(article_id),
             }
         )
 
@@ -147,9 +205,6 @@ def main() -> None:
         if not set(pair) <= used_ids:
             raise SystemExit(f"hard_negative {pair} 引用了数据集中不存在的 id")
 
-    raw_cross_run = labels.get("cross_run") or {}
-    cross_history = [str(item) for item in (raw_cross_run.get("history") or [])]
-    cross_current = [str(item) for item in (raw_cross_run.get("current") or [])]
     if raw_cross_run and (set(cross_history) & set(cross_current)):
         raise SystemExit("cross_run 的 history/current 不能重叠")
     cross_missing = sorted((set(cross_history) | set(cross_current)) - used_ids)
@@ -170,6 +225,8 @@ def main() -> None:
         "labeler": labels.get("labeler"),
         "source_database": settings.database_url,
         "criteria": labels.get("criteria"),
+        "evidence_criteria": labels.get("evidence_criteria"),
+        "evidence_labeler": labels.get("evidence_labeler"),
         "articles": articles,
         "groups": {key: sorted(members) for key, members in labels["groups"].items()},
         "hard_negatives": [list(pair) for pair in labels.get("hard_negatives", [])],
@@ -189,6 +246,7 @@ def main() -> None:
             "cross_run_history": len(cross_history),
             "cross_run_current": len(cross_current),
             "cross_run_same_event_pairs": cross_same_event_pairs,
+            "evidence_labelled": len(evidence_expected),
         },
     }
 

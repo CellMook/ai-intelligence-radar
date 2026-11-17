@@ -94,11 +94,25 @@ def _db() -> Database:
 
 async def test_graph_end_to_end_offline(offline_env, monkeypatch):
     rss = [
-        _article("a1", TITLE, "https://a.example.com/post?utm_source=x", "a.example.com"),
-        _article("a2", TITLE, "https://b.example.net/post?utm_source=y", "b.example.net"),
-        _article("a3", "Weekly sports roundup", "https://a.example.com/sports", "a.example.com", content="Scores and fixtures from the weekend."),
+        _article("a1", TITLE, "https://openai.com/post?utm_source=x", "openai.com"),
+        _article(
+            "a2",
+            TITLE,
+            "https://techcrunch.com/post?utm_source=y",
+            "techcrunch.com",
+            content="A second publisher confirms the AI agent framework release.",
+        ),
+        _article("a3", "Weekly sports roundup", "https://openai.com/sports", "openai.com", content="Scores and fixtures from the weekend."),
     ]
-    hn = [_article("a2", TITLE, "https://b.example.net/post?utm_source=hn", "b.example.net")]
+    hn = [
+        _article(
+            "a2",
+            TITLE,
+            "https://techcrunch.com/post?utm_source=hn",
+            "techcrunch.com",
+            content="A second publisher confirms the AI agent framework release.",
+        )
+    ]
     result = await _run_graph(monkeypatch, rss, hn)
 
     stats = result["stats"]
@@ -111,6 +125,7 @@ async def test_graph_end_to_end_offline(offline_env, monkeypatch):
     assert stats["unique_publisher_domains"] == 2
     assert stats["unique_publishers"] == 2
     assert stats["brief_events"] == 1
+    assert stats["brief_leads"] == 0
     assert stats["brief_commentary_source"] == "rule_based"
 
     db = _db()
@@ -118,12 +133,16 @@ async def test_graph_end_to_end_offline(offline_env, monkeypatch):
     event = db.list_events()[0]
     assert sorted(event["article_ids"]) == ["a1", "a2"]
     assert event["source_count"] == 2
-    assert event["source_owners"] == ["example.com", "example.net"]
+    assert event["source_owners"] == ["OpenAI", "techcrunch.com"]
+    assert event["evidence_tier"] == "primary"
+    assert event["verified_source_count"] == 2
+    assert event["corroborated"] is True
 
     brief = db.get_latest_brief()
     assert brief is not None
     assert TITLE in brief["markdown"]
-    assert "独立信源 2" in brief["markdown"]
+    assert "多源印证 1 个" in brief["markdown"]
+    assert "可信发布方 2：OpenAI、techcrunch.com" in brief["markdown"]
 
     from fastapi.testclient import TestClient
 
@@ -134,6 +153,42 @@ async def test_graph_end_to_end_offline(offline_env, monkeypatch):
     assert latest_response.status_code == 200
     assert latest_response.json()["event_count"] == 1
     assert len(client.get("/api/v1/briefs").json()["items"]) == 1
+
+
+async def test_unverified_story_becomes_a_lead_not_a_brief_event(offline_env, monkeypatch):
+    """Nothing here is on the trusted list, so the brief must file it as a lead."""
+    rss = [
+        _article("a1", TITLE, "https://a.example.com/1", "a.example.com"),
+        _article("a2", TITLE, "https://b.example.net/2", "b.example.net"),
+    ]
+    result = await _run_graph(monkeypatch, rss, [])
+
+    stats = result["stats"]
+    assert stats["events"] == 1
+    assert stats["events_trusted"] == 0
+    assert stats["events_unverified"] == 1
+    assert stats["events_corroborated"] == 0
+    assert stats["articles_trusted"] == 0
+    assert stats["articles_unverified"] == 2
+    assert stats["brief_events"] == 0
+    assert stats["brief_leads"] == 1
+
+    db = _db()
+    event = db.list_events()[0]
+    assert event["evidence_tier"] == "unknown"
+    assert event["verified_source_count"] == 0
+    assert event["source_count"] == 2  # the two relays stay visible as publishers
+    # Score = signal only: an unverified event gets no publisher boost at all.
+    top_article = max(item["importance_score"] for item in db.list_articles())
+    assert event["importance_score"] == min(1.0, top_article * 0.8)
+    assert "multiple_verified_publishers" not in event["reasons"]
+
+    brief = _db().get_latest_brief()
+    assert "可信事件 0 个" in brief["markdown"]
+    assert "未证实线索：1 条" in brief["markdown"]
+    assert "## 未证实线索" in brief["markdown"]
+    assert f"- [未知出处] {TITLE}" in brief["markdown"]
+    assert "_（窗口内没有达到可信门槛的事件；未证实线索见下）_" in brief["markdown"]
 
 
 async def test_llm_metrics_recorded_end_to_end(offline_env, monkeypatch):
@@ -166,8 +221,8 @@ async def test_llm_metrics_recorded_end_to_end(offline_env, monkeypatch):
     monkeypatch.setattr(nodes_module, "_build_llm", lambda settings: FakeModel())
 
     rss = [
-        _article("a1", TITLE, "https://a.example.com/1", "a.example.com"),
-        _article("a2", TITLE, "https://b.example.net/2", "b.example.net"),
+        _article("a1", TITLE, "https://openai.com/1", "openai.com"),
+        _article("a2", TITLE, "https://techcrunch.com/2", "techcrunch.com"),
     ]
     result = await _run_graph(monkeypatch, rss, [])
 

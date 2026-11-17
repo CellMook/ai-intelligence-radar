@@ -18,6 +18,14 @@ from langgraph.types import interrupt
 from app.config import get_settings
 from app.domains import registrable_domain, registrable_domain_from_url
 from app.embeddings import EmbeddingClient, centroid, cosine_similarity, embedding_text
+from app.evidence import (
+    EvidencePolicy,
+    best_tier,
+    classify_article,
+    is_trusted,
+    load_evidence_policy,
+    summarize_event,
+)
 from app.graph.state import RadarState
 from app.models import AnalysisResult, Article, Event
 from app.publishers import load_publishers
@@ -569,11 +577,31 @@ def _strip_code_fences(text: str) -> str:
     return stripped.strip()
 
 
+def _apply_evidence(article: Article, policy: EvidencePolicy) -> Article:
+    """Stamp the deterministic provenance verdict onto an article.
+
+    Reused analyses keep the model's summary/score, but the tier is always
+    recomputed: it is a policy decision, not a model output, and an operator
+    editing ``configs/publishers.yaml`` must see the change on the next run.
+    """
+    evidence = classify_article(article, policy)
+    article.evidence_tier = evidence.tier
+    article.evidence_flags = list(evidence.flags)
+    article.evidence_reason = evidence.reason
+    return article
+
+
+def _evidence_stats(articles: list[Article]) -> dict[str, int]:
+    trusted = sum(1 for article in articles if is_trusted(article.evidence_tier))
+    return {"articles_trusted": trusted, "articles_unverified": len(articles) - trusted}
+
+
 async def analyze_node(state: RadarState) -> dict[str, Any]:
     settings = get_settings()
     articles = [Article.model_validate(item) for item in state.get("articles", [])]
     errors = list(state.get("errors", []))
     stats = dict(state.get("stats", {}))
+    evidence_policy = load_evidence_policy()
 
     known: dict[str, dict[str, Any]] = {}
     if not settings.reanalyze_known_articles and articles:
@@ -603,7 +631,9 @@ async def analyze_node(state: RadarState) -> dict[str, Any]:
             article.importance_score = min(1.0, article.relevance_score * 0.75 + 0.15)
             article.summary = article.content[:360].strip() or article.title
             article.reasons = article.reasons + ["rule_based_fallback"]
-        return {"articles": [a.model_dump(mode="json") for a in reused + pending], "errors": errors, "stats": stats}
+        final = [_apply_evidence(article, evidence_policy) for article in reused + pending]
+        stats.update(_evidence_stats(final))
+        return {"articles": [a.model_dump(mode="json") for a in final], "errors": errors, "stats": stats}
 
     model = _build_llm(settings)
     semaphore = asyncio.Semaphore(max(1, settings.llm_concurrency))
@@ -655,7 +685,9 @@ summary（不超过120字的中文摘要）、category（research/model_release/
 
     analyzed = await asyncio.gather(*(analyze_one(article) for article in pending))
     stats["llm"] = llm_metrics
-    return {"articles": [a.model_dump(mode="json") for a in reused + list(analyzed)], "errors": errors, "stats": stats}
+    final = [_apply_evidence(article, evidence_policy) for article in reused + list(analyzed)]
+    stats.update(_evidence_stats(final))
+    return {"articles": [a.model_dump(mode="json") for a in final], "errors": errors, "stats": stats}
 
 
 def _tokens(text: str) -> set[str]:
@@ -786,6 +818,7 @@ def _assemble_events(
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str, Any]]:
     known = [Event.model_validate(payload) for payload in known_events or []]
     publishers = load_publishers()
+    evidence_policy = load_evidence_policy()
     merge_info: dict[str, Any] = {"linked_events": 0, "absorbed_event_ids": [], "history_linked_by_embedding": 0}
     absorbed: set[str] = set()
     matched_ids: set[str] = set()
@@ -800,6 +833,9 @@ def _assemble_events(
         last_seen = max(timestamps) if timestamps else primary.fetched_at
         member_ids = [a.id for a in group]
         member_set = set(member_ids)
+        # Provenance is computed from this run's members first; a stored event's
+        # verdict is unioned in below when the story is linked to history.
+        group_evidence = summarize_event(group, evidence_policy, publishers)
 
         match, best_overlap = None, 0
         for candidate in known:
@@ -832,14 +868,32 @@ def _assemble_events(
         else:
             event_id = hashlib.sha256("|".join(sorted(member_ids)).encode()).hexdigest()[:20]
 
+        # Union the stored verdict on merge: a history link must never downgrade
+        # evidence that an earlier run already established (or forget owners it
+        # verified). Events stored before this field existed validate as unknown /
+        # empty and contribute nothing, which is the honest pre-backfill state.
+        evidence_tier = (
+            best_tier([group_evidence.tier, match.evidence_tier]) if match is not None else group_evidence.tier
+        )
+        verified_owners = sorted(
+            set(group_evidence.verified_owners)
+            | (set(match.verified_source_owners) if match is not None else set())
+        )
+        evidence_flags = sorted(
+            set(group_evidence.flags) | (set(match.evidence_flags) if match is not None else set())
+        )
+
         # Normalize here too: direct callers and events stored before this resolver
         # existed may still carry host-level domains, and independent counting must
         # not treat news.example.com and blog.example.com as two publishers.
         domains = sorted({registrable_domain(domain) for domain in domains if domain})
         # Ownership grouping is the counting unit: two domains of one company are
         # corroboration of a different kind than two independent publishers.
+        # ``source_count`` stays the transparent total (including social relays);
+        # only ``verified_source_count`` feeds the ranking boost, so a farm mirror
+        # or a toot cannot make an event look hotter than its evidence.
         owners = publishers.owners_for(domains)
-        score = min(1.0, primary.importance_score * 0.8 + min(len(owners), 4) * 0.05)
+        score = min(1.0, primary.importance_score * 0.8 + min(len(verified_owners), 4) * 0.05)
         # Headline policy, in order of trust: this run's model-rendered Chinese
         # title; else the existing event headline (kept across merges so a merge
         # never regresses a curated/backfilled title to a raw source title —
@@ -858,7 +912,13 @@ def _assemble_events(
             first_seen=first_seen,
             last_seen=last_seen,
             reasons=primary.reasons
-            + (["multiple_independent_publishers"] if len(owners) > 1 else []),
+            + (["multiple_independent_publishers"] if len(owners) > 1 else [])
+            + (["multiple_verified_publishers"] if len(verified_owners) > 1 else []),
+            evidence_tier=evidence_tier,
+            evidence_flags=evidence_flags,
+            verified_source_count=len(verified_owners),
+            verified_source_owners=verified_owners,
+            corroborated=len(verified_owners) >= 2,
         )
         events.append(event.model_dump(mode="json"))
         for article in group:
@@ -1239,6 +1299,9 @@ async def cluster_node(state: RadarState) -> dict[str, Any]:
     if metrics["calls"] > 0:
         stats["llm"] = _merge_llm_metrics(deepcopy(stats.get("llm") or _new_llm_metrics()), metrics)
     stats["events"] = len(events)
+    stats["events_trusted"] = sum(1 for event in events if is_trusted(event.get("evidence_tier")))
+    stats["events_unverified"] = len(events) - stats["events_trusted"]
+    stats["events_corroborated"] = sum(1 for event in events if event.get("corroborated"))
     stats["unique_publisher_domains"] = len({domain for event in events for domain in event["source_domains"]})
     stats["unique_publishers"] = len(
         {
@@ -1279,12 +1342,15 @@ async def _brief_commentary(settings: Any, events: list[dict[str, Any]]) -> tupl
     if not events or not settings.llm_enabled:
         return fallback_commentary(events), "rule_based", None, metrics
     titles = "\n".join(
-        f"- {event.get('title')}（类别 {event.get('category')}，独立信源 {event.get('source_count')} 个）"
+        f"- {event.get('title')}（类别 {event.get('category')}，"
+        f"出处 {event.get('evidence_tier') or 'unknown'}，"
+        f"可信发布方 {event.get('verified_source_count', 0)} 个）"
         for event in events[:10]
     )
     system_prompt = (
-        "你是严谨的技术情报分析员。只依据给定事件列表，用中文输出2到4句趋势综述："
-        "指出正在升温的主题、已被多源印证的事实、尚需验证的信号。不得编造列表之外的事实。"
+        "你是严谨的技术情报分析员。只依据给定的已核实事件列表（官方一手或权威媒体），"
+        "用中文输出2到4句趋势综述：指出正在升温的主题、已被多源印证的事实、仍需跟进的方向。"
+        "不得把未列入列表的社交传闻当成事实，不得编造列表之外的事实。"
     )
     model = _build_llm(settings)
     started = time.monotonic()
@@ -1316,11 +1382,16 @@ async def brief_node(state: RadarState) -> dict[str, Any]:
         brief_date = datetime.now(brief_tz).date().isoformat()
         database = Database(settings.database_url)
         await asyncio.to_thread(database.initialize)
-        window_events = await asyncio.to_thread(
+        # Fetch a wide window, then split by provenance: the brief's event list is
+        # trusted-only, and a flood of social leads must not push trusted events
+        # out of the fetch limit.
+        window_all = await asyncio.to_thread(
             database.get_events_in_window,
             settings.brief_window_hours,
-            max(settings.brief_max_events * 6, 60),
+            max(settings.brief_max_events * 20, 200),
         )
+        window_events = [event for event in window_all if is_trusted(event.get("evidence_tier"))]
+        leads = [event for event in window_all if not is_trusted(event.get("evidence_tier"))]
         events = window_events[: settings.brief_max_events]
         commentary, commentary_source, commentary_error, brief_llm_metrics = await _brief_commentary(settings, events)
         if commentary_error:
@@ -1328,7 +1399,14 @@ async def brief_node(state: RadarState) -> dict[str, Any]:
         if brief_llm_metrics["calls"] > 0:
             stats["llm"] = _merge_llm_metrics(deepcopy(stats.get("llm") or _new_llm_metrics()), brief_llm_metrics)
         markdown = build_brief_markdown(
-            brief_date, settings.brief_window_hours, events, commentary, stats, window_events
+            brief_date,
+            settings.brief_window_hours,
+            events,
+            commentary,
+            stats,
+            window_events,
+            leads=leads,
+            max_leads=settings.brief_max_leads,
         )
         generated_at = datetime.now(UTC).isoformat()
         payload = {
@@ -1337,8 +1415,10 @@ async def brief_node(state: RadarState) -> dict[str, Any]:
             "window_hours": settings.brief_window_hours,
             "event_count": len(window_events),
             "listed_events": len(events),
+            "lead_count": len(leads),
             "commentary_source": commentary_source,
             "event_ids": [event["id"] for event in events],
+            "lead_ids": [event["id"] for event in leads[: settings.brief_max_leads]],
             "markdown": markdown,
         }
         await asyncio.to_thread(
@@ -1352,7 +1432,9 @@ async def brief_node(state: RadarState) -> dict[str, Any]:
         )
         stats["brief_date"] = brief_date
         stats["brief_events"] = len(window_events)
+        stats["brief_leads"] = len(leads)
         stats["brief_listed_events"] = len(events)
+        stats["brief_listed_leads"] = min(len(leads), settings.brief_max_leads)
         stats["brief_commentary_source"] = commentary_source
         await asyncio.to_thread(
             database.update_run_stats, state.get("run_id", "unknown"), stats, errors

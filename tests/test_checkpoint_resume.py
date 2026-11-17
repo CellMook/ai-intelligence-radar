@@ -90,8 +90,8 @@ def _db() -> Database:
 
 async def test_interrupted_run_resumes_without_re_running_completed_nodes(crash_env, monkeypatch):
     counter = _counting_rss(monkeypatch, [
-        _article("a1", TITLE, "https://a.example.com/1", "a.example.com"),
-        _article("a2", TITLE, "https://b.example.net/2", "b.example.net"),
+        _article("a1", TITLE, "https://openai.com/1", "openai.com"),
+        _article("a2", TITLE, "https://techcrunch.com/2", "techcrunch.com"),
     ])
     _flaky_normalize(monkeypatch)
 

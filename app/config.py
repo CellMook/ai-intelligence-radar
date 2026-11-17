@@ -54,6 +54,9 @@ class Settings(BaseSettings):
     checkpoint_path: str = "data/checkpoints.db"
     brief_window_hours: int = 24
     brief_max_events: int = 15
+    # Unverified leads are listed separately and never counted as brief events.
+    # Capped so a social firehose cannot turn the brief into a link dump.
+    brief_max_leads: int = 10
     brief_timezone: str = "UTC"
     schedule_interval_minutes: int = 360
     # Machine-readable output of scripts/evaluate.py, shown by the dashboard's 评测 tab.

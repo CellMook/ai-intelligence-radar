@@ -3,6 +3,8 @@ created: '2026-11-12'
 labeler: agent 逐个判定（依据标题与模型生成的中文摘要），待人工复核
 source_database: sqlite:///./data/radar.db
 criteria: 相关 = LLM/智能体领域情报（基础设施、安全、评测、部署、模型发版）；不相关 = 非 LLM 的 ML（视觉、机器人、临床、VR/HCI）、闲聊、纯营销软文
+evidence_criteria: primary=官方一手；authoritative=权威媒体；social=社交转述；aggregator=聚合/农场；unknown=未收录域名（保守视为不可溯源）
+evidence_labeler: agent 逐个判定（依据域名、正文外链与转述标记），待人工复核
 articles:
 - id: 0189b4567da83e9cc4a5
   title: Have your AI agent design your product screenshots
@@ -17,6 +19,7 @@ articles:
   relevance: true
   group: null
   origin: real
+  evidence_tier_expected: null
 - id: 02977e8f8e6cdfb9b8a0
   title: Can Frontier Auto Researchers Reconstruct Human Research Decisions in AI?
   url: https://arxiv.org/abs/2611.12429v1
@@ -42,6 +45,29 @@ articles:
   relevance: true
   group: null
   origin: real
+  evidence_tier_expected: null
+- id: 093e3814560be09a9ce8
+  title: '📰 California Sues OpenAI Over Hugging Face, Other AI Model Loss of Control "California''s attorney general
+    just sued OpenAI," writes longtime Slashdot reader destinyland. "The action accuses OpenAI of '
+  url: https://igeek.gamer-geek-news.com/@feed/statuses/01M7M5529HY4WBC0P5TJAKPF4N
+  source_id: hachyderm_ai
+  source_name: Mastodon
+  publisher_domain: gamer-geek-news.com
+  category: business
+  published_at: '2026-11-17T07:04:45Z'
+  content: '<p>📰 <strong>California Sues OpenAI Over Hugging Face, Other AI Model Loss of Control</strong></p><p>"California''s
+    attorney general just sued OpenAI," writes longtime Slashdot reader destinyland. "The action accuses OpenAI
+    of putting public safety at risk, reports CNBC, specifically by its past fa...</p><p>📰 Source: Slashdot<br />🔗
+    Link: <a href="https://yro.slashdot.org/story/26/11/16/2353225/california-sues-openai-over-hugging-face-other-ai-model-loss-of-control?utm_source=rss1.0mainlinkanon&amp;utm_medium=feed"
+    rel="nofollow noopener" target="_blank">https://yro.slashdot.org/story/26/11/16/2353225/california-sues-openai-over-hugging-face-other-ai-model-loss-of-control?utm_source=rss1.0mainlinkanon&amp;utm_medium=feed</a></p><p><a
+    class="mention hashtag" href="https://igeek.gamer-geek-news.com/tags/ai" rel="nofollow noopener" target="_blank">#<span>AI</span></a>
+    <a class="mention hashtag" href="https://igeek.gamer-geek-news.com/tags/artificialintelligence" rel="nofollow
+    noopener" target="_blank">#<span>ArtificialIntelligence</span></a></p>'
+  summary: 据Mastodon转引Slashdot/CNBC，加州总检察长起诉OpenAI，指控其将公共安全置于风险中，涉及Hugging Face及其他AI模型失控；正文截断，未提供具体细节。
+  relevance: true
+  group: null
+  origin: real
+  evidence_tier_expected: aggregator
 - id: 0a786d0440102194a02e
   title: 'Show HN: You can now train your own LLMs with less memory, on your consumer GPUs'
   url: https://news.ycombinator.com/item?id=50438889
@@ -86,6 +112,7 @@ articles:
   relevance: true
   group: null
   origin: real
+  evidence_tier_expected: null
 - id: 0b7da23af7a155650149
   title: langgraph-sdk==0.4.13
   url: https://github.com/langchain-ai/langgraph/releases/tag/sdk%3D%3D0.4.13
@@ -115,6 +142,7 @@ articles:
   relevance: true
   group: null
   origin: real
+  evidence_tier_expected: null
 - id: 0eac77d7ebfcd55ec429
   title: A deep dive into LangChain and LangGraph
   url: https://flaviocopes.com/langchain-langgraph
@@ -128,6 +156,7 @@ articles:
   relevance: true
   group: null
   origin: real
+  evidence_tier_expected: null
 - id: 10b6db10c79d85861f7e
   title: 'Show HN: Vork – headless 3D and VFX engine for agents'
   url: https://github.com/voyager-so/vork
@@ -148,6 +177,7 @@ articles:
   relevance: true
   group: null
   origin: real
+  evidence_tier_expected: null
 - id: 11888b26c5f86ad40912
   title: langgraph-checkpoint-sqlite==3.1.3
   url: https://github.com/langchain-ai/langgraph/releases/tag/checkpointsqlite%3D%3D3.1.3
@@ -175,6 +205,7 @@ articles:
   relevance: true
   group: null
   origin: real
+  evidence_tier_expected: null
 - id: 12e58a36ac26e5d7bf16
   title: Patching Up Circuit Learning via Parameter Sharing
   url: https://arxiv.org/abs/2611.12436v1
@@ -199,6 +230,7 @@ articles:
   relevance: false
   group: null
   origin: real
+  evidence_tier_expected: null
 - id: 1369e0f310fd781eeb10
   title: 'SciMARS: Multi-Agent Recursive Self-Improvement for Closed-Loop Scientific Discovery'
   url: https://arxiv.org/abs/2611.12552v1
@@ -222,6 +254,7 @@ articles:
   relevance: true
   group: null
   origin: real
+  evidence_tier_expected: null
 - id: 13a17219b01c2d2c903e
   title: Building Super (LLM) Soldiers
   url: https://blog.codemine.be/posts/2026/20261001-lean-in
@@ -235,6 +268,7 @@ articles:
   relevance: false
   group: null
   origin: real
+  evidence_tier_expected: null
 - id: 14775ede9885d42a5e33
   title: langgraph-sdk==0.4.12
   url: https://github.com/langchain-ai/langgraph/releases/tag/sdk%3D%3D0.4.12
@@ -258,6 +292,7 @@ articles:
   relevance: true
   group: null
   origin: real
+  evidence_tier_expected: null
 - id: 15c9d7b502462c9474d9
   title: 'Unprompted coordination through shared memory in LLM agents: a locked two-implementation replication and
     extension'
@@ -287,6 +322,21 @@ articles:
   relevance: true
   group: null
   origin: real
+  evidence_tier_expected: null
+- id: 1632c63b3fbf2c2e8336
+  title: Claude Message Threads 🧵, Astra 6.2 spotted 👀, Anthropic nears RSI 🔄
+  url: https://tldr.tech/ai/2026-11-03
+  source_id: tldr_ai
+  source_name: TLDR AI 日报
+  publisher_domain: tldr.tech
+  category: other
+  published_at: '2026-11-03T00:00:00Z'
+  content: ''
+  summary: TLDR AI日报标题提及Claude Message Threads、Astra 6.2被观察到以及Anthropic接近RSI；正文为空，无法确认具体细节。
+  relevance: true
+  group: null
+  origin: real
+  evidence_tier_expected: aggregator
 - id: 1b7a65d47d2bc4d25340
   title: langgraph==1.2.20
   url: https://github.com/langchain-ai/langgraph/releases/tag/1.2.20
@@ -320,12 +370,13 @@ articles:
   relevance: true
   group: langgraph-1-2-20
   origin: real
+  evidence_tier_expected: primary
 - id: 2137d7977da6fdd8d80e
   title: 'Ask HN: Are there any production LLM pipeline setups to learn from?'
   url: https://news.ycombinator.com/item?id=49273774
   source_id: hackernews:langgraph
   source_name: Hacker News · LangGraph
-  publisher_domain: news.ycombinator.com
+  publisher_domain: ycombinator.com
   category: developer_tool
   published_at: '2026-08-12T15:18:25Z'
   content: I believe vLLM has been the gold standard for inferencing but I&#x27;d like to learn how vLLM, langgraph,
@@ -334,6 +385,21 @@ articles:
   relevance: true
   group: null
   origin: real
+  evidence_tier_expected: null
+- id: 26a094fefdb1948d55df
+  title: 'Meta is back with Muse Glimmer: local, agentic, multimodal, and open source'
+  url: https://huggingface.co/blog/muse-glimmer
+  source_id: huggingface_blog
+  source_name: Hugging Face Blog
+  publisher_domain: huggingface.co
+  category: model_release
+  published_at: '2026-08-10T00:00:00Z'
+  content: ''
+  summary: Hugging Face Blog 标题称 Meta 推出 Muse Glimmer，强调本地、智能体、多模态与开源；正文未提供版本、能力或发布细节。
+  relevance: true
+  group: null
+  origin: real
+  evidence_tier_expected: primary
 - id: 2790c6a90dd495f55f38
   title: 'MemoryDojo: Benchmarking Poisoning Through LLM Agent Memory'
   url: https://arxiv.org/abs/2611.09721
@@ -347,6 +413,7 @@ articles:
   relevance: true
   group: null
   origin: real
+  evidence_tier_expected: null
 - id: 2ee49e3f25b31ecc0270
   title: langgraph-cli==0.4.41
   url: https://github.com/langchain-ai/langgraph/releases/tag/cli%3D%3D0.4.41
@@ -383,12 +450,13 @@ articles:
   relevance: true
   group: null
   origin: real
+  evidence_tier_expected: null
 - id: 31407fcd41d4af543a62
   title: 'Ask HN: How to roll out Agents for knowledge workers?'
   url: https://news.ycombinator.com/item?id=49596428
   source_id: hackernews:langgraph
   source_name: Hacker News · LangGraph
-  publisher_domain: news.ycombinator.com
+  publisher_domain: ycombinator.com
   category: business
   published_at: '2026-09-07T10:14:59Z'
   content: I work in a medium-size government agency in Germany, mostly comprised of middle management. We have
@@ -403,6 +471,7 @@ articles:
   relevance: true
   group: null
   origin: real
+  evidence_tier_expected: null
 - id: 32370e00abc5ad1b4f1a
   title: 'Clinical predictions using artificial intelligence in neurosurgery and its subspecialties: a systematic
     review and meta-analysis'
@@ -433,6 +502,7 @@ articles:
   relevance: false
   group: null
   origin: real
+  evidence_tier_expected: null
 - id: 361b7cfb8a82cf0d5222
   title: 'Show HN: Wavefunction – a minimal, open-source desktop coding agent for Mac'
   url: https://wavefunction.si/
@@ -457,12 +527,13 @@ articles:
   relevance: true
   group: null
   origin: real
+  evidence_tier_expected: null
 - id: 36abd6641b40f278891e
   title: 12 Angry Agents
   url: https://news.ycombinator.com/item?id=50216167
   source_id: hackernews:langgraph
   source_name: Hacker News · LangGraph
-  publisher_domain: news.ycombinator.com
+  publisher_domain: ycombinator.com
   category: developer_tool
   published_at: '2026-10-23T22:21:03Z'
   content: "12 angry men is a very thought-provoking film, and there is nothing quite like it. Its premise is just\
@@ -507,6 +578,7 @@ articles:
   relevance: true
   group: null
   origin: real
+  evidence_tier_expected: null
 - id: 3a28009fb97e1966330d
   title: How to Add an Audit Trail to a LangGraph Agent
   url: https://medium.com/@MirArshadTalpur/how-to-add-an-audit-trail-to-a-langgraph-agent-ba2401af4902
@@ -520,6 +592,7 @@ articles:
   relevance: true
   group: null
   origin: real
+  evidence_tier_expected: null
 - id: 3e9fa913091dc06c50d4
   title: 'v5.22.0: Mistral Large 4 (Le Chonk)'
   url: https://github.com/huggingface/transformers/releases/tag/v5.22.0
@@ -606,6 +679,7 @@ articles:
   relevance: true
   group: transformers-5-22-mistral-large-4
   origin: real
+  evidence_tier_expected: null
 - id: 4299e0ecd4bc031d950a
   title: How Far Does Second-Order Linear Response Predict Quantization Mismatch? Pre-Registered Measurements on
     Five Language Models
@@ -633,6 +707,7 @@ articles:
   relevance: true
   group: null
   origin: real
+  evidence_tier_expected: null
 - id: 44682f906a1935fb2f7e
   title: 'TrialDesignBench: Benchmarking Language Models for Phase-I Trial Design Against Clinical Knowledge'
   url: https://arxiv.org/abs/2611.12640v1
@@ -658,6 +733,7 @@ articles:
   relevance: true
   group: null
   origin: real
+  evidence_tier_expected: null
 - id: 475c0aea3248aa4e19cc
   title: 'WorkflowArena: Benchmarking Executable Workflow Orchestration in LLM-Based Multi-Agent Systems'
   url: https://arxiv.org/abs/2611.12856v1
@@ -686,6 +762,7 @@ articles:
   relevance: true
   group: workflowarena
   origin: real
+  evidence_tier_expected: null
 - id: 48f7230b42e189e3fdf9
   title: Memory and RAG tools for AI agents, scored
   url: https://rankings.leffke.com/categories/memory-rag
@@ -699,6 +776,7 @@ articles:
   relevance: true
   group: null
   origin: real
+  evidence_tier_expected: null
 - id: 4961e9eba7fb2715a9ab
   title: '2D Gum-Net: Unsupervised Dense Elastic Image Registration via Symmetric Correlation and Spectral Pooling'
   url: https://arxiv.org/abs/2611.12805v1
@@ -728,6 +806,7 @@ articles:
   relevance: false
   group: null
   origin: real
+  evidence_tier_expected: null
 - id: 4b647f968987ebc3fba6
   title: Large Language Models as a Universal Searcher for Open-World Automated Machine Learning
   url: https://arxiv.org/abs/2611.12791v1
@@ -756,6 +835,7 @@ articles:
   relevance: true
   group: null
   origin: real
+  evidence_tier_expected: null
 - id: 4db5e8a0cff5a1930120
   title: 'A Cost That Practice Accuracy Hides: Worked Solutions in Self-Generated Training Data and the Compositional
     Use of New Rules'
@@ -785,6 +865,7 @@ articles:
   relevance: true
   group: null
   origin: real
+  evidence_tier_expected: null
 - id: 50c44ef5783fc268f7f1
   title: Compress any LLM 3x in one click,near-lossless,in under 50 MB RAM
   url: https://neuracryption.com/research
@@ -798,6 +879,21 @@ articles:
   relevance: true
   group: null
   origin: real
+  evidence_tier_expected: null
+- id: 54bf7e7935e224efed7c
+  title: California is suing OpenAI over its 'rogue' AI agent hack
+  url: https://calmatters.org/economy/technology/2026/11/california-is-suing-openai-over-hugging-face-hack
+  source_id: hackernews:ai-agent
+  source_name: Hacker News · AI agent
+  publisher_domain: calmatters.org
+  category: business
+  published_at: '2026-11-16T21:12:54Z'
+  content: ''
+  summary: 标题显示加州起诉OpenAI，涉及其AI智能体黑客或失控行为。正文为空，无法确认案件细节、指控内容或影响范围。
+  relevance: true
+  group: null
+  origin: real
+  evidence_tier_expected: authoritative
 - id: 55e148b43f04ae38790e
   title: 'Show HN: ApiClay – Turn a Website, Google Sheet or Database into a Paid API'
   url: https://apiclay.com/
@@ -837,6 +933,7 @@ articles:
   relevance: true
   group: null
   origin: real
+  evidence_tier_expected: null
 - id: 5639f2a1ea41403aa532
   title: Is Persona Generalization Predictable?
   url: https://arxiv.org/abs/2611.12864v1
@@ -860,6 +957,7 @@ articles:
   relevance: true
   group: null
   origin: real
+  evidence_tier_expected: null
 - id: 569c8c06360b9b9069d3
   title: 'Ask HN: What other tools similar to Alibaba OCR do people use with LLMs?'
   url: https://news.ycombinator.com/item?id=50439324
@@ -890,6 +988,7 @@ articles:
   relevance: true
   group: null
   origin: real
+  evidence_tier_expected: null
 - id: 5f6fb298e2c4910e003f
   title: CUDA+ROCm dual-back ends LLM inference for mixed-vendor GPUs (up to 48% faster)
   url: https://github.com/mw00/project-maya/pull/879
@@ -903,6 +1002,7 @@ articles:
   relevance: true
   group: null
   origin: real
+  evidence_tier_expected: null
 - id: 61757fe9ab142ee86586
   title: langgraph==1.2.19
   url: https://github.com/langchain-ai/langgraph/releases/tag/1.2.19
@@ -948,6 +1048,21 @@ articles:
   relevance: true
   group: null
   origin: real
+  evidence_tier_expected: primary
+- id: 6316304be22c57b82d40
+  title: OpenAI invites brands to set up shop in ChatGPT
+  url: https://therundown.ai/articles/openai-invites-brands-to-set-up-shop-in-chatgpt
+  source_id: rundown_ai
+  source_name: The Rundown AI（AI 热点日报，含 X 上的热议）
+  publisher_domain: therundown.ai
+  category: business
+  published_at: '2026-11-11T10:00:00Z'
+  content: 'PLUS: Put your open Chrome tabs to work with AI'
+  summary: The Rundown AI 标题称 OpenAI 邀请品牌在 ChatGPT 中设立店铺；正文未提供细节，仅附带提及让打开的 Chrome 标签页与 AI 协作。
+  relevance: true
+  group: null
+  origin: real
+  evidence_tier_expected: aggregator
 - id: 6561363415494f8cb0e7
   title: MNN-Pocket-0.3B Technical Report
   url: https://arxiv.org/abs/2611.12311v1
@@ -977,6 +1092,7 @@ articles:
   relevance: true
   group: mnn-pocket-0-3b
   origin: real
+  evidence_tier_expected: null
 - id: 6640900e7ba2c412f164
   title: We're launching an in-game AI agent for WoW
   url: https://willocompanion.com/
@@ -990,6 +1106,7 @@ articles:
   relevance: true
   group: null
   origin: real
+  evidence_tier_expected: null
 - id: 6b253a6aa6fd1666c1df
   title: 'Ask HN: Do you have daily voice conversations with AI?'
   url: https://news.ycombinator.com/item?id=50429498
@@ -1011,6 +1128,7 @@ articles:
   relevance: false
   group: null
   origin: real
+  evidence_tier_expected: null
 - id: 6cb9d56837b57dca3456
   title: 'Show HN: Langgraph-harness - self-hosted AI agent for GitLab merge requests'
   url: https://github.com/vrajpal-jhala/langgraph-harness
@@ -1024,6 +1142,7 @@ articles:
   relevance: true
   group: null
   origin: real
+  evidence_tier_expected: null
 - id: 6cebea23598e25cd7f94
   title: v0.33.0
   url: https://github.com/vllm-project/vllm/releases/tag/v0.33.0rc3
@@ -1147,6 +1266,7 @@ articles:
   relevance: true
   group: vllm-0-33-0
   origin: real
+  evidence_tier_expected: null
 - id: 6e07e2c1c358bf0a8e1c
   title: 'Multi-Agent Screening: What Agreement and Acceptance Cannot Tell You'
   url: https://arxiv.org/abs/2611.12705v1
@@ -1167,6 +1287,7 @@ articles:
   relevance: true
   group: null
   origin: real
+  evidence_tier_expected: null
 - id: 6f7e170918a5c91d5be8
   title: 'What LangGraph Builds: Runnables, Channels, Bubble-Up, Agents and Deep Agents'
   url: https://tamirdresher.com/blog/2026/10/10/what-langgraph-actually-builds
@@ -1181,6 +1302,7 @@ articles:
   relevance: true
   group: null
   origin: real
+  evidence_tier_expected: null
 - id: 6fb4b059f78c9885183e
   title: Can the Confidence and Decisions of System 1 Models Be Trusted? An Explainability and Perturbation Audit
     of Jev-Style Decision Models
@@ -1211,6 +1333,7 @@ articles:
   relevance: true
   group: null
   origin: real
+  evidence_tier_expected: null
 - id: 707f09fc1802c2b92280
   title: 'Trust Under Fire: How Agentic AI Tests Zero-Trust'
   url: https://spectrum.ieee.org/zero-trust-agentic-ai-architecture
@@ -1224,6 +1347,7 @@ articles:
   relevance: true
   group: null
   origin: real
+  evidence_tier_expected: null
 - id: 718cf1f4f2b9decaed93
   title: 'Automated Knowledge Acquisition Pipeline for Disassembly Instructions: A Comparison of NLP and Generative
     AI Frameworks'
@@ -1244,6 +1368,7 @@ articles:
   relevance: true
   group: null
   origin: real
+  evidence_tier_expected: null
 - id: 72c1f7ea1b4b36b4aaba
   title: 'Detecting AI-Authored Text in Authentic Student Writing: Evidence from PISA 2025'
   url: https://arxiv.org/abs/2611.12487v1
@@ -1269,6 +1394,27 @@ articles:
   relevance: true
   group: null
   origin: real
+  evidence_tier_expected: null
+- id: 7a2e6112f99d172aef12
+  title: '🚨 Our Generative AI Lab is releasing Primer: an open source agent-driven system where a teacher talks
+    through lessons & gets back a playable simulation for their students, grounded in pedagogy. We hop'
+  url: https://bsky.app/profile/emollick.bsky.social/post/3n25jpzcdtk2p
+  source_id: bsky:emollick.bsky.social
+  source_name: Bluesky · Ethan Mollick
+  publisher_domain: bsky.app
+  category: product_update
+  published_at: '2026-11-12T22:34:59.292000Z'
+  content: '🚨 Our Generative AI Lab is releasing Primer: an open source agent-driven system where a teacher talks
+    through lessons & gets back a playable simulation for their students, grounded in pedagogy. We hope educators
+    & researchers build on it. Paper/prompts/code are open: gail.wharton.upenn.edu/primer/
+
+
+    [互动 赞/转/回复/引用: 137/26/13/3]'
+  summary: 宾夕法尼亚大学沃顿商学院生成式AI实验室发布开源系统Primer，教师讲解课程后，系统生成基于教学法、可游玩的学生模拟；论文、提示词和代码已开放，供教育者和研究者使用。
+  relevance: true
+  group: null
+  origin: real
+  evidence_tier_expected: social
 - id: 7a4eb01e13104228e143
   title: 'Show HN: pvewarden – let an AI agent patch Proxmox VMs without giving it a shell'
   url: https://github.com/matousfiser/pvewarden
@@ -1282,6 +1428,7 @@ articles:
   relevance: true
   group: null
   origin: real
+  evidence_tier_expected: null
 - id: 83e5fad233207584b56c
   title: 'MaxIM: Maximally Informative Incremental Summarization via Reinforcement Learning'
   url: https://arxiv.org/abs/2611.12825v1
@@ -1307,6 +1454,7 @@ articles:
   relevance: true
   group: null
   origin: real
+  evidence_tier_expected: null
 - id: 86931f483996b8eb0fd7
   title: 'Show HN: Simstim – local call transcription on Mac into .md files'
   url: https://github.com/pgrekovich/simstim
@@ -1338,6 +1486,36 @@ articles:
   relevance: true
   group: null
   origin: real
+  evidence_tier_expected: null
+- id: 8aa37b0236da98641124
+  title: Hugging Face switched its language model inference routing to OpenRouter
+  url: https://reddit.com/r/LocalLLaMA/comments/1xy9o6j/hugging_face_switched_its_language_model
+  source_id: reddit_localllama
+  source_name: Reddit r/LocalLLaMA
+  publisher_domain: reddit.com
+  category: product_update
+  published_at: '2026-11-17T03:16:54Z'
+  content: '<!-- SC_OFF --><div class="md"><p>Hugging Face announced on November 16, 2026, that requests to language
+    models through Inference Providers now go through OpenRouter instead of Hugging Face''s own router. OpenRouter
+    picks a provider for each call based on live price, speed, and reliability, and retries on another provider
+    if the first one fails. The same Hugging Face token still works, and the company says it does not add a markup
+    on top of the provider''s price. You can still pin a provider or a policy with a suffix on the model id, such
+    as :fastest, :cheapest, or a specific provider name.</p> <p>OpenRouter currently serves more than 800 trillion
+    tokens a month across 600+ models from 80+ providers. Hugging Face notes that open-weight models went from 26.8%
+    of tokens on OpenRouter in October 2025 to 71.7% at the end of September 2026, and that they cost about four
+    times less on average than closed models. Image, video, and audio generation stay on Hugging Face''s existing
+    Inference Providers path and do not go through OpenRouter. One breaking change is that custom provider API keys
+    no longer work for language model requests, which are now billed to the Hugging Face account.</p> <p>The automatic
+    failover is the part that matters most here, because a single provider outage is usually what ruins a long run.</p>
+    <p>Source: <a href="https://huggingface.co/blog/openrouter">https://huggingface.co/blog/openrouter</a></p> </div><!--
+    SC_ON --> &#32; submitted by &#32; <a href="https://www.reddit.com/user/jomic01"> /u/jomic01 </a> <br /> <span><a
+    href="https://www.reddit.com/r/LocalLLaMA/comments/1xy9o6j/hugging_face_switched_its_language_model/">[link]</a></span>
+    &#32; <span><a href="https://www.reddit.com/r/LocalLLaMA/comments/1xy9o6j/hugging_face_switched_its_language_model/">[comments]</a></span>'
+  summary: Hugging Face 宣布语言模型 Inference Providers 请求改由 OpenRouter 路由，按价格、速度、可靠性选提供商并自动故障转移；HF token 仍可用且不加价，可固定提供商或策略；图像视频音频仍走原路径。
+  relevance: true
+  group: null
+  origin: real
+  evidence_tier_expected: social
 - id: 8ca6ec61fbaed64bf84e
   title: '$Σ$-LeWM: Learning World Models via S-Information for Robot Control'
   url: https://arxiv.org/abs/2611.12732v1
@@ -1360,6 +1538,28 @@ articles:
   relevance: false
   group: null
   origin: real
+  evidence_tier_expected: null
+- id: 8d2462adf8cf8119b1b5
+  title: GLM 5.3 just dropped 71% in 30 days — $4.8 to $1.4 per 1M output tokens, and it’s open weights. That’s
+    a pricing shift that changes which model makes sense for production. https:// olud.ai/model/glm-5
+  url: https://mastodon.social/@opensourceaitech/117630493226133684
+  source_id: hachyderm_llm
+  source_name: Mastodon
+  publisher_domain: mastodon.social
+  category: business
+  published_at: '2026-11-17T07:01:23Z'
+  content: <p>GLM 5.3 just dropped 71% in 30 days — $4.8 to $1.4 per 1M output tokens, and it’s open weights. That’s
+    a pricing shift that changes which model makes sense for production.</p><p><a href="https://olud.ai/model/glm-5-3.html"
+    rel="nofollow noopener" target="_blank"><span class="invisible">https://</span><span class="">olud.ai/model/glm-5-3.html</span><span
+    class="invisible"></span></a></p><p><a class="mention hashtag" href="https://mastodon.social/tags/AI" rel="nofollow
+    noopener" target="_blank">#<span>AI</span></a> <a class="mention hashtag" href="https://mastodon.social/tags/LLM"
+    rel="nofollow noopener" target="_blank">#<span>LLM</span></a> <a class="mention hashtag" href="https://mastodon.social/tags/Pricing"
+    rel="nofollow noopener" target="_blank">#<span>Pricing</span></a></p>
+  summary: 来源称 GLM 5.3 在30天内输出价格下降71%，从每百万输出token 4.8美元降至1.4美元，并开放权重；该价格变化可能影响生产环境模型选择。
+  relevance: true
+  group: null
+  origin: real
+  evidence_tier_expected: aggregator
 - id: 8df055fd200ca8e266ed
   title: 'Show HN: I built a tool that babysits your agents'
   url: https://physicsbase.ai/
@@ -1383,6 +1583,7 @@ articles:
   relevance: true
   group: null
   origin: real
+  evidence_tier_expected: null
 - id: 8e6ca94fad7f5139b0e7
   title: langgraph-sdk==0.4.14
   url: https://github.com/langchain-ai/langgraph/releases/tag/sdk%3D%3D0.4.14
@@ -1404,6 +1605,7 @@ articles:
   relevance: true
   group: langgraph-sdk-0-4-14
   origin: real
+  evidence_tier_expected: null
 - id: 8e8bd183db113ea756ff
   title: 'Show HN: Pizza Bot – An inbox for AI agents that work in the background'
   url: https://github.com/pizza-bot-app/pizza-bot
@@ -1462,6 +1664,7 @@ articles:
   relevance: true
   group: pizzabot-agent-inbox
   origin: real
+  evidence_tier_expected: null
 - id: 92433f08eab837fad561
   title: JoesProxy – The free network workbench for your AI agent
   url: https://joesproxy.com/
@@ -1476,6 +1679,7 @@ articles:
   relevance: true
   group: null
   origin: real
+  evidence_tier_expected: null
 - id: 92c4b6d0c50ed47c7a9f
   title: Prism Reviewer – Multi-agent AI code reviewer built with LangGraph and LiteLLM
   url: https://github.com/marketplace/actions/prism-reviewer-ai
@@ -1489,12 +1693,13 @@ articles:
   relevance: true
   group: null
   origin: real
+  evidence_tier_expected: null
 - id: 9303639bd6400da094e2
   title: 'Ask HN: Has anyone built a leaderless multi-agent system?'
   url: https://news.ycombinator.com/item?id=49847249
   source_id: hackernews:langgraph
   source_name: Hacker News · LangGraph
-  publisher_domain: news.ycombinator.com
+  publisher_domain: ycombinator.com
   category: research
   published_at: '2026-09-25T17:12:20Z'
   content: 'Anyone running multiple agents concurrently in production? And has anyone tried going leaderless?<p>There&#x27;s
@@ -1507,6 +1712,7 @@ articles:
   relevance: true
   group: null
   origin: real
+  evidence_tier_expected: null
 - id: 949417a0d56ea56d9d1f
   title: 'Show HN: Brick Atlas: Explore 1000+ LEGO sets on one zoomable canvas'
   url: https://showcase.zoomhub.net/ecommerce/brick-atlas
@@ -1542,6 +1748,7 @@ articles:
   relevance: false
   group: null
   origin: real
+  evidence_tier_expected: null
 - id: 9677514cd087a98ea784
   title: 'Show HN: A linear model is an embedding table: using VW as transformer memory'
   url: https://liminalplanes.com/blog/vw
@@ -1555,6 +1762,7 @@ articles:
   relevance: true
   group: null
   origin: real
+  evidence_tier_expected: null
 - id: 9a8b04a1f050ac10fe56
   title: 'Show HN: Cosh – An open-source AI agent orchestrator'
   url: https://github.com/DiegoZaluski/co-sh
@@ -1569,6 +1777,7 @@ articles:
   relevance: true
   group: null
   origin: real
+  evidence_tier_expected: null
 - id: 9ce8d184276f97c3c9d6
   title: 'Fairness in Explainable AI Narratives: Decomposing Social Disparities in LLM-Generated Explanations'
   url: https://arxiv.org/abs/2611.12592v1
@@ -1598,6 +1807,7 @@ articles:
   relevance: true
   group: null
   origin: real
+  evidence_tier_expected: null
 - id: 9f086ed5970d62ab6b28
   title: 'Show HN: Relinos – A Hacker''s Web Browser – Any Site to API (Open-Source)'
   url: https://github.com/realsirjoe/relinos
@@ -1636,6 +1846,7 @@ articles:
   relevance: true
   group: null
   origin: real
+  evidence_tier_expected: null
 - id: 9fa1f89b9480566f3fa6
   title: 'More Than Just Style: Benchmarking Personality Influence in Large Language Models'
   url: https://arxiv.org/abs/2611.12392v1
@@ -1659,6 +1870,7 @@ articles:
   relevance: true
   group: null
   origin: real
+  evidence_tier_expected: null
 - id: a00ce20ebc82e7ee497c
   title: Serving open-weight models at scale with vLLM
   url: https://ngrok.com/blog/vllm
@@ -1672,6 +1884,7 @@ articles:
   relevance: true
   group: null
   origin: real
+  evidence_tier_expected: null
 - id: a181a6858c61b393161e
   title: 'Agentic-OPD: Recovering Forgotten Agent Capabilities via On-Policy Distillation for Agentic Tasks'
   url: https://arxiv.org/abs/2611.12799v1
@@ -1701,6 +1914,7 @@ articles:
   relevance: true
   group: null
   origin: real
+  evidence_tier_expected: null
 - id: a4c01301a06570456f77
   title: 'HiVe-Mem: Interleaving Horizontal Memory Expansion and Vertical Evidence Composition for Multimodal Agents'
   url: https://arxiv.org/abs/2611.12872v1
@@ -1727,6 +1941,7 @@ articles:
   relevance: true
   group: null
   origin: real
+  evidence_tier_expected: null
 - id: a5c5ab3ac0ca49d4d753
   title: Socratic-tutor – turns an LLM into a strict personal tutor
   url: https://github.com/janestreet/agent_skills
@@ -1740,6 +1955,7 @@ articles:
   relevance: true
   group: null
   origin: real
+  evidence_tier_expected: null
 - id: a7adeaee1453721da4f2
   title: Toptal AI – Full-Stack AI Services Company in the World for Agent Creation
   url: https://toptal.ai/
@@ -1753,6 +1969,21 @@ articles:
   relevance: false
   group: null
   origin: real
+  evidence_tier_expected: null
+- id: aa2683db9c930b53b08a
+  title: Improving Fuzzy Robustness in LLM Safety with Automated Red Teaming
+  url: https://alignment.openai.com/fuzzy-robustness
+  source_id: hackernews:llm
+  source_name: Hacker News · LLM
+  publisher_domain: openai.com
+  category: research
+  published_at: '2026-11-12T18:13:02Z'
+  content: ''
+  summary: 该材料仅依据标题显示，主题是通过自动化红队方法提升LLM安全中的模糊鲁棒性。正文为空，无法确认具体方法、实验结果或适用范围，因此分析保持保守。
+  relevance: true
+  group: null
+  origin: real
+  evidence_tier_expected: primary
 - id: aaa8443fa0459eac2001
   title: 'Agent4Crypto: A Dual-Reflective and Market-Feedback-Aligned LLM-Based Multi-Agent System for Cryptocurrency
     Trading'
@@ -1783,6 +2014,7 @@ articles:
   relevance: true
   group: null
   origin: real
+  evidence_tier_expected: null
 - id: aaf08e1a89c8ed76bc64
   title: 'Show HN: Vigilator – human-in-the-loop layer for AI agents'
   url: https://vigilator.ai/
@@ -1812,6 +2044,7 @@ articles:
   relevance: true
   group: vigilator-human-in-the-loop
   origin: real
+  evidence_tier_expected: null
 - id: ac23dcf289910402f100
   title: 'Show HN: HarnessRouter: Unified interface for agent harnesses'
   url: https://github.com/harnessrouter/harnessrouter
@@ -1851,6 +2084,7 @@ articles:
   relevance: true
   group: harnessrouter
   origin: real
+  evidence_tier_expected: null
 - id: b037734f57d988b96992
   title: Path-Level Structural and Semantic Alignment for Hierarchical Multi-Label Text Classification
   url: https://arxiv.org/abs/2611.12420v1
@@ -1875,6 +2109,7 @@ articles:
   relevance: true
   group: null
   origin: real
+  evidence_tier_expected: null
 - id: b2619d544ca444b9278b
   title: 'Show HN: We stress-tested LangGraph with an evolutionary fuzzer'
   url: https://github.com/zariffromlatif/life-forge
@@ -1888,6 +2123,7 @@ articles:
   relevance: true
   group: null
   origin: real
+  evidence_tier_expected: null
 - id: b54a99709524473a0b07
   title: langgraph==1.2.18
   url: https://github.com/langchain-ai/langgraph/releases/tag/1.2.18
@@ -1928,6 +2164,29 @@ articles:
   relevance: true
   group: null
   origin: real
+  evidence_tier_expected: null
+- id: b5d08cafeed37121a3c3
+  title: Introducing Hy4 flash
+  url: https://reddit.com/r/LocalLLaMA/comments/1xxlgpb/introducing_hy4_flash
+  source_id: reddit_localllama
+  source_name: Reddit r/LocalLLaMA
+  publisher_domain: reddit.com
+  category: model_release
+  published_at: '2026-11-16T09:52:44Z'
+  content: <!-- SC_OFF --><div class="md"><p>Now this seems to be interesting.</p> <p>From the article:</p> <blockquote>
+    <p>We’re introducing Hy4 flash, our most cost-effective Hy model to date—featuring 224B total parameters (including
+    64B Engram parameters) with just 12B active parameters per token. Like Hy4, it is natively multimodal with a
+    1M-token context window, while offering significantly lower API pricing.</p> </blockquote> <p>Seems to be about
+    in the same ballpark of Qwen-Flash-Next, so we could expect to run it on moderably good machines, when it will
+    be released.</p> </div><!-- SC_ON --> &#32; submitted by &#32; <a href="https://www.reddit.com/user/noctrex">
+    /u/noctrex </a> <br /> <span><a href="https://hy.tencent.ai/research/hy4-flash">[link]</a></span> &#32; <span><a
+    href="https://www.reddit.com/r/LocalLLaMA/comments/1xxlgpb/introducing_hy4_flash/">[comments]</a></span>
+  summary: Hy4 flash 为成本效益最高的 Hy 模型，总参数 224B（含 64B Engram 参数），每 token 仅 12B 激活；原生多模态，1M token 上下文，API 价格显著降低。社区称其与
+    Qwen-Flash-Next 相近，或可在中等机器运行。
+  relevance: true
+  group: null
+  origin: real
+  evidence_tier_expected: social
 - id: b78c385269af71823e9a
   title: 'A local language model layered with rule-based and neural detectors for clinical text de-identification:
     an open-source toolkit and evaluation'
@@ -1958,6 +2217,7 @@ articles:
   relevance: true
   group: null
   origin: real
+  evidence_tier_expected: null
 - id: bad177e5d11e1e7a2b27
   title: v0.32.0
   url: https://github.com/vllm-project/vllm/releases/tag/v0.32.0
@@ -2080,6 +2340,7 @@ articles:
   relevance: true
   group: null
   origin: real
+  evidence_tier_expected: null
 - id: beda54fea4cac4cbc4d0
   title: 'reComposer: Editable Planning for Controllable Image Generation'
   url: https://arxiv.org/abs/2611.12687v1
@@ -2102,6 +2363,7 @@ articles:
   relevance: false
   group: null
   origin: real
+  evidence_tier_expected: null
 - id: bef3bddf7c47ade04102
   title: 'LogCDM: Interpretable Log Anomaly Detection via Behavioral Graph Drift and Adaptive Signal Fusion'
   url: https://arxiv.org/abs/2611.12775v1
@@ -2128,6 +2390,7 @@ articles:
   relevance: false
   group: null
   origin: real
+  evidence_tier_expected: null
 - id: c000e515dbc1ae3235af
   title: Music For Robots – 26 unquantized acoustic tracks for multimodal LLM evaluation
   url: https://github.com/luchtan-GIT/m4r-data
@@ -2141,6 +2404,7 @@ articles:
   relevance: true
   group: null
   origin: real
+  evidence_tier_expected: null
 - id: c4f5c87ba1ed522e2fc0
   title: v0.31.0
   url: https://github.com/vllm-project/vllm/releases/tag/v0.31.0
@@ -2263,6 +2527,7 @@ articles:
   relevance: true
   group: null
   origin: real
+  evidence_tier_expected: null
 - id: c581c0bb044beea357c3
   title: 'Show HN: We Gave AI Coding Agents Production Memory'
   url: https://usecodela.com/
@@ -2284,6 +2549,7 @@ articles:
   relevance: true
   group: null
   origin: real
+  evidence_tier_expected: null
 - id: c7feb7e647e90d2518de
   title: 'AutoBuddy: Evaluating Proactive, Always-On Agents on Task Discovery and Execution in a Simulated Workplace'
   url: https://arxiv.org/abs/2611.12393v1
@@ -2314,6 +2580,7 @@ articles:
   relevance: true
   group: null
   origin: real
+  evidence_tier_expected: null
 - id: c90b30ad6c48b41c1a35
   title: A LangGraph pipeline that generates compiling Flutter apps (with a repair loop)
   url: https://github.com/carlosge492/app-generation-microservice
@@ -2327,6 +2594,7 @@ articles:
   relevance: true
   group: null
   origin: real
+  evidence_tier_expected: null
 - id: c9c6e04802558f816bec
   title: 'Show HN: Agentic CUDA Kernel Optimizer'
   url: https://github.com/bertaye/agentic-cuda-optimizer
@@ -2342,12 +2610,13 @@ articles:
   relevance: true
   group: null
   origin: real
+  evidence_tier_expected: null
 - id: ca2b31cd6e4b7c9285a8
   title: 'Ask HN: Do u think there should be a auto recovery tool for agents?'
   url: https://news.ycombinator.com/item?id=50266077
   source_id: hackernews:langgraph
   source_name: Hacker News · LangGraph
-  publisher_domain: news.ycombinator.com
+  publisher_domain: ycombinator.com
   category: developer_tool
   published_at: '2026-10-27T21:27:50Z'
   content: I am seeing a lot of product like LangGraph can do agent state save and load. But devs need to write
@@ -2359,6 +2628,7 @@ articles:
   relevance: true
   group: null
   origin: real
+  evidence_tier_expected: null
 - id: cb1b43c333f6d759e8bc
   title: 'Say Shibboleth: Fingerprinting the LLMs and Harnesses Behind Agentic Attacks'
   url: https://arxiv.org/abs/2611.12386v1
@@ -2383,6 +2653,7 @@ articles:
   relevance: true
   group: shibboleth-agent-fingerprinting
   origin: real
+  evidence_tier_expected: primary
 - id: cb39101188348693964e
   title: langgraph-cli==0.4.42
   url: https://github.com/langchain-ai/langgraph/releases/tag/cli%3D%3D0.4.42
@@ -2406,6 +2677,7 @@ articles:
   relevance: true
   group: langgraph-cli-0-4-42
   origin: real
+  evidence_tier_expected: null
 - id: d13f92d618dd071028c1
   title: 'dNaViT: Discrete Codes are General-Purpose Visual Representations'
   url: https://arxiv.org/abs/2611.12426v1
@@ -2432,6 +2704,7 @@ articles:
   relevance: false
   group: null
   origin: real
+  evidence_tier_expected: null
 - id: d1c479ae9bde661de2cc
   title: langgraph==1.2.20
   url: https://github.com/langchain-ai/langgraph/releases/tag/1.2.20
@@ -2458,6 +2731,7 @@ articles:
   relevance: true
   group: langgraph-1-2-20
   origin: real
+  evidence_tier_expected: null
 - id: d5a0dd6a05275492bef3
   title: 'Show HN: Eigin. Local-first and no-shell personal AI for iOS'
   url: https://github.com/Eigin-AI/Eigin
@@ -2476,6 +2750,7 @@ articles:
   relevance: true
   group: null
   origin: real
+  evidence_tier_expected: null
 - id: dc378a30b8736b8d39e6
   title: langgraph-sdk==0.4.11
   url: https://github.com/langchain-ai/langgraph/releases/tag/sdk%3D%3D0.4.11
@@ -2514,6 +2789,7 @@ articles:
   relevance: true
   group: null
   origin: real
+  evidence_tier_expected: null
 - id: dd166b4f76d3860ceb0e
   title: 'Shortcuts and Boundaries: Verifiable RL Misalignment and Contextual Safety Learning'
   url: https://arxiv.org/abs/2611.12865v1
@@ -2541,6 +2817,7 @@ articles:
   relevance: true
   group: null
   origin: real
+  evidence_tier_expected: null
 - id: dd1af4ef50271bf9f114
   title: langgraph-cli==0.4.42
   url: https://github.com/langchain-ai/langgraph/releases/tag/cli%3D%3D0.4.42
@@ -2561,6 +2838,7 @@ articles:
   relevance: true
   group: langgraph-cli-0-4-42
   origin: real
+  evidence_tier_expected: null
 - id: ddac0a3ab69cc1303547
   title: Perceived Agency During Agent-Avatar Control Transitions in Virtual Reality
   url: https://arxiv.org/abs/2611.12529v1
@@ -2587,6 +2865,7 @@ articles:
   relevance: false
   group: null
   origin: real
+  evidence_tier_expected: null
 - id: ddf10557736d8d9dc099
   title: 'BDBBQ: A Human-AI Collaborative Benchmark for Bengali Social Bias in LLMs'
   url: https://arxiv.org/abs/2611.12407v1
@@ -2616,6 +2895,7 @@ articles:
   relevance: true
   group: null
   origin: real
+  evidence_tier_expected: null
 - id: e0242c05b61f1b65425f
   title: langgraph-sdk==0.4.14
   url: https://github.com/langchain-ai/langgraph/releases/tag/sdk%3D%3D0.4.14
@@ -2640,6 +2920,7 @@ articles:
   relevance: true
   group: langgraph-sdk-0-4-14
   origin: real
+  evidence_tier_expected: null
 - id: e1e0ccf667e6c6976f1b
   title: 'IBM: How to Start Realizing Agentic AI ROI [pdf]'
   url: https://www-api.ibm.com/adobe/assets/urn:aaid:aem:22ee2a35-6510-442d-96a9-273ea89f57cf/original/as/roi-guide-agentic-ai-gated-ebook.pdf
@@ -2653,6 +2934,7 @@ articles:
   relevance: true
   group: null
   origin: real
+  evidence_tier_expected: null
 - id: e206d439441a1ed9f009
   title: FlashStates Unlocking Flexible Hybrid State Management for Agentic LLM Inference
   url: https://flashstates.ai/
@@ -2666,6 +2948,7 @@ articles:
   relevance: true
   group: flashstates-agent-inference
   origin: real
+  evidence_tier_expected: null
 - id: e98b808a68f0ed61d8d9
   title: 'Show HN: Sectr – Serverless backend platform for easy deployment of AI agents'
   url: https://sectr.dev/
@@ -2703,6 +2986,7 @@ articles:
   relevance: true
   group: sectr-serverless-agent-backend
   origin: real
+  evidence_tier_expected: null
 - id: f01967f0bb8e69824881
   title: 'Show HN: Tokspur a 3x faster open source inference engine for Macs'
   url: https://github.com/san-digital/tokspur
@@ -2723,6 +3007,7 @@ articles:
   relevance: true
   group: null
   origin: real
+  evidence_tier_expected: null
 - id: f11a6d35abd8362e2dff
   title: Skein-JS – The open-source LangGraph Platform alternative, for TypeScript
   url: https://skein-js.github.io/skein-js
@@ -2736,6 +3021,7 @@ articles:
   relevance: true
   group: null
   origin: real
+  evidence_tier_expected: unknown
 - id: f272d5d683dea04e6453
   title: 'DeepChronos: Temporal Neuro-Symbolic Reasoning for Multi-Step Attack Detection'
   url: https://arxiv.org/abs/2611.12760v1
@@ -2762,6 +3048,7 @@ articles:
   relevance: false
   group: null
   origin: real
+  evidence_tier_expected: null
 - id: f420055fb0c92204c369
   title: 'Detecting Shadow AI: Unsanctioned LLM Agents on Enterprise Endpoints: A Taxonomy, an Open Detector and
     a Controlled Evaluation'
@@ -2793,6 +3080,7 @@ articles:
   relevance: true
   group: shadow-ai-detection
   origin: real
+  evidence_tier_expected: null
 - id: fd65da19733a92cc1d47
   title: 'Adapting Small Language Models to Romanized Nepali: Tokenizer Fertility, Reference Likelihood, and Generation
     Metrics'
@@ -2821,6 +3109,7 @@ articles:
   relevance: true
   group: null
   origin: real
+  evidence_tier_expected: null
 - id: ff29daddb0e93b63edd5
   title: 'Show HN: MergeAtlas – A better way to review PRs'
   url: https://mergeatlas.dev/
@@ -2844,6 +3133,7 @@ articles:
   relevance: true
   group: null
   origin: real
+  evidence_tier_expected: null
 - id: dup-flashstates-rewrite
   title: FlashStates proposes hybrid state management for agentic LLM inference
   url: https://llm-systems.example.net/paper/flashstates-hybrid-state-management
@@ -2858,6 +3148,7 @@ articles:
   relevance: true
   group: flashstates-agent-inference
   origin: constructed
+  evidence_tier_expected: null
 - id: dup-harnessrouter-rewrite
   title: 'HarnessRouter: one API for Codex, Claude Code and other agent harnesses'
   url: https://agent-stack.example.net/post/harnessrouter-unified-harness-protocol
@@ -2872,6 +3163,7 @@ articles:
   relevance: true
   group: harnessrouter
   origin: constructed
+  evidence_tier_expected: null
 - id: dup-langgraph1220-chinese
   title: LangGraph 1.2.20 发布：每个 interrupt() 独立 id，新增 strict resume
   url: https://agent-frameworks.example.cn/news/langgraph-1-2-20
@@ -2885,6 +3177,7 @@ articles:
   relevance: true
   group: langgraph-1-2-20
   origin: constructed
+  evidence_tier_expected: null
 - id: dup-mnn-pocket-chinese
   title: MNN-Pocket-0.3B：173MB 端侧模型，iPad 上可达 466 tokens/s
   url: https://edge-ai.example.cn/news/mnn-pocket-0-3b
@@ -2899,6 +3192,7 @@ articles:
   relevance: true
   group: mnn-pocket-0-3b
   origin: constructed
+  evidence_tier_expected: null
 - id: dup-pizzabot-rewrite
   title: Pizza Bot gives background AI agents an inbox-style review UI
   url: https://agent-tools.example.net/post/pizza-bot-agent-inbox
@@ -2913,6 +3207,7 @@ articles:
   relevance: true
   group: pizzabot-agent-inbox
   origin: constructed
+  evidence_tier_expected: null
 - id: dup-sectr-rewrite
   title: Sectr raises a serverless backend for AI agent deployment
   url: https://agent-devtools.example.net/news/sectr-serverless-agent-backend
@@ -2927,6 +3222,7 @@ articles:
   relevance: true
   group: sectr-serverless-agent-backend
   origin: constructed
+  evidence_tier_expected: null
 - id: dup-shadowai-chinese
   title: 检测影子 AI：企业终端上未授权的 LLM 智能体
   url: https://enterprise-sec.example.cn/news/detecting-shadow-ai-agents
@@ -2940,6 +3236,7 @@ articles:
   relevance: true
   group: shadow-ai-detection
   origin: constructed
+  evidence_tier_expected: null
 - id: dup-shibboleth-chinese
   title: Say Shibboleth：从遥测指纹识别智能体攻击背后的 LLM 与 harness
   url: https://ai-security.example.cn/news/say-shibboleth-agent-fingerprinting
@@ -2953,6 +3250,7 @@ articles:
   relevance: true
   group: shibboleth-agent-fingerprinting
   origin: constructed
+  evidence_tier_expected: null
 - id: dup-transformers-chinese
   title: Transformers v5.22.0 发布：支持 Mistral Large 4（Le Chonk）
   url: https://hf-ecosystem.example.cn/news/transformers-5-22-0
@@ -2967,6 +3265,7 @@ articles:
   relevance: true
   group: transformers-5-22-mistral-large-4
   origin: constructed
+  evidence_tier_expected: null
 - id: dup-vigilator-chinese
   title: Vigilator：给 AI 智能体加上人工审批与中断层
   url: https://agent-ops.example.cn/news/vigilator-human-in-the-loop
@@ -2980,6 +3279,7 @@ articles:
   relevance: true
   group: vigilator-human-in-the-loop
   origin: constructed
+  evidence_tier_expected: null
 - id: dup-vllm0330-chinese
   title: vLLM 发布 0.33.0：新增 Reflection 等模型，升级 PyTorch 2.14 与 CUDA 13
   url: https://ai-os.example.cn/news/vllm-0-33-0
@@ -2994,6 +3294,7 @@ articles:
   relevance: true
   group: vllm-0-33-0
   origin: constructed
+  evidence_tier_expected: null
 - id: dup-vllm0330-english
   title: vLLM v0.33.0 released with new models and CUDA 13 support
   url: https://llm-infra.example.net/news/vllm-v0-33-0
@@ -3008,6 +3309,7 @@ articles:
   relevance: true
   group: vllm-0-33-0
   origin: constructed
+  evidence_tier_expected: null
 - id: dup-workflowarena-english
   title: WorkflowArena benchmarks executable workflow orchestration for LLM agents
   url: https://ai-eval.example.net/paper/workflowarena-benchmark
@@ -3022,6 +3324,7 @@ articles:
   relevance: true
   group: workflowarena
   origin: constructed
+  evidence_tier_expected: null
 groups:
   vllm-0-33-0:
   - 6cebea23598e25cd7f94
@@ -3134,10 +3437,10 @@ cross_run:
   - dup-vllm0330-english
   - dup-workflowarena-english
 stats:
-  articles: 117
-  real: 104
+  articles: 127
+  real: 114
   constructed: 13
-  relevant: 104
+  relevant: 114
   not_relevant: 13
   event_groups: 14
   multi_member_groups: 14
@@ -3146,3 +3449,4 @@ stats:
   cross_run_history: 17
   cross_run_current: 21
   cross_run_same_event_pairs: 16
+  evidence_labelled: 14

@@ -404,3 +404,134 @@ def test_brief_storage_roundtrip_and_window_query(tmp_path):
         {"brief_date": "2026-11-10", "generated_at": now.isoformat(), "window_hours": 24, "event_count": 2}
     ]
     assert db.health()["briefs"] == 1
+
+
+# --------------------------------------------- provenance in event assembly ---
+
+
+def _evidence_article(
+    article_id: str,
+    domain: str,
+    *,
+    importance: float = 0.8,
+    source_id: str = "feed",
+    source_name: str = "Feed",
+    url: str | None = None,
+    content: str = "Distinct body text.",
+) -> Article:
+    return Article(
+        id=article_id,
+        title="Agent framework reaches 1.0",
+        url=url or f"https://{domain}/{article_id}",
+        source_id=source_id,
+        source_name=source_name,
+        publisher_domain=domain,
+        importance_score=importance,
+        content=content,
+    )
+
+
+def test_assemble_events_score_uses_verified_publishers_not_relay_volume():
+    """Three publishers, one of them evidence: the boost must follow the evidence."""
+    official = _evidence_article("a1", "openai.com", importance=0.9, content="Official announcement body.")
+    relay = _evidence_article(
+        "a2",
+        "mastodon.social",
+        source_name="Mastodon",
+        url="https://mastodon.social/@watcher/117630",
+        content="Toot pointing at the official note: https://openai.com/index/x",
+    )
+    farm = _evidence_article("a3", "olud.ai", content="Model-info farm write-up.")
+
+    _updated, events, _info = _assemble_events([[official, relay, farm]])
+    event = events[0]
+    assert event["evidence_tier"] == "primary"
+    assert event["source_count"] == 3  # the transparent total still shows the relays
+    assert event["verified_source_count"] == 1
+    assert event["verified_source_owners"] == ["OpenAI"]
+    assert event["corroborated"] is False
+    assert event["importance_score"] == 0.9 * 0.8 + 0.05
+    assert "multiple_independent_publishers" in event["reasons"]
+    assert "multiple_verified_publishers" not in event["reasons"]
+
+
+def test_assemble_events_keeps_a_social_only_story_below_the_gate():
+    toot = _evidence_article(
+        "a1", "bsky.app", source_id="bsky:watcher", source_name="Bluesky", content="Timeline chatter body."
+    )
+    farm = _evidence_article("a2", "olud.ai", importance=0.7, content="Farm summary body.")
+
+    _updated, events, _info = _assemble_events([[toot, farm]])
+    event = events[0]
+    assert event["evidence_tier"] == "social"
+    assert event["verified_source_count"] == 0
+    assert event["verified_source_owners"] == []
+    assert event["corroborated"] is False
+    assert event["importance_score"] == 0.8 * 0.8  # no publisher boost at all
+
+
+def test_history_merge_unions_evidence_and_never_downgrades_it():
+    """A story re-seen as a toot must not erase the official evidence an earlier run stored."""
+    known = [
+        {
+            "id": "ev-known",
+            "title": "智能体框架达到 1.0",
+            "summary": "官方发布。",
+            "category": "product_update",
+            "article_ids": ["a-old"],
+            "source_count": 1,
+            "source_domains": ["openai.com"],
+            "source_owners": ["OpenAI"],
+            "importance_score": 0.7,
+            "first_seen": "2026-11-09T00:00:00+00:00",
+            "last_seen": "2026-11-09T00:00:00+00:00",
+            "evidence_tier": "primary",
+            "evidence_flags": ["cites_trusted_source"],
+            "verified_source_count": 1,
+            "verified_source_owners": ["OpenAI"],
+            "corroborated": False,
+        }
+    ]
+    old = _evidence_article(
+        "a-old",
+        "mastodon.social",
+        source_name="Mastodon",
+        url="https://mastodon.social/@watcher/117631",
+        content="Re-collected as a toot body.",
+    )
+    fresh = _evidence_article("a-new", "olud.ai", content="Another farm copy body.")
+
+    _updated, events, info = _assemble_events([[old, fresh]], known)
+    assert info["linked_events"] == 1
+    event = events[0]
+    assert event["id"] == "ev-known"
+    assert event["evidence_tier"] == "primary"
+    assert event["verified_source_owners"] == ["OpenAI"]
+    assert event["verified_source_count"] == 1
+    assert "cites_trusted_source" in event["evidence_flags"]
+
+
+def test_analyze_node_stamps_evidence_and_counts_trusted_articles(tmp_path, monkeypatch):
+    """The tier is a policy decision, so it is stamped even when the model is off."""
+    import asyncio
+
+    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path / 'radar.db'}")
+    monkeypatch.setenv("LLM_ENABLED", "false")
+    get_settings.cache_clear()
+
+    articles = [
+        _evidence_article("a1", "openai.com", content="Official announcement body.").model_dump(mode="json"),
+        _evidence_article(
+            "a2",
+            "mastodon.social",
+            source_name="Mastodon",
+            url="https://mastodon.social/@watcher/117632",
+            content="Toot body linking https://olud.ai/glm-5-3",
+        ).model_dump(mode="json"),
+    ]
+    result = asyncio.run(analyze_node({"articles": articles, "errors": [], "stats": {}}))
+
+    tiers = {item["id"]: item["evidence_tier"] for item in result["articles"]}
+    assert tiers == {"a1": "primary", "a2": "aggregator"}
+    assert result["stats"]["articles_trusted"] == 1
+    assert result["stats"]["articles_unverified"] == 1

@@ -30,6 +30,7 @@ sys.path.insert(0, str(ROOT))
 
 from app.config import get_settings
 from app.embeddings import EmbeddingClient, centroid, embedding_text
+from app.evidence import TIERS, classify_article, load_evidence_policy
 from app.graph.nodes import (
     _all_pairs_above,
     _assemble_events,
@@ -47,7 +48,7 @@ from app.storage.database import Database
 
 DEFAULT_TITLE_GRID = [0.60, 0.65, 0.70, 0.75, 0.78, 0.80, 0.85, 0.90, 0.95]
 DEFAULT_AUTO_GRID = [0.80, 0.85, 0.90, 0.95, 0.98, 1.01]  # 1.01 disables the semantic pass
-LABEL_FIELDS = ("relevance", "group", "origin")
+LABEL_FIELDS = ("relevance", "group", "origin", "evidence_tier_expected")
 
 
 # --- dataset ------------------------------------------------------------------
@@ -133,6 +134,52 @@ def filter_errors(
         elif not tracked and score >= threshold:
             noise.append(f"{article.source_id} ｜ {article.title[:60]} ｜ 得分 {score:.2f}")
     return misses, noise
+
+
+# --- evidence provenance ------------------------------------------------------
+
+
+def evaluate_evidence(
+    articles: list[Article], labels: dict[str, dict[str, Any]]
+) -> dict[str, Any]:
+    """Score the deterministic provenance tiering against the hand labels.
+
+    Only labelled articles are scored. The confusion matrix keeps every tier,
+    including zero rows, so a missing label class is visible rather than hidden
+    by a compact table.
+    """
+    policy = load_evidence_policy()
+    expected = {article.id: labels[article.id].get("evidence_tier_expected") for article in articles}
+    labelled = [article for article in articles if expected[article.id]]
+    confusion = {want: dict.fromkeys(TIERS, 0) for want in TIERS}
+    errors: list[dict[str, Any]] = []
+    correct = 0
+    for article in labelled:
+        verdict = classify_article(article, policy)
+        want = str(expected[article.id])
+        confusion[want][verdict.tier] += 1
+        if verdict.tier == want:
+            correct += 1
+        else:
+            errors.append(
+                {
+                    "id": article.id,
+                    "title": article.title,
+                    "url": article.url,
+                    "source_id": article.source_id,
+                    "expected": want,
+                    "predicted": verdict.tier,
+                    "reason": verdict.reason,
+                    "flags": list(verdict.flags),
+                }
+            )
+    return {
+        "labelled": len(labelled),
+        "correct": correct,
+        "accuracy": correct / len(labelled) if labelled else 0.0,
+        "confusion": confusion,
+        "errors": errors,
+    }
 
 
 # --- clustering ---------------------------------------------------------------
@@ -396,6 +443,9 @@ async def evaluate_cross_run(
         "false_merges": [
             _describe_pair(pair, titles) for pair in sorted(hard & predicted, key=_pair_sort_key)
         ],
+        "extra_merges": [
+            _describe_pair(pair, titles) for pair in sorted(predicted - gold - hard, key=_pair_sort_key)
+        ],
         "missed_links": [_describe_pair(pair, titles) for pair in sorted(gold - predicted, key=_pair_sort_key)],
     }
 
@@ -447,6 +497,13 @@ async def evaluate_clustering(
             _describe_pair(pair, titles) for pair in sorted(gold & predicted, key=_pair_sort_key)
         ],
         "false_merges": [_describe_pair(pair, titles) for pair in sorted(hard_negatives & predicted, key=_pair_sort_key)],
+        # FP is counted against every unlabelled pair, not just the labelled hard
+        # negatives — so a report that lists only hard-negative hits can show FP 1 and
+        # zero rows. Spell out the rest instead of leaving the number unexplained.
+        "extra_merges": [
+            _describe_pair(pair, titles)
+            for pair in sorted(predicted - gold - hard_negatives, key=_pair_sort_key)
+        ],
         "missed_links": [
             _describe_pair(pair, titles) for pair in sorted(gold - predicted, key=_pair_sort_key)
         ],
@@ -498,6 +555,7 @@ def build_report(
     clustering: dict[str, Any],
     vector_coverage: tuple[int, int, int],
     use_llm: bool,
+    evidence: dict[str, Any] | None = None,
 ) -> str:
     settings = get_settings()
     stats = dataset.get("stats") or {}
@@ -626,6 +684,13 @@ def build_report(
         ]
     else:
         lines.append("- 命中的困难负例：0 对")
+    if prod.get("extra_merges"):
+        lines += [
+            (
+                f"- 其它被合并但未标注的对（{len(prod['extra_merges'])} 对，即 FP 里除去困难负例的部分；"
+                "要么是真误并，要么是标注缺了一条同事件对——两种都要人看一眼）："
+            )
+        ] + [f"  - {item}" for item in prod["extra_merges"]]
     if prod.get("linked_pairs"):
         lines += [f"- 已正确合并的同事件对（{len(prod['linked_pairs'])} 对）："] + [
             f"  - {item}" for item in prod["linked_pairs"]
@@ -666,12 +731,49 @@ def build_report(
             ] + [f"  - {item}" for item in cross["false_merges"]]
         else:
             lines.append("- 跨侧误合并：0 对")
+        if cross.get("extra_merges"):
+            lines += [f"- 跨侧未标注却被合并的对（{len(cross['extra_merges'])} 对）："] + [
+                f"  - {item}" for item in cross["extra_merges"]
+            ]
         if cross["missed_links"]:
             lines += [f"- 跨侧漏合并（{len(cross['missed_links'])} 对）："] + [
                 f"  - {item}" for item in cross["missed_links"]
             ]
         else:
             lines.append("- 跨侧漏合并：0 对")
+        lines.append("")
+
+    lines += ["## 5. 出处可信度分级（确定性规则）", ""]
+    if not evidence or not evidence["labelled"]:
+        lines += ["（`eval/labels.yaml` 没有 `evidence_tiers` 标注，故未测量）", ""]
+    else:
+        lines += [
+            (
+                f"- 标注文章：{evidence['labelled']} 篇（标注人：{labels_meta.get('evidence_labeler') or '未注明'}）；"
+                f"规则准确率 **{_fmt(evidence['accuracy'])}**（{evidence['correct']}/{evidence['labelled']}）"
+            ),
+            f"- 判定标准：{labels_meta.get('evidence_criteria') or '见 eval/labels.yaml 顶部注释'}",
+            (
+                "- 读法：这是规则与人工标注的一致率，不是模型指标；错例通常意味着 "
+                "`configs/publishers.yaml` 的名单需要补一条，或标注本身需要复核。"
+            ),
+            "",
+            "| 期望 \\ 预测 | " + " | ".join(TIERS) + " |",
+            "|---|" + "---|" * len(TIERS),
+        ]
+        for want in TIERS:
+            cells = " | ".join(str(evidence["confusion"][want][got]) for got in TIERS)
+            lines.append(f"| {want} | {cells} |")
+        lines.append("")
+        if evidence["errors"]:
+            lines += [f"- 错例（{len(evidence['errors'])} 篇）："]
+            for item in evidence["errors"]:
+                lines.append(
+                    f"  - 期望 {item['expected']} / 实际 {item['predicted']} ｜ {item['title'][:60]} ｜ "
+                    f"{item['reason']} ｜ {item['url']}"
+                )
+        else:
+            lines.append("- 错例：0 篇")
         lines.append("")
     return "\n".join(lines)
 
@@ -713,6 +815,7 @@ async def run(args: argparse.Namespace) -> dict[str, Any]:
         args.llm,
         model,
     )
+    evidence = evaluate_evidence(articles, labels)
 
     payload = {
         "dataset_stats": dataset.get("stats"),
@@ -730,18 +833,25 @@ async def run(args: argparse.Namespace) -> dict[str, Any]:
             "kept_but_irrelevant": noise,
         },
         "clustering": clustering,
+        "evidence": evidence,
         "vector_coverage": [len(vectors), len(articles), computed],
     }
 
     report = build_report(
         dataset,
-        {"criteria": dataset.get("criteria"), "labeler": dataset.get("labeler")},
+        {
+            "criteria": dataset.get("criteria"),
+            "labeler": dataset.get("labeler"),
+            "evidence_criteria": dataset.get("evidence_criteria"),
+            "evidence_labeler": dataset.get("evidence_labeler"),
+        },
         filter_rows,
         misses,
         noise,
         clustering,
         (len(vectors), len(articles), computed),
         args.llm,
+        evidence=evidence,
     )
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)

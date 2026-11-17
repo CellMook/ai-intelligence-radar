@@ -17,7 +17,7 @@ const ARTICLE_CAP = 500;  // matches the /articles API cap; at the cap we say so
 // them in sync). If the browser mixes an old app.js with a new page — the
 // heuristic-cache bug that once blanked the dashboard — the mismatch is shown
 // instead of rendering half-blind.
-const BUILD = "2026-11-13.1";
+const BUILD = "2026-11-18.1";
 
 /** Thrown when the API asks for a token; the dashboard reacts with a token input. */
 class UnauthorizedError extends Error {}
@@ -108,6 +108,7 @@ const app = createApp({
     const eventsTotal = ref(0);  // filtered total (server-side q/category/sort aware)
     const libraryTotal = ref(0);  // unfiltered count, for honest "matches X of Y" copy
     const categoryFacets = ref([]);  // server-side chip counts (q-aware, category-agnostic)
+    const tierFacets = ref([]);  // server-side provenance counts (q/category-aware, tier-agnostic)
     const loadingMore = ref(false);
     const live = ref(false);     // SSE stream currently open
     const articles = ref([]);
@@ -123,6 +124,7 @@ const app = createApp({
 
     const q = ref("");
     const category = ref("");
+    const tier = ref("");  // "", trusted, unverified, or an exact evidence tier
     const sortBy = ref("recent");
     const theme = ref(readTheme());
     const themeLabel = computed(() => THEME_LABELS[theme.value]);
@@ -146,6 +148,7 @@ const app = createApp({
     function eventQuery(limit, offset = 0) {
       const params = new URLSearchParams({ limit: String(limit), offset: String(offset), sort: sortBy.value });
       if (category.value) params.set("category", category.value);
+      if (tier.value) params.set("tier", tier.value);
       if (q.value.trim()) params.set("q", q.value.trim());
       return `${api}/events?${params}`;
     }
@@ -155,6 +158,7 @@ const app = createApp({
       eventsTotal.value = page.total ?? events.value.length;
       libraryTotal.value = page.library_total ?? eventsTotal.value;
       if (Array.isArray(page.categories)) categoryFacets.value = page.categories;
+      if (Array.isArray(page.tiers)) tierFacets.value = page.tiers;
     }
 
     // The first page must be re-fetched when search/category/sort change. The
@@ -227,6 +231,7 @@ const app = createApp({
         events.value = [...events.value, ...(page.items || []).filter((event) => !seen.has(event.id))];
         eventsTotal.value = page.total ?? eventsTotal.value;
         if (Array.isArray(page.categories)) categoryFacets.value = page.categories;
+        if (Array.isArray(page.tiers)) tierFacets.value = page.tiers;
       } catch (error) {
         loadError.value = error.message;
       } finally {
@@ -249,12 +254,13 @@ const app = createApp({
 
     let suppressFilterWatch = false;  // clearFilters refetches once, not twice
     function clearFilters() {
-      if (!q.value && !category.value) return;
+      if (!q.value && !category.value && !tier.value) return;
       // Keep the flag up until after the watchers flush (microtasks run before
       // this macrotask), then the single loadEvents() below is the only fetch.
       suppressFilterWatch = true;
       q.value = "";
       category.value = "";
+      tier.value = "";
       clearTimeout(filterTimer);
       loadEvents();
       setTimeout(() => { suppressFilterWatch = false; }, 0);
@@ -451,28 +457,76 @@ const app = createApp({
       return `${Number(date.getUTCMonth()) + 1}月${String(date.getUTCDate()).padStart(2, "0")}日 ${WEEKDAYS[date.getUTCDay()]}`;
     }
 
+    const TIER_LABELS = {
+      primary: "官方一手",
+      authoritative: "权威媒体",
+      social: "社交转述",
+      aggregator: "聚合/农场",
+      unknown: "未知出处",
+    };
+    const tierLabel = (value) => TIER_LABELS[value] || TIER_LABELS.unknown;
+    const tierClass = (value) => `tier-${TIER_LABELS[value] ? value : "unknown"}`;
+    const TIER_ORDER = Object.keys(TIER_LABELS);  // one tier order for chips, eval matrix, legends
+    const isTrusted = (event) =>
+      event?.evidence_tier === "primary" || event?.evidence_tier === "authoritative";
+    // Only trusted, non-syndicated publishers raise this number in the pipeline.
+    const verifiedCount = (event) => Number(event?.verified_source_count) || 0;
+    const tierCount = (name) => {
+      const rows = tierFacets.value;
+      if (name === "trusted") {
+        return rows
+          .filter((row) => row.name === "primary" || row.name === "authoritative")
+          .reduce((sum, row) => sum + row.count, 0);
+      }
+      if (name === "unverified") {
+        return rows
+          .filter((row) => row.name !== "primary" && row.name !== "authoritative")
+          .reduce((sum, row) => sum + row.count, 0);
+      }
+      return rows.find((row) => row.name === name)?.count || 0;
+    };
+
     // "当前热点": what many independent publishers are saying at once, weighted by
-    // signal. Counts on the publisher axis, not on article volume (duplicates of
-    // one story must not inflate it — same principle as the pipeline's dedup).
+    // signal. Counts on the *verified* publisher axis: social relays and farm
+    // mirrors are leads, not corroboration, and must not lift an event into the
+    // hot list. Only official/authoritative events are eligible at all.
     const heat = (event) =>
-      (Number(event.importance_score) || 0) * (1 + 0.15 * Math.max(0, (Number(event.source_count) || 1) - 1));
+      (Number(event.importance_score) || 0) * (1 + 0.15 * Math.max(0, verifiedCount(event) - 1));
     const hotEvents = computed(() =>
       [...events.value]
+        .filter(isTrusted)
         .map((event) => ({
           event,
           heat: heat(event),
-          // The publisher boost kept per row so the "按信号强度 × 独立发布方"
+          // The verified-publisher boost kept per row so the "按信号强度 × 可信发布方"
           // claim is verifiable in the tooltip instead of invisible in the number.
-          boost: 1 + 0.15 * Math.max(0, (Number(event.source_count) || 1) - 1),
+          boost: 1 + 0.15 * Math.max(0, verifiedCount(event) - 1),
         }))
         .sort(
           (a, b) =>
             b.heat - a.heat ||
-            (Number(b.event.source_count) || 1) - (Number(a.event.source_count) || 1) ||
+            verifiedCount(b.event) - verifiedCount(a.event) ||
             (Number(b.event.importance_score) || 0) - (Number(a.event.importance_score) || 0) ||
             String(b.event.last_seen).localeCompare(String(a.event.last_seen))
         )
         .slice(0, 5)
+    );
+
+    // Everything below the trust gate is still visible as a lead, never as a
+    // headline. The list is capped; the count is honest about the whole window.
+    const unverifiedEvents = computed(() =>
+      [...events.value]
+        .filter((event) => !isTrusted(event))
+        .map((event) => ({ event, heat: heat(event) }))
+        .sort(
+          (a, b) =>
+            b.heat - a.heat ||
+            String(b.event.last_seen).localeCompare(String(a.event.last_seen))
+        )
+        .slice(0, 8)
+    );
+    const unverifiedTotal = computed(
+      () => events.value.filter((event) => !isTrusted(event)).length
     );
 
     // Feed rows read like a digest: time and publisher domain carry the scan,
@@ -594,6 +648,16 @@ const app = createApp({
     const evalCrossInfo = computed(() => evalCrossRun.value?.info || {});
     const evalCrossMetrics = computed(() => evalCrossRun.value?.metrics || {});
     const evalCoverage = computed(() => evalReport.value?.vector_coverage || [0, 0, 0]);
+    // Provenance tiering is a deterministic rule set, so its eval numbers read as a
+    // rule-vs-annotation agreement check. Same tier order as the timeline's filter row.
+    const evalEvidence = computed(() => evalReport.value?.evidence || null);
+    const evalEvidenceRows = computed(() => {
+      const matrix = evalEvidence.value?.confusion || {};
+      return TIER_ORDER.filter((name) => matrix[name]).map((expected) => ({
+        expected,
+        cells: TIER_ORDER.map((predicted) => (matrix[expected] || {})[predicted] || 0),
+      }));
+    });
     const fmt = (value, digits = 3) => (typeof value === "number" && Number.isFinite(value) ? value.toFixed(digits) : "-");
     const isProdThreshold = (value, production) =>
       typeof value === "number" && typeof production === "number" && Math.abs(value - production) < 1e-9;
@@ -628,6 +692,9 @@ const app = createApp({
     watch(category, () => {
       if (!suppressFilterWatch) loadEvents();
     });
+    watch(tier, () => {
+      if (!suppressFilterWatch) loadEvents();
+    });
     watch(sortBy, () => {
       if (!suppressFilterWatch) loadEvents();
     });
@@ -642,13 +709,14 @@ const app = createApp({
       vueVersion: Vue.version,
       tab, busy, action, actionMessage, loadError, clock,
       authRequired, needToken, tokenInput, authMessage, saveToken, me, canWrite,
-      events, eventsTotal, libraryTotal, categoryFacets, loadingMore, live, loadMoreEvents, clearFilters, filtering,
+      events, eventsTotal, libraryTotal, categoryFacets, tierFacets, loadingMore, live, loadMoreEvents, clearFilters, filtering,
       eventWindowMax: EVENT_WINDOW_MAX,
       articles, articleCap: ARTICLE_CAP, runs, unfinished, sourceHealth, healthSummary, briefs, brief,
       evaluation, evaluationError,
-      q, category, sortBy, selectedBrief, selectedRun,
+      q, category, tier, sortBy, selectedBrief, selectedRun,
       theme, themeLabel, themeIcon, cycleTheme,
-      dayLabel, heat, hotEvents, evTime, shortDomain, revealEvent, safeHref,
+      dayLabel, heat, hotEvents, unverifiedEvents, unverifiedTotal, evTime, shortDomain, revealEvent, safeHref,
+      tierLabel, tierClass, tierCount, isTrusted, verifiedCount, tierOrder: TIER_ORDER,
       loadAll, runOnce, resume, resetSource, loadBrief, decide,
       visibleEvents, groupedEvents, articlesByEvent, runsWithLlm, totals, pct,
       impLevel, blipClass,
@@ -656,7 +724,7 @@ const app = createApp({
       evalStats, evalConfig, evalFilter, filterRows, titleRows, semanticRows,
       evalProduction, evalProdInfo, evalProdMetrics,
       evalCrossRun, evalCrossInfo, evalCrossMetrics,
-      evalCoverage, fmt, isProdThreshold,
+      evalCoverage, evalEvidence, evalEvidenceRows, fmt, isProdThreshold,
     };
   },
 });

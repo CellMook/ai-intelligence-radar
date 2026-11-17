@@ -30,21 +30,16 @@ rss:
   # 源），以及同一批作者在开放网络上（Mastodon 标签 RSS、Bluesky 作者时间线）。
   # 曾经用过 AINews（news.smol.ai/rss.xml，716 期日报）：实测最后一期停在 2026-09-09，
   # 已停更两个多月，再挂上去只会喂历史噪声，故换成仍在日更的两家。
+  #
+  # 也曾经挂过 hachyderm.io 的 #AI / #LLM 标签时间线，已删除：标签时间线是公开的社交
+  # 转述流，谁都能发、没人对事实负责，正文经常只是「某站说……」或一条农场链接。它把
+  # 「有人提过」误当成「有人证实」，正是这次出处分级要修的问题。社交内容仍可通过
+  # Bluesky 作者时间线（bsky:）作为线索进入，但永远不计入可信印证。
   - id: rundown_ai
     name: The Rundown AI（AI 热点日报，含 X 上的热议）
     url: https://www.therundown.ai/feed
     max_items: 15
     category: general
-  - id: hachyderm_ai
-    name: Mastodon #AI（hachyderm）
-    url: https://hachyderm.io/tags/AI.rss
-    max_items: 25
-    category: community
-  - id: hachyderm_llm
-    name: Mastodon #LLM（hachyderm）
-    url: https://hachyderm.io/tags/LLM.rss
-    max_items: 25
-    category: community
   - id: tldr_ai
     name: TLDR AI 日报
     url: https://tldr.tech/api/rss/ai

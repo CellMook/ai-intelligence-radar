@@ -91,20 +91,27 @@ async def events(
     sort: Literal["importance", "recent"] = Query(default="importance"),
     q: str | None = Query(default=None, min_length=1, max_length=200),
     category: str | None = Query(default=None, max_length=80),
+    tier: Literal[
+        "trusted", "unverified", "primary", "authoritative", "social", "aggregator", "unknown"
+    ]
+    | None = Query(default=None),
 ):
     """Events for the dashboard: ranked by importance, or newest first for a timeline.
 
-    ``q`` and ``category`` filter server-side so search covers the whole table,
-    not just the loaded page. ``total`` is the filtered count (pagination runs
+    ``q``, ``category`` and ``tier`` filter server-side so search covers the whole
+    table, not just the loaded page. ``tier=trusted`` means official first-party or
+    authoritative media; ``tier=unverified`` is everything else (including events
+    stored before tiering existed). ``total`` is the filtered count (pagination runs
     over the filtered set) and ``library_total`` the unfiltered one.
     """
     page = _db()
-    items = page.list_events(limit=limit, sort=sort, offset=offset, q=q, category=category)
+    items = page.list_events(limit=limit, sort=sort, offset=offset, q=q, category=category, tier=tier)
     return {
         "items": items,
-        "total": page.count_events(q=q, category=category),
+        "total": page.count_events(q=q, category=category, tier=tier),
         "library_total": page.count_events(),
-        "categories": page.event_category_counts(q=q),
+        "categories": page.event_category_counts(q=q, tier=tier),
+        "tiers": page.event_tier_counts(q=q, category=category),
         "offset": offset,
         "limit": limit,
     }

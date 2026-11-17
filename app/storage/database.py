@@ -88,6 +88,10 @@ class Database:
                     payload TEXT NOT NULL
                 );
                 CREATE INDEX IF NOT EXISTS idx_events_last_seen ON events(last_seen);
+                -- Expression index: the dashboard's trusted/unverified filters run on
+                -- a JSON field, and a full scan would grow with the event library.
+                CREATE INDEX IF NOT EXISTS idx_events_evidence_tier
+                    ON events(json_extract(payload, '$.evidence_tier'));
 
                 CREATE TABLE IF NOT EXISTS runs (
                     run_id TEXT PRIMARY KEY,
@@ -247,6 +251,48 @@ class Database:
                     json.dumps(stats, ensure_ascii=False), json.dumps(errors, ensure_ascii=False),
                 ),
             )
+
+    def list_article_payloads(self) -> list[dict[str, Any]]:
+        """Every stored article payload, for offline backfills and audits."""
+        with self.connection() as conn:
+            rows = conn.execute("SELECT payload FROM articles").fetchall()
+        return [json.loads(row["payload"]) for row in rows]
+
+    def list_event_payloads(self) -> list[dict[str, Any]]:
+        """Every stored event payload, including events outside the link window."""
+        with self.connection() as conn:
+            rows = conn.execute("SELECT payload FROM events").fetchall()
+        return [json.loads(row["payload"]) for row in rows]
+
+    def update_article_payloads(self, payloads: list[dict[str, Any]]) -> int:
+        """Rewrite payloads in one transaction; columns that drive sorting stay untouched."""
+        if not payloads:
+            return 0
+        with self.connection() as conn:
+            conn.executemany(
+                "UPDATE articles SET payload = ? WHERE id = ?",
+                [(json.dumps(payload, ensure_ascii=False), payload["id"]) for payload in payloads],
+            )
+        return len(payloads)
+
+    def update_event_payloads(self, payloads: list[dict[str, Any]]) -> int:
+        """Rewrite event payloads plus the columns the dashboard sorts on."""
+        if not payloads:
+            return 0
+        with self.connection() as conn:
+            conn.executemany(
+                "UPDATE events SET payload = ?, importance_score = ?, source_count = ? WHERE id = ?",
+                [
+                    (
+                        json.dumps(payload, ensure_ascii=False),
+                        payload.get("importance_score", 0),
+                        payload.get("source_count", 0),
+                        payload["id"],
+                    )
+                    for payload in payloads
+                ],
+            )
+        return len(payloads)
 
     def update_run_stats(self, run_id: str, stats: dict[str, Any], errors: list[dict[str, str]]) -> None:
         with self.connection() as conn:
@@ -740,7 +786,7 @@ class Database:
             return conn.execute("SELECT COUNT(*) FROM articles").fetchone()[0]
 
     @staticmethod
-    def _event_filters(q: str | None, category: str | None) -> tuple[str, list[Any]]:
+    def _event_filters(q: str | None, category: str | None, tier: str | None = None) -> tuple[str, list[Any]]:
         """SQL WHERE clause for dashboard event search (payload JSON vs. free text).
 
         The dashboard used to filter only the loaded page, so a query silently
@@ -748,12 +794,26 @@ class Database:
         complete and the reported totals honest. LIKE wildcards in user text are
         escaped: ``%`` typed into the search box must match a percent sign, not
         everything.
+
+        ``tier`` accepts an exact tier or one of two aliases: ``trusted``
+        (primary + authoritative) and ``unverified`` (everything else). Events
+        stored before tiering existed have no field and are unverified, which is
+        the conservative reading.
         """
         where: list[str] = []
         params: list[Any] = []
         if category:
             where.append("json_extract(payload, '$.category') = ?")
             params.append(category)
+        if tier:
+            tier_expr = "json_extract(payload, '$.evidence_tier')"
+            if tier == "trusted":
+                where.append(f"{tier_expr} IN ('primary', 'authoritative')")
+            elif tier == "unverified":
+                where.append(f"COALESCE({tier_expr}, 'unknown') NOT IN ('primary', 'authoritative')")
+            else:
+                where.append(f"COALESCE({tier_expr}, 'unknown') = ?")
+                params.append(tier)
         if q:
             escaped = q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_").lower()
             where.append(
@@ -771,6 +831,7 @@ class Database:
         *,
         q: str | None = None,
         category: str | None = None,
+        tier: str | None = None,
     ) -> list[dict[str, Any]]:
         # The trailing id tie-break is not decoration: LIMIT/OFFSET windows only
         # page correctly when the order is total, and ties on score/date are common.
@@ -780,7 +841,7 @@ class Database:
         }
         if sort not in order:
             raise ValueError(f"unknown event sort: {sort!r}")
-        clause, params = self._event_filters(q, category)
+        clause, params = self._event_filters(q, category, tier)
         with self.connection() as conn:
             rows = conn.execute(
                 f"SELECT payload FROM events{clause} ORDER BY {order[sort]} LIMIT ? OFFSET ?",
@@ -788,13 +849,15 @@ class Database:
             ).fetchall()
         return [json.loads(row["payload"]) for row in rows]
 
-    def event_category_counts(self, *, q: str | None = None) -> list[dict[str, Any]]:
+    def event_category_counts(
+        self, *, q: str | None = None, tier: str | None = None
+    ) -> list[dict[str, Any]]:
         """Category facet for the dashboard chips: counts under the current
         search but ignoring the selected category, so the chip row keeps every
         category visible with honest whole-library counts (the client used to
         recount the loaded page, which collapsed the row once a filter ran).
         """
-        clause, params = self._event_filters(q, None)
+        clause, params = self._event_filters(q, None, tier)
         with self.connection() as conn:
             rows = conn.execute(
                 f"SELECT json_extract(payload, '$.category') AS name, COUNT(*) AS count "
@@ -803,8 +866,32 @@ class Database:
             ).fetchall()
         return [{"name": row["name"] or "未分类", "count": row["count"]} for row in rows]
 
-    def count_events(self, *, q: str | None = None, category: str | None = None) -> int:
-        clause, params = self._event_filters(q, category)
+    def event_tier_counts(
+        self, *, q: str | None = None, category: str | None = None
+    ) -> list[dict[str, Any]]:
+        """Tier facet: counts under the current search/category, ignoring the tier filter.
+
+        Pre-tiering payloads have no field; they are reported as ``unknown`` rather
+        than disappearing, so the chip row always adds up to the library total.
+        """
+        clause, params = self._event_filters(q, category, None)
+        with self.connection() as conn:
+            rows = conn.execute(
+                f"""SELECT CASE
+                        WHEN json_extract(payload, '$.evidence_tier')
+                             IN ('primary', 'authoritative', 'social', 'aggregator', 'unknown')
+                        THEN json_extract(payload, '$.evidence_tier')
+                        ELSE 'unknown'
+                    END AS name, COUNT(*) AS count
+                    FROM events{clause} GROUP BY name ORDER BY count DESC, name""",
+                params,
+            ).fetchall()
+        return [{"name": row["name"], "count": row["count"]} for row in rows]
+
+    def count_events(
+        self, *, q: str | None = None, category: str | None = None, tier: str | None = None
+    ) -> int:
+        clause, params = self._event_filters(q, category, tier)
         with self.connection() as conn:
             return conn.execute(f"SELECT COUNT(*) FROM events{clause}", params).fetchone()[0]
 

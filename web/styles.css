@@ -227,6 +227,10 @@ summary:hover { color: var(--body); }
 .chip.warn { border-color: rgba(217, 162, 75, 0.55); color: var(--caution); }
 .chip.cat { border-color: var(--line); }
 .chip.dim { border-color: var(--line); color: var(--muted); }
+/* provenance tiers: trusted tiers read as signal, social/aggregator stay quiet */
+.chip.tier-primary, .chip.tier-authoritative { border-color: rgba(88, 201, 163, 0.5); color: var(--signal); }
+.chip.tier-social { border-color: rgba(217, 162, 75, 0.55); color: var(--caution); }
+.chip.tier-aggregator, .chip.tier-unknown { border-color: var(--line); color: var(--muted); }
 .day-chip, .chip.mono { font-family: var(--mono); }
 
 /* importance as a 5-segment signal meter: instrument, not precision */
@@ -279,6 +283,22 @@ summary:hover { color: var(--body); }
 }
 .hot-score i { font-style: normal; display: block; font-size: 10px; color: var(--muted); letter-spacing: 0.08em; }
 
+/* 未证实线索: collapsed by default, deliberately quieter than the hot list */
+.leads {
+  background: transparent; border: 1px dashed var(--line-strong); border-radius: var(--radius);
+  padding: 10px 16px; margin: -6px 0 18px;
+}
+.leads summary { font-size: 12.5px; }
+.leads ul { list-style: none; margin: 10px 0 0; padding: 0; }
+.leads li {
+  display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap;
+  padding: 5px 0; border-top: 1px solid var(--line); font-size: 13px;
+}
+.leads li:first-child { border-top: 0; }
+.leads a { color: var(--body); }
+.leads a:hover { color: var(--signal); }
+.leads .muted { font-family: var(--mono); font-size: 11.5px; }
+
 .bar { height: 5px; background: var(--line); border-radius: 999px; overflow: hidden; }
 .bar i { display: block; height: 100%; background: var(--signal); }
 
@@ -304,6 +324,8 @@ table.grid th, table.grid td { text-align: left; padding: 8px 8px; border-bottom
 table.grid th { color: var(--muted); font-weight: 500; font-size: 11.5px; letter-spacing: 0.06em; }
 table.grid tbody tr:hover { background: var(--row-hover); }
 table.grid tr.sel { box-shadow: inset 2px 0 0 var(--signal); }
+/* Confusion matrix: only the agreeing diagonal is worth colouring. */
+table.grid td.diag { color: var(--signal); font-weight: 600; }
 table.grid td.wide, table.grid th.wide { width: 22%; min-width: 120px; }
 table.grid td.err { color: var(--muted); font-size: 12px; max-width: 240px; overflow-wrap: anywhere; }
 .detail { margin-top: 18px; }
