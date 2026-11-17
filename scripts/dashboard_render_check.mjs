@@ -164,9 +164,17 @@ const clickChip = (label) =>
 $$(".sortseg button").find((button) => button.textContent.trim() === "按重要性").click();
 await settle(300);
 ok("sort switch changes order", text(".event h3") !== firstBefore, `${firstBefore.slice(0, 18)} → ${text(".event h3").slice(0, 18)}`);
-const catChip = $$(".catrow .fchip")[1];
-const catName = catChip.textContent.trim().split(/\s/)[0];
+// Pick a chip that must actually narrow the list: a facet whose count is below the
+// number of events currently rendered. (The biggest category can exceed the page
+// size — 203 research events vs a 200-row page — and then clicking it changes
+// nothing, which is a property of the data, not a bug in the filter.)
 const beforeChipCount = $$(".event").length;
+const facetCount = (chip) => Number((chip.textContent.trim().match(/(\d+)\s*$/) || [])[1] || 0);
+const catChip =
+  $$(".catrow .fchip")
+    .filter((chip) => !chip.textContent.trim().startsWith("全部分类"))
+    .find((chip) => facetCount(chip) > 0 && facetCount(chip) < beforeChipCount) ?? $$(".catrow .fchip")[1];
+const catName = catChip.textContent.trim().split(/\s/)[0];
 catChip.click();
 await settle(300);
 ok(
@@ -262,7 +270,30 @@ if (reportHasCrossRun) {
 await clickTab("运维");
 const statusChips = $$(".chip").filter((chip) => /^(backoff|due|healthy|degraded)/.test(chip.textContent.trim()));
 ok("source health statuses rendered", statusChips.length >= 12, `${statusChips.length} 个信源状态`);
-ok("backoff or due visible", statusChips.some((chip) => /backoff|due/.test(chip.textContent)));
+// The backoff/due chip only exists while some source is actually backing off, so
+// asserting it unconditionally made the check depend on recent failures. Probe the
+// API and assert the branch that applies (the chip path is pinned by the API test).
+let healthSummary = null;
+try {
+  const auth = token ? { authorization: `Bearer ${token}` } : {};
+  const health = await (await fetch(new URL("/api/v1/sources/health", base), { headers: auth })).json();
+  healthSummary = health?.summary || null;
+} catch {
+  /* DOM checks below still run */
+}
+if (healthSummary && (healthSummary.backoff > 0 || healthSummary.due > 0)) {
+  ok(
+    "backoff or due chip visible",
+    statusChips.some((chip) => /backoff|due/.test(chip.textContent)),
+    `API backoff=${healthSummary.backoff} due=${healthSummary.due}`
+  );
+} else {
+  ok(
+    "backoff explanation rendered",
+    window.document.body.textContent.includes("个信源已退避"),
+    `API backoff=${healthSummary?.backoff ?? "?"} due=${healthSummary?.due ?? "?"}`
+  );
+}
 ok("run history table populated", text("table.grid").includes("run") || $$("table.grid tbody tr").length > 0, `${$$("table.grid tbody tr").length} 行`);
 
 // `:disabled="action"` with action === "" is true for boolean attributes, which silently
