@@ -17,6 +17,13 @@ import httpx
 from app.config import get_settings
 
 
+def fetch_proxy_configured() -> bool:
+    """True when source traffic is routed through a proxy: hostname resolution
+    then happens at the proxy exit, so local DNS results prove nothing (see
+    app/security.py)."""
+    return bool((get_settings().fetch_proxy or "").strip())
+
+
 def source_client_kwargs(*, timeout: float, follow_redirects: bool = False) -> dict:
     kwargs: dict = {"timeout": timeout, "follow_redirects": follow_redirects}
     proxy = (get_settings().fetch_proxy or "").strip()

@@ -11,7 +11,7 @@ from app.domains import registrable_domain_from_url
 from app.models import Article
 from app.security import UnsafeURL, ensure_public_http_url
 from app.sources.base import BaseSource
-from app.sources.client import source_client
+from app.sources.client import fetch_proxy_configured, source_client
 from app.sources.limiter import HostRateLimiter, get_host_limiter
 
 REDIRECT_STATUSES = frozenset({301, 302, 303, 307, 308})
@@ -114,7 +114,8 @@ class RSSSource(BaseSource):
         start_url = url
         for _ in range(self.max_redirects + 1):
             if self.ssrf_guard:
-                await ensure_public_http_url(url)
+                # With a proxy the exit resolves the name; only literal IP hosts stay checked locally.
+                await ensure_public_http_url(url, resolve_dns=not fetch_proxy_configured())
             host = (urlparse(url).hostname or "").lower()
             await self.limiter.acquire(host, self.host_min_interval)
             response = await client.get(

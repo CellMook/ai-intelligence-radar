@@ -215,7 +215,8 @@ async def collect_node(state: RadarState) -> dict[str, Any]:
         feed_url = getattr(source, "url", None)
         if settings.ssrf_guard and feed_url:
             try:
-                await ensure_public_http_url(feed_url)
+                # Proxy set => hostname resolution belongs to the proxy exit.
+                await ensure_public_http_url(feed_url, resolve_dns=not (settings.fetch_proxy or "").strip())
             except ValueError as exc:
                 return source, [], f"unsafe_feed_url: {exc}", 0.0
         async with semaphore:

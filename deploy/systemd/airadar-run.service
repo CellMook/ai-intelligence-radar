@@ -8,8 +8,10 @@ Group=radar
 WorkingDirectory=/opt/ai-intelligence-radar
 EnvironmentFile=/opt/ai-intelligence-radar/.env
 ExecStart=/opt/ai-intelligence-radar/.venv/bin/airadar run
-# A run with local inference can take several minutes; the default 90s would kill it.
-TimeoutStartSec=3600
+# A run with local inference can take a long time when many fresh articles need
+# analysis (backlog after an outage can exceed an hour); the default 90s would
+# kill it mid-run.
+TimeoutStartSec=7200
 
 NoNewPrivileges=true
 PrivateTmp=true

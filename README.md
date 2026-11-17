@@ -186,8 +186,9 @@ FETCH_PROXY=socks5://127.0.0.1:1080   # SOCKS5
 
 - **只管信源**。`LLM_BASE_URL` / `EMBEDDING_BASE_URL`（通常是本机 Ollama/vLLM）从不走代理——把 localhost 绕出境只会坏掉模型调用；这条不变量有静态测试守着。
 - **分流规则归代理客户端**。哪些域名直连、哪些走代理，由代理客户端自己的规则模式决定；radar 只负责把信源流量交给本地端口。不建议在 radar 里再做一套 per-source 代理开关，两层的开关叠起来排查更困难。
-- **SSRF 守卫仍然生效，但语义变了一点**：字面私有地址与每一跳重定向照旧拒绝（含代理启用时），可目标域名的 DNS 是在代理出口解析的，本地解析结果与出口解析结果可能不一致。因此信源列表（`configs/sources.yaml`）保持只放可信信源；守卫防的是恶意 feed 把流水线引向内网，不是防代理本身。
+- **SSRF 守卫仍然生效，但代理下语义不同**：字面私有 IP（含每一跳重定向后的字面 IP）照旧拒绝；启用 `FETCH_PROXY` 后**域名不再本地解析**——连接在代理出口解析拨号，本地解析既无意义还可能被 DNS 污染误杀（实测：某网络对 `reddit.com` 返回伪造 IPv6 `2001::1`，直连模式据此拦截是正确的，代理模式再据此拦截就是 bug）。因此信源列表（`configs/sources.yaml`）保持只放可信信源；守卫防的是恶意 feed 把流水线引向内网，域名侧的分流最终由代理客户端规则把关。
 - **健康/退避照常工作**：代理不通时的失败同样进入 `SOURCE_BACKOFF_*` 计数，代理恢复后用 `airadar sources --reset <id>` 立即重试。
+- **实测过的两条替代路**（2026-11，境外出口 IP）：Reddit 的 JSON API（内置 `reddit:` 信源）对这类出口普遍 403（任何 UA 都一样），但 RSS 端点 `https://www.reddit.com/r/<sub>/hot.rss` 通常 200——把社区改写成 `rss:` 条目即可（本仓库默认配置已因此关闭 `reddit:` 并用 RSS 跟踪）；Google Research 的 blogspot 旧 feed 重定向到 Feedburner，部分出口不可达，直接用官方 feed `https://research.google/blog/rss/` 更稳（旧地址保留为 fallback）。
 - **是否访问境外网络、用什么工具，请按你所在地的法律法规自行判断与选择**。本项目的代码与仓库不包含任何代理工具、节点或配置。
 
 ## 5. Run once

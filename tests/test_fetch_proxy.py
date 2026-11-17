@@ -13,7 +13,8 @@ import httpx
 import pytest
 
 from app.config import get_settings
-from app.sources.client import source_client, source_client_kwargs
+from app.security import UnsafeURL, ensure_public_http_url
+from app.sources.client import fetch_proxy_configured, source_client, source_client_kwargs
 from app.sources.hackernews import HackerNewsSource
 
 
@@ -82,3 +83,44 @@ def test_only_source_traffic_can_be_proxied():
         if "sources" in path.parts:
             continue
         assert "source_client" not in path.read_text(encoding="utf-8"), f"{path} must not use source_client"
+
+
+# ------------------------------------------------------- SSRF guard vs proxy ---
+
+
+async def test_proxy_mode_never_resolves_hostnames_locally(clean_env):
+    """Poisoned local DNS (reddit.com -> fake 2001::1 on some networks) must not
+    block feeds the proxy exits reach fine: with a proxy, hostname resolution is
+    the exit's job, and local DNS proves nothing."""
+    clean_env.setenv("FETCH_PROXY", "http://127.0.0.1:7890")
+    get_settings.cache_clear()
+    assert fetch_proxy_configured()
+    # localhost resolves to a non-public address locally — through a proxy the exit decides.
+    await ensure_public_http_url("http://localhost/feed.xml", resolve_dns=False)
+
+
+async def test_guard_resolves_hostnames_without_a_proxy(clean_env):
+    """Direct mode keeps the full check: a hostname resolving to a private
+    address is rejected before any request (DNS-rebinding pivot guard)."""
+    assert not fetch_proxy_configured()
+    with pytest.raises(UnsafeURL, match="non-public"):
+        await ensure_public_http_url("http://localhost/feed.xml")
+
+
+async def test_literal_private_ip_hosts_stay_rejected_with_a_proxy(clean_env):
+    """A proxy changes *where names resolve*, not the rule that literal private
+    addresses are never fetch targets."""
+    clean_env.setenv("FETCH_PROXY", "http://127.0.0.1:7890")
+    get_settings.cache_clear()
+    for url in ("http://10.8.0.5/feed", "http://127.0.0.1:8080/x", "http://[::1]/feed"):
+        with pytest.raises(UnsafeURL, match="non-public"):
+            await ensure_public_http_url(url, resolve_dns=False)
+
+
+async def test_proxy_mode_still_enforces_scheme_and_host(clean_env):
+    clean_env.setenv("FETCH_PROXY", "http://127.0.0.1:7890")
+    get_settings.cache_clear()
+    with pytest.raises(UnsafeURL, match="scheme not allowed"):
+        await ensure_public_http_url("file:///etc/passwd", resolve_dns=False)
+    with pytest.raises(UnsafeURL, match="no host"):
+        await ensure_public_http_url("http:///feed", resolve_dns=False)

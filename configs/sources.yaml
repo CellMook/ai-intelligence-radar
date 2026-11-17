@@ -7,8 +7,23 @@ rss:
     category: models_and_tools
   - id: google_research
     name: Google Research
-    url: https://blog.research.google/feeds/posts/default?alt=rss
+    url: https://research.google/blog/rss/
+    # The old blogspot feed now redirects through Feedburner, which is unreachable
+    # from this deployment's proxy exit; kept as fallback in case it recovers.
+    fallback_urls:
+      - https://blog.research.google/feeds/posts/default?alt=rss
     category: research
+  # Reddit's JSON API (the built-in reddit source) answers 403 from this proxy's
+  # exit IP with every user agent, but the RSS endpoints answer 200, so the two
+  # communities are tracked through RSS here (the reddit: source below is off).
+  - id: reddit_localllama
+    name: Reddit r/LocalLLaMA
+    url: https://www.reddit.com/r/LocalLLaMA/hot.rss?limit=15
+    category: models_and_tools
+  - id: reddit_langchain
+    name: Reddit r/LangChain
+    url: https://www.reddit.com/r/LangChain/hot.rss?limit=15
+    category: general
 
 hackernews:
   enabled: true
@@ -30,8 +45,10 @@ github:
 
 # Public subreddit listings. Reddit blocks some datacenter IPs; the run then just
 # records an isolation error instead of failing.
+# This host's proxy exit gets 403 on Reddit's JSON API, so the communities moved
+# to the RSS endpoints above; flip back to true if the exit IP is unblocked.
 reddit:
-  enabled: true
+  enabled: false
   subreddits:
     - LocalLLaMA
     - LangChain
