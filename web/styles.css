@@ -124,6 +124,8 @@ input::placeholder { color: var(--placeholder); }
 /* ---------- banners & alerts ---------- */
 .banner, .alert { border-radius: var(--radius); padding: 10px 14px; margin: 12px 0; border: 1px solid var(--line); background: var(--panel); }
 .banner.error { border-color: rgba(226, 104, 95, 0.55); color: var(--alert); }
+/* Freshness row: informational while inside the threshold, red (`.error`) when not. */
+.banner.fresh { color: var(--muted); }
 .banner.auth { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; color: var(--body); }
 .banner.auth input { min-width: 280px; }
 .alerts .alert { margin: 8px 0; }

@@ -13,16 +13,26 @@ rss:
     fallback_urls:
       - https://blog.research.google/feeds/posts/default?alt=rss
     category: research
-  # Reddit's JSON API (the built-in reddit source) answers 403 from this proxy's
-  # exit IP with every user agent, but the RSS endpoints answer 200, so the two
-  # communities are tracked through RSS here (the reddit: source below is off).
+  # Reddit：早先实测是「JSON API 403、RSS 200」，所以这两个社区走 RSS（下面的 reddit: 源关闭）。
+  # 2026-11-18 复测：直连在网络层就失败；代理出口对 hot.rss 返回 404、对 new.rss / top.rss
+  # 返回 429（同一 URL 在 404 与 429 之间跳），old.reddit 的 .rss 302 到登录墙
+  # （?reason=lor2），redlib 系镜像 403/429 或只回「Verifying your browser…」验证页（0 条）。
+  # 结论：本出口目前没有免凭证可用的 reddit 通道。这里仍改成规范路径、把旧写法留作备用，
+  # 这样配额或政策一恢复就能自己活过来；但今天要如实承认它们一条都取不到。它们的文章全是
+  # `social`，永不计入可信印证，可信层不依赖它们；长期失败就删信源并 `airadar retire`。
   - id: reddit_localllama
     name: Reddit r/LocalLLaMA
-    url: https://www.reddit.com/r/LocalLLaMA/hot.rss?limit=15
+    url: https://www.reddit.com/r/LocalLLaMA/.rss
+    fallback_urls:
+      - https://www.reddit.com/r/LocalLLaMA/hot.rss?limit=15
+    max_items: 15
     category: models_and_tools
   - id: reddit_langchain
     name: Reddit r/LangChain
-    url: https://www.reddit.com/r/LangChain/hot.rss?limit=15
+    url: https://www.reddit.com/r/LangChain/.rss
+    fallback_urls:
+      - https://www.reddit.com/r/LangChain/hot.rss?limit=15
+    max_items: 15
     category: general
   # X/Twitter 热点的免费替代通道。实测（2026-11，经本部署代理出口）：官方 X 没有免费
   # 读取接口（免费档只能写），Nitter 系镜像全部 451/403 或反机器人验证，Bluesky 的搜索

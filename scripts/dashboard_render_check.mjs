@@ -82,6 +82,30 @@ ok("alert strip consistent with unfinished runs", $$(".alerts .alert").length <=
   const stamp = window.document.querySelector("#app")?.getAttribute("data-build");
   ok("served page and script share one build stamp", !!build && stamp === build[1], `${stamp} vs ${build?.[1]}`);
 }
+{
+  // Freshness watchdog. Asserted against the API's own verdict rather than against
+  // a hard-coded age, so the check is correct whether the library is fresh or not.
+  const health = await (await fetch(new URL("/api/v1/health", base))).json();
+  const expected = health?.freshness || null;
+  const banner = $$(".banner").find(
+    (el) => el.textContent.includes("数据新鲜度") || el.textContent.includes("数据可能已过期")
+  );
+  ok(
+    "freshness row rendered",
+    !!expected && !!banner,
+    expected ? `${expected.state} · age ${expected.age_hours}h / 阈值 ${expected.max_age_hours}h` : "API 没有 freshness"
+  );
+  if (expected && banner) {
+    ok(
+      "freshness row styling follows the stale verdict",
+      banner.classList.contains(expected.stale ? "error" : "fresh"),
+      `${banner.className} vs stale=${expected.stale}`
+    );
+    ok("freshness row quotes the server message", banner.textContent.includes(expected.message.slice(0, 24)));
+    const shown = Number((banner.getAttribute("title") || "").match(/阈值 ([\d.]+) 小时/)?.[1]);
+    ok("freshness threshold in the tooltip is the server's", shown === Number(expected.max_age_hours), `${shown} vs ${expected.max_age_hours}`);
+  }
+}
 ok("events rendered", $$(".event").length > 0, `${$$(".event").length} 个事件卡`);
 ok("timeline grouped by day", $$(".daygroup").length > 0, `${$$(".daygroup").length} 天`);
 ok(

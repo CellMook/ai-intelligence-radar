@@ -82,7 +82,27 @@ def test_post_url_id_and_timestamp_are_derived():
     assert article.publisher_domain == "bsky.app"
     assert article.title == "A new open weights model beats the frontier on code."  # first line
     assert article.published_at is not None and article.published_at.year == 2026
+    # Identity is the post, not the configured account: re-fetching under any
+    # account name updates the same row instead of duplicating it.
     assert len(article.id) == 20 and article.id == parse_author_feed(AUTHOR_FEED, "x")[0].id
+
+
+def test_source_id_stays_the_configured_timeline_when_the_author_differs():
+    """getAuthorFeed does hand back posts whose ``author.handle`` is someone else.
+
+    Deriving the source id from the author invents source ids the config never
+    defined — it happened live: ``bsky:fry69.dev`` and ``bsky:timkellogg.me``
+    appeared under another account's feed, and each then read as a *retired*
+    source to `airadar retire` and split the per-source health counters. The real
+    author stays visible in the URL, source_name and metadata.
+    """
+    articles = parse_author_feed(AUTHOR_FEED, "simonwillison.net")
+    assert {article.source_id for article in articles} == {"bsky:simonwillison.net"}
+    foreign = articles[1]
+    assert foreign.metadata["account"] == "someone.bsky.social"
+    assert foreign.metadata["feed_account"] == "simonwillison.net"
+    assert foreign.source_name == "Bluesky · Someone"
+    assert foreign.url == "https://bsky.app/profile/someone.bsky.social/post/3low"
 
 
 def test_min_likes_drops_low_engagement_chatter():

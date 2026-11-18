@@ -8,6 +8,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 from app.config import get_settings
+from app.freshness import data_freshness
 from app.graph.runner import ApprovalRequired, RunNotFound, continue_run, start_run
 from app.sources.health import health_report
 from app.storage.database import Database
@@ -39,7 +40,16 @@ async def health():
     settings = get_settings()
     auth_required = bool(settings.api_token) or bool(load_api_users())
     try:
-        return {"status": "ok", "auth_required": auth_required, **_db().health()}
+        database = _db()
+        # `freshness` belongs here rather than in a dedicated endpoint: it is the
+        # answer to "is this dashboard alive or just showing yesterday?", and the
+        # dashboard already calls health before anything needs a token.
+        return {
+            "status": "ok",
+            "auth_required": auth_required,
+            **database.health(),
+            "freshness": data_freshness(database, max_age_hours=settings.data_freshness_hours),
+        }
     except Exception as exc:
         raise HTTPException(status_code=503, detail=f"Database unavailable: {exc}") from exc
 

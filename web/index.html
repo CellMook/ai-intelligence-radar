@@ -37,7 +37,7 @@
         window.__radarBootError = show;
       })();
     </script>
-    <div id="app" v-cloak data-build="2026-11-18.1">
+    <div id="app" v-cloak data-build="2026-11-18.2">
       <header class="topbar">
         <div class="brand">
           <span class="logo">📡</span>
@@ -65,6 +65,19 @@
       </header>
 
       <div v-if="loadError" class="banner error">加载失败：{{ loadError }}</div>
+
+      <!-- Freshness watchdog. A stale library is indistinguishable from a quiet
+           news cycle on every other panel, and a timer whose service cannot exec
+           failed silently for four days here — so the age of the newest successful
+           run is stated on every tab, and out-of-bounds becomes a red banner. -->
+      <div
+        v-if="freshness"
+        class="banner"
+        :class="freshness.stale ? 'error' : 'fresh'"
+        :title="'最近一次成功完成的运行：' + (freshness.last_finished_at || '无') + '（UTC）；阈值 ' + freshness.max_age_hours + ' 小时'"
+      >
+        <strong>{{ freshness.stale ? '数据可能已过期：' : '数据新鲜度：' }}</strong><span>{{ freshness.message }}</span><span v-if="freshness.last_run_errors" class="muted">（那次运行有 {{ freshness.last_run_errors }} 条信源错误）</span>
+      </div>
 
       <!-- Token box: shown when the API reports auth_required or answers 401. -->
       <div v-if="needToken || authRequired" class="banner auth">

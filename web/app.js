@@ -17,7 +17,7 @@ const ARTICLE_CAP = 500;  // matches the /articles API cap; at the cap we say so
 // them in sync). If the browser mixes an old app.js with a new page — the
 // heuristic-cache bug that once blanked the dashboard — the mismatch is shown
 // instead of rendering half-blind.
-const BUILD = "2026-11-18.1";
+const BUILD = "2026-11-18.2";
 
 /** Thrown when the API asks for a token; the dashboard reacts with a token input. */
 class UnauthorizedError extends Error {}
@@ -116,6 +116,7 @@ const app = createApp({
     const unfinished = ref([]);
     const sourceHealth = ref([]);
     const healthSummary = ref({ healthy: 0, degraded: 0, backoff: 0, due: 0, sources: 0 });
+    const freshness = ref(null);  // GET /health → how old the newest successful run is
     const briefs = ref([]);
     const brief = ref(null);
     const evaluation = ref(null);
@@ -181,7 +182,7 @@ const app = createApp({
       try {
         const keepWindow = Math.min(EVENT_WINDOW_MAX, Math.max(EVENT_PAGE, events.value.length));
         const epoch = ++eventEpoch;
-        const [eventPage, articlePage, runPage, unfinishedPage, sourcePage, briefIndex] = await Promise.all([
+        const [eventPage, articlePage, runPage, unfinishedPage, sourcePage, briefIndex, healthPage] = await Promise.all([
           // Reload keeps the expanded window (加载更多), so an SSE refresh does not
           // collapse the timeline the operator was already reading.
           getJson(eventQuery(keepWindow)),
@@ -190,6 +191,9 @@ const app = createApp({
           getJson(`${api}/runs/unfinished`),
           getJson(`${api}/sources/health`),
           getJson(`${api}/briefs?limit=30`),
+          // Public endpoint, and the only place the freshness verdict lives: the
+          // server owns the threshold, the dashboard only renders the answer.
+          getJson(`${api}/health`),
         ]);
         if (epoch === eventEpoch) applyEventPage(eventPage);
         articles.value = articlePage.items || [];
@@ -197,6 +201,7 @@ const app = createApp({
         unfinished.value = Array.isArray(unfinishedPage) ? unfinishedPage : unfinishedPage.items || [];
         sourceHealth.value = sourcePage.items || [];
         healthSummary.value = sourcePage.summary || healthSummary.value;
+        freshness.value = healthPage && healthPage.freshness ? healthPage.freshness : null;
         briefs.value = briefIndex.items || [];
         if (!selectedBrief.value && briefs.value.length) selectedBrief.value = briefs.value[0].brief_date;
         if (!selectedRun.value && runs.value.length) selectedRun.value = runs.value[0].run_id;
@@ -711,7 +716,7 @@ const app = createApp({
       authRequired, needToken, tokenInput, authMessage, saveToken, me, canWrite,
       events, eventsTotal, libraryTotal, categoryFacets, tierFacets, loadingMore, live, loadMoreEvents, clearFilters, filtering,
       eventWindowMax: EVENT_WINDOW_MAX,
-      articles, articleCap: ARTICLE_CAP, runs, unfinished, sourceHealth, healthSummary, briefs, brief,
+      articles, articleCap: ARTICLE_CAP, runs, unfinished, sourceHealth, healthSummary, freshness, briefs, brief,
       evaluation, evaluationError,
       q, category, tier, sortBy, selectedBrief, selectedRun,
       theme, themeLabel, themeIcon, cycleTheme,

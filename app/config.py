@@ -59,6 +59,10 @@ class Settings(BaseSettings):
     brief_max_leads: int = 10
     brief_timezone: str = "UTC"
     schedule_interval_minutes: int = 360
+    # Freshness watchdog: the dashboard flags the library as stale once the newest
+    # successful run is older than this. Must sit above the schedule cadence (a
+    # scheduled interval plus a slow run is a normal gap, not an outage).
+    data_freshness_hours: float = 8.0
     # Machine-readable output of scripts/evaluate.py, shown by the dashboard's 评测 tab.
     eval_report_path: str = "eval/report.md.json"
 

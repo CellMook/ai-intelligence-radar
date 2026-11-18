@@ -93,7 +93,14 @@ def parse_author_feed(payload: Any, account: str, *, min_likes: int = 0) -> list
                 id=hashlib.sha256(f"bsky:{uri}".encode()).hexdigest()[:20],
                 title=text.splitlines()[0][:200],
                 url=url,
-                source_id=f"bsky:{author_handle}",
+                # The source identity is the configured timeline, not the post's
+                # author. getAuthorFeed does hand back posts whose `author.handle`
+                # is someone else (observed live: bsky:fry69.dev and
+                # bsky:timkellogg.me under swyx.io's feed), and an author-derived id
+                # invents source ids the config never defined — which then look like
+                # retired sources to `airadar retire` and split the health counters.
+                # The real author stays visible in source_name and metadata.
+                source_id=f"bsky:{account}",
                 source_name=f"Bluesky · {author.get('displayName') or author_handle}",
                 publisher_domain="bsky.app",
                 content=f"{text}\n\n{engagement}"[:12000],
@@ -102,6 +109,7 @@ def parse_author_feed(payload: Any, account: str, *, min_likes: int = 0) -> list
                 category="community",
                 metadata={
                     "account": author_handle,
+                    "feed_account": account,
                     "at_uri": uri,
                     **counts,
                 },

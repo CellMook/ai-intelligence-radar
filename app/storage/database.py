@@ -8,6 +8,29 @@ from pathlib import Path
 from typing import Any
 
 
+def parse_run_time(value: Any) -> datetime | None:
+    """Parse a `runs.started_at` / `runs.finished_at` value into an aware datetime.
+
+    The two columns are written by different code paths and shaped differently:
+    `started_at` is ISO-8601 with an offset, while `finished_at` comes from SQLite's
+    `datetime('now')` and is naive **UTC**. String ordering across those shapes is
+    not chronological (`T` sorts after a space), so anything that needs the newest
+    run has to parse first.
+    """
+    if value is None:
+        return None
+    text = str(value).strip()
+    if not text:
+        return None
+    if text.endswith("Z"):
+        text = text[:-1] + "+00:00"
+    try:
+        parsed = datetime.fromisoformat(text)
+    except ValueError:
+        return None
+    return parsed.replace(tzinfo=UTC) if parsed.tzinfo is None else parsed
+
+
 def _ensure_sqlite_vec(conn: sqlite3.Connection) -> bool:
     """Load sqlite-vec on this connection, or report that the JSON fallback is needed.
 
@@ -181,6 +204,29 @@ class Database:
                 (limit,),
             ).fetchall()
         return [{**dict(row), "stats": json.loads(row["stats"] or "{}")} for row in rows]
+
+    def get_latest_finished_run(self) -> dict[str, Any] | None:
+        """Newest run that finished with data (the freshness watchdog's anchor).
+
+        `completed_with_errors` counts: feeds can fail while the run still
+        delivers. Chosen after parsing rather than with `ORDER BY` — see `parse_run_time`.
+        """
+        with self.connection() as conn:
+            rows = conn.execute(
+                """SELECT run_id, started_at, finished_at, status,
+                          CASE WHEN json_valid(errors) THEN json_array_length(errors) ELSE 0 END AS error_count
+                   FROM runs WHERE finished_at IS NOT NULL AND status IN ('completed', 'completed_with_errors')"""
+            ).fetchall()
+        if not rows:
+            return None
+        best, best_time = None, None
+        for row in rows:
+            moment = parse_run_time(row["finished_at"])
+            if moment is None:
+                continue
+            if best_time is None or moment > best_time:
+                best, best_time = dict(row), moment
+        return best
 
     def patch_run(
         self,

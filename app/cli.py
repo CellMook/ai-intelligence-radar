@@ -16,6 +16,7 @@ from app.evidence import (
     load_evidence_policy,
     summarize_event,
 )
+from app.freshness import data_freshness
 from app.graph.nodes import build_sources, load_source_config, rebuild_event
 from app.graph.runner import ApprovalRequired, RunNotFound, continue_run, inspect_run, start_run
 from app.models import Article, Event
@@ -200,6 +201,11 @@ def sources_command(reset_source: str | None = None, reset_all: bool = False) ->
         backoff_seconds=settings.source_backoff_seconds,
         overrides=database.get_feed_overrides_map(),
     )
+    # Printed before the per-source table: a library that has not been refreshed at
+    # all is a bigger fact than any single feed being degraded, and it is the one
+    # answer an operator needs when the dashboard "hasn't changed".
+    freshness = data_freshness(database, max_age_hours=settings.data_freshness_hours)
+    print(f"{'⚠' if freshness['stale'] else '·'} 数据新鲜度：{freshness['message']}")
     if not report:
         print("还没有信源健康记录（先跑一次 airadar run）。")
         return
