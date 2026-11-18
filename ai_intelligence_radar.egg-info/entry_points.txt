@@ -1,2 +1,0 @@
-[console_scripts]
-airadar = app.cli:main
