@@ -1,0 +1,95 @@
+name: CI
+
+# What this checks: the Python suite (299 tests) and the linter, on both supported
+# Python versions. The suite is hermetic by construction (tests/conftest.py turns
+# off .env loading and disables the LLM/embedding/proxy settings), so it needs no
+# model endpoint and no outbound network — which is what makes it runnable here.
+#
+# Deliberately NOT here: scripts/dashboard_render_check.mjs, the jsdom render check.
+# It needs a running airadar serve plus a populated database, so it stays a
+# local/dev-time check; the pytest suite covers the same endpoints instead.
+
+on:
+  # push is limited to main on purpose: without it a branch that has an open PR
+  # runs the suite twice per push (once for the push event, once for the PR).
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: lint (ruff)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Install
+        run: python -m pip install --upgrade pip && python -m pip install -e ".[dev]"
+
+      - name: ruff
+        run: ruff check app/ scripts/ tests/
+
+  test:
+    name: test (py${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # 3.11 is the floor from requires-python; 3.12 is what this deployment runs.
+        python-version: ["3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      # One test executes the dashboard's markdown renderer with node to prove
+      # hostile input stays escaped. Without node it skips, so a green run would
+      # quietly stop measuring that. 22 matches this deployment's node (v22.18.0);
+      # node 20 is past end-of-life and no longer installable here.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+
+      - name: Install
+        run: python -m pip install --upgrade pip && python -m pip install -e ".[dev]"
+
+      - name: pytest
+        run: |
+          set -o pipefail
+          pytest -q -rs | tee pytest-summary.log
+
+      # A skip is not a pass. This suite skips only when node or the sqlite-vec
+      # extension is missing — CI installs both, so any skip means the runner
+      # drifted away from what the README claims is covered. Fix the runner, not
+      # this assertion.
+      - name: No test may skip in CI
+        if: always()
+        run: |
+          if [ ! -f pytest-summary.log ]; then
+            echo "::error::pytest 没有产出日志（上一步未执行完），无法判断是否有跳过"
+            exit 1
+          fi
+          if grep -q '^SKIPPED' pytest-summary.log; then
+            echo "::error::有测试被跳过：node / sqlite-vec 应当可用，否则这些断言没有被测量"
+            grep '^SKIPPED' pytest-summary.log
+            exit 1
+          fi
+          echo "无跳过：所有断言均实际执行"

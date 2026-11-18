@@ -1,5 +1,8 @@
 [build-system]
-requires = ["setuptools>=69", "wheel"]
+# setuptools>=77 for PEP 639 (`license = "MIT"` as an SPDX string). The old
+# `license = { text = "MIT" }` table is deprecated and builds using it stop being
+# supported after 2027-02-18 — this shows up as a warning on every CI install.
+requires = ["setuptools>=77", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -8,7 +11,7 @@ version = "0.1.0"
 description = "A local-first AI intelligence radar powered by LangGraph and an OpenAI-compatible Qwen endpoint."
 readme = "README.md"
 requires-python = ">=3.11"
-license = { text = "MIT" }
+license = "MIT"
 authors = [{ name = "AI Intelligence Radar Contributors" }]
 dependencies = [
   "langgraph>=0.2.0",
