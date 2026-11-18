@@ -11,10 +11,12 @@ from app.config import get_settings
 from app.evidence import (
     EventEvidence,
     classify_article,
+    event_importance_score,
     is_trusted,
     load_evidence_policy,
     summarize_event,
 )
+from app.graph.nodes import build_sources, load_source_config, rebuild_event
 from app.graph.runner import ApprovalRequired, RunNotFound, continue_run, inspect_run, start_run
 from app.models import Article, Event
 from app.publishers import load_publishers
@@ -264,7 +266,7 @@ def backfill_evidence(dry_run: bool = False) -> None:
             score = event.importance_score
         else:
             primary = max(members, key=lambda article: article.importance_score)
-            score = min(1.0, primary.importance_score * 0.8 + min(len(evidence.verified_owners), 4) * 0.05)
+            score = event_importance_score(primary.importance_score, len(evidence.verified_owners))
         event_tiers[evidence.tier] = event_tiers.get(evidence.tier, 0) + 1
         trusted += 1 if is_trusted(evidence.tier) else 0
         corroborated += 1 if len(evidence.verified_owners) >= 2 else 0
@@ -291,6 +293,100 @@ def backfill_evidence(dry_run: bool = False) -> None:
     print(f"已写入：文章 {changed_articles} 篇，事件 {changed_events} 个")
 
 
+def retire_sources(source_ids: list[str], *, dry_run: bool = False, force: bool = False) -> None:
+    """Delete library rows left behind by sources the config no longer defines.
+
+    Without ``--source`` this is a read-only audit: it lists what the library holds
+    that ``configs/sources.yaml`` no longer does. Deleting articles alone would
+    leave events claiming publishers that are gone, so every event that loses a
+    member is rebuilt from the members that remain, and an event whose members all
+    go is deleted together with its embeddings. Redirect overrides and failure
+    counters go too — a retired source must stop appearing on the dashboard.
+
+    Old runs are not rewritten: resuming a checkpoint from before the retirement
+    would store those articles again, so retire finishes a run first.
+    """
+    settings = get_settings()
+    database = Database(settings.database_url)
+    database.initialize()
+    config = load_source_config(settings.sources_path)
+    configured = {str(source.source_id) for source in build_sources(settings, config, [])}
+    stored = database.count_articles_by_source()
+
+    if not source_ids:
+        candidates = sorted((name for name in stored if name not in configured), key=lambda n: (-stored[n], n))
+        print(f"配置在用信源 {len(configured)} 个，库里 {len(stored)} 个 source id。")
+        if not candidates:
+            print("没有退役信源遗留的文章。")
+            return
+        print("配置里已不存在的信源（退役信源），其遗留文章：")
+        for name in candidates:
+            print(f"  {name:36} {stored[name]:>4} 篇")
+        print("确认后用 --source 逐个指定：airadar retire --source <id> --dry-run")
+        return
+
+    unknown = [name for name in source_ids if name not in stored and name not in configured]
+    if unknown:
+        print("这些 id 既不在配置里、库里也没有文章（拼错了？）：" + "、".join(unknown))
+    still_active = [name for name in source_ids if name in configured]
+    if still_active and not force:
+        print(
+            "这些信源仍在 configs/sources.yaml 里，删除的只是历史文章，下次运行会重新收回来："
+            + "、".join(still_active)
+            + "\n确定要这么做请加 --force。"
+        )
+        return
+
+    grouped = database.get_article_ids_by_sources(source_ids)
+    doomed = {article_id for ids in grouped.values() for article_id in ids}
+    if not doomed:
+        print("没有可删除的文章。")
+        return
+
+    articles = {str(payload["id"]): Article.model_validate(payload) for payload in database.list_article_payloads()}
+    policy = load_evidence_policy()
+    publishers = load_publishers()
+
+    events = [Event.model_validate(payload) for payload in database.get_event_payloads_for_articles(sorted(doomed))]
+    survivors: list[dict] = []
+    orphaned: list[str] = []
+    tier_moves: list[tuple[str, str, str]] = []
+    lost_corroboration = 0
+    for event in events:
+        remaining = [articles[aid] for aid in event.article_ids if aid not in doomed and aid in articles]
+        if not remaining:
+            orphaned.append(event.id)
+            continue
+        rebuilt = rebuild_event(event.model_dump(mode="json"), remaining, policy, publishers)
+        if rebuilt["evidence_tier"] != event.evidence_tier:
+            tier_moves.append((event.id, event.evidence_tier, rebuilt["evidence_tier"]))
+        if event.corroborated and not rebuilt["corroborated"]:
+            lost_corroboration += 1
+        survivors.append(rebuilt)
+
+    print(f"将删除文章 {len(doomed)} 篇：" + "，".join(f"{name}={len(ids)}" for name, ids in sorted(grouped.items())))
+    print(f"受影响事件 {len(events)} 个：整条删除 {len(orphaned)} 个，按剩余成员重建 {len(survivors)} 个")
+    if lost_corroboration:
+        print(f"  其中 {lost_corroboration} 个失去「多源印证」（被删的成员是第二个发布方）")
+    for event_id, before, after in tier_moves:
+        print(f"  分级变化 {event_id[:12]}…：{before} → {after}")
+    if dry_run:
+        print("--dry-run：未写入数据库")
+        return
+
+    updated = database.update_event_payloads(survivors)
+    database.delete_events(orphaned)
+    removed = database.delete_articles(sorted(doomed))
+    overrides = sum(database.clear_feed_overrides(name) for name in source_ids)
+    forgotten = sum(1 for name in source_ids if database.clear_source_health(name))
+    print(
+        f"已删除：文章 {removed} 篇，事件 {len(orphaned)} 个；重建事件 {updated} 个；"
+        f"清理重定向学习 {overrides} 条、信源健康记录 {forgotten} 条"
+    )
+    print("提示：更早的运行若被 resume，会把退役文章写回；回填分级请在没有旧代码运行时进行。")
+
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="airadar")
     subparsers = parser.add_subparsers(dest="command", required=True)
@@ -315,6 +411,24 @@ def main() -> None:
         "backfill-evidence", help="Recompute stored article/event provenance tiers (one-off)"
     )
     backfill.add_argument("--dry-run", action="store_true", help="Report the change without writing")
+    retire = subparsers.add_parser(
+        "retire",
+        help="Delete articles/events left by sources the config no longer defines",
+    )
+    retire.add_argument(
+        "--source",
+        dest="sources",
+        action="append",
+        default=[],
+        metavar="SOURCE_ID",
+        help="Source to retire (repeatable); without it, only list what the library holds that the config dropped",
+    )
+    retire.add_argument("--dry-run", action="store_true", help="Report the change without writing")
+    retire.add_argument(
+        "--force",
+        action="store_true",
+        help="Also accept a source that is still in configs/sources.yaml (history only; the next run re-collects it)",
+    )
     serve = subparsers.add_parser("serve", help="Start the HTTP API and dashboard")
     serve.add_argument("--host", default=None, help="default: API_HOST setting (127.0.0.1; use 0.0.0.0 to expose)")
     serve.add_argument("--port", type=int, default=None, help="default: API_PORT setting (8000)")
@@ -336,6 +450,8 @@ def main() -> None:
             sources_command()
     elif args.command == "backfill-evidence":
         backfill_evidence(dry_run=args.dry_run)
+    elif args.command == "retire":
+        retire_sources(args.sources, dry_run=args.dry_run, force=args.force)
     elif args.command == "serve":
         settings = get_settings()
         try:

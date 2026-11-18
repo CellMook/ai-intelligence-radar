@@ -1,7 +1,7 @@
 import hashlib
 import json
 import sqlite3
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -263,6 +263,54 @@ class Database:
         with self.connection() as conn:
             rows = conn.execute("SELECT payload FROM events").fetchall()
         return [json.loads(row["payload"]) for row in rows]
+
+    def get_article_ids_by_sources(self, source_ids: Iterable[str]) -> dict[str, list[str]]:
+        """Stored article ids grouped by source id, for retirement audits.
+
+        Only ids are read: a retirement pass touches hundreds of articles whose
+        full payloads (content included) would be pure memory waste.
+        """
+        wanted = sorted({str(source_id) for source_id in source_ids})
+        grouped: dict[str, list[str]] = {}
+        if not wanted:
+            return grouped
+        with self.connection() as conn:
+            placeholders = ",".join("?" for _ in wanted)
+            rows = conn.execute(
+                f"SELECT id, source_id FROM articles WHERE source_id IN ({placeholders}) ORDER BY source_id, id",
+                wanted,
+            ).fetchall()
+        for row in rows:
+            grouped.setdefault(str(row["source_id"]), []).append(str(row["id"]))
+        return grouped
+
+    def count_articles_by_source(self) -> dict[str, int]:
+        """Article counts per stored source id: the audit side of ``airadar retire``."""
+        with self.connection() as conn:
+            rows = conn.execute("SELECT source_id, COUNT(*) AS n FROM articles GROUP BY source_id").fetchall()
+        return {str(row["source_id"]): int(row["n"]) for row in rows}
+
+    def delete_articles(self, ids: list[str]) -> int:
+        """Drop articles and their embeddings.
+
+        Embeddings go with them: an orphan vector would keep an embedding job busy
+        re-verifying text that no longer exists.
+        """
+        if not ids:
+            return 0
+        with self.connection() as conn:
+            for start in range(0, len(ids), 400):  # stay under SQLITE_LIMIT_VARIABLE_NUMBER
+                chunk = ids[start : start + 400]
+                placeholders = ",".join("?" for _ in chunk)
+                conn.execute(f"DELETE FROM articles WHERE id IN ({placeholders})", chunk)
+                conn.execute(f"DELETE FROM article_vectors WHERE article_id IN ({placeholders})", chunk)
+        return len(ids)
+
+    def clear_source_health(self, source_id: str) -> bool:
+        """Forget a source's failure counters so the health panel stops showing it."""
+        with self.connection() as conn:
+            cursor = conn.execute("DELETE FROM source_health WHERE source_id = ?", (source_id,))
+            return cursor.rowcount > 0
 
     def update_article_payloads(self, payloads: list[dict[str, Any]]) -> int:
         """Rewrite payloads in one transaction; columns that drive sorting stay untouched."""

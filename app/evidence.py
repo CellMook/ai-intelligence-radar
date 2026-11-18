@@ -136,6 +136,16 @@ def is_trusted(tier: str | None) -> bool:
     return str(tier or "unknown") in TRUSTED_TIERS
 
 
+def event_importance_score(signal: float, verified_owner_count: int) -> float:
+    """Rank an event on its own signal plus independent, *trusted* publishers.
+
+    Shared by the pipeline, ``backfill-evidence`` and ``retire`` on purpose: the
+    stored column must never keep a boost the current rules would not grant, and
+    three copies of the formula is how that inconsistency appears.
+    """
+    return min(1.0, float(signal) * 0.8 + min(int(verified_owner_count), 4) * 0.05)
+
+
 def _normalize_domain(value: Any, path: Path, section: str) -> str:
     text = str(value).strip()
     if not text:

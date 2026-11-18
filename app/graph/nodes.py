@@ -22,6 +22,7 @@ from app.evidence import (
     EvidencePolicy,
     best_tier,
     classify_article,
+    event_importance_score,
     is_trusted,
     load_evidence_policy,
     summarize_event,
@@ -100,10 +101,14 @@ def _learn_redirect_override(database: Database, source: Any, error: str | None)
         database.clear_feed_overrides(source.source_id)
 
 
-async def collect_node(state: RadarState) -> dict[str, Any]:
-    settings = get_settings()
-    config = load_source_config(settings.sources_path)
-    errors = list(state.get("errors", []))
+def build_sources(settings: Any, config: dict[str, Any], errors: list[dict[str, str]]) -> list[Any]:
+    """Instantiate every configured source adapter.
+
+    Kept separate from ``collect_node`` because ``airadar retire`` needs the same
+    answer to "which source ids does the config define right now?". Deriving those
+    ids by hand elsewhere would silently mislabel a source as retired the moment an
+    adapter changed its id format, and a wrong guess here deletes library rows.
+    """
     sources: list[Any] = []
     for item in config.get("rss", []) or []:
         if not isinstance(item, dict) or not item.get("id") or not item.get("url"):
@@ -202,6 +207,15 @@ async def collect_node(state: RadarState) -> dict[str, Any]:
                 )
             except ValueError as exc:
                 errors.append({"source": "config", "error": f"invalid arxiv category {category!r}: {exc}"})
+
+    return sources
+
+
+async def collect_node(state: RadarState) -> dict[str, Any]:
+    settings = get_settings()
+    config = load_source_config(settings.sources_path)
+    errors = list(state.get("errors", []))
+    sources = build_sources(settings, config, errors)
 
     semaphore = asyncio.Semaphore(max(1, settings.max_concurrency))
 
@@ -893,7 +907,7 @@ def _assemble_events(
         # only ``verified_source_count`` feeds the ranking boost, so a farm mirror
         # or a toot cannot make an event look hotter than its evidence.
         owners = publishers.owners_for(domains)
-        score = min(1.0, primary.importance_score * 0.8 + min(len(verified_owners), 4) * 0.05)
+        score = event_importance_score(primary.importance_score, len(verified_owners))
         # Headline policy, in order of trust: this run's model-rendered Chinese
         # title; else the existing event headline (kept across merges so a merge
         # never regresses a curated/backfilled title to a raw source title —
@@ -927,6 +941,60 @@ def _assemble_events(
     events.sort(key=lambda e: e["importance_score"], reverse=True)
     merge_info["absorbed_event_ids"] = sorted(absorbed)
     return updated_articles, events, merge_info
+
+
+def rebuild_event(
+    event: dict[str, Any],
+    remaining: list[Article],
+    evidence_policy: EvidencePolicy,
+    publishers: Any,
+) -> dict[str, Any]:
+    """Re-derive an event after members were removed from it (``airadar retire``).
+
+    Field-for-field the same derivation as ``_assemble_events``, minus the merge:
+    the headline stays exactly as it was (a model-rendered or curated title must not
+    regress to a raw source title), while everything that depends on membership —
+    domains, owners, counts, provenance, score, timestamps — is rebuilt from the
+    articles that are still there. An event that kept a deleted farm's corroboration
+    would otherwise stay "多源印证" with nothing backing it.
+    """
+    if not remaining:
+        raise ValueError("rebuild_event needs at least one remaining article")
+    primary = max(remaining, key=lambda a: a.importance_score)
+    raw_domains = {a.publisher_domain for a in remaining if a.publisher_domain}
+    domains = sorted({registrable_domain(domain) for domain in raw_domains if domain})
+    timestamps = [a.published_at for a in remaining if a.published_at]
+    first_seen = min(timestamps) if timestamps else primary.fetched_at
+    last_seen = max(timestamps) if timestamps else primary.fetched_at
+
+    kept = {a.id for a in remaining}
+    listed = [str(aid) for aid in event.get("article_ids") or [] if str(aid) in kept]
+    listed_set = set(listed)
+    member_ids = listed + [a.id for a in remaining if a.id not in listed_set]
+
+    evidence = summarize_event(remaining, evidence_policy, publishers)
+    owners = publishers.owners_for(domains)
+    verified_owners = list(evidence.verified_owners)
+
+    rebuilt = Event.model_validate(event)
+    rebuilt.article_ids = member_ids
+    rebuilt.summary = primary.summary
+    rebuilt.category = primary.category
+    rebuilt.source_count = len(owners)
+    rebuilt.source_domains = domains
+    rebuilt.source_owners = owners
+    rebuilt.importance_score = event_importance_score(primary.importance_score, len(verified_owners))
+    rebuilt.first_seen = first_seen
+    rebuilt.last_seen = last_seen
+    rebuilt.reasons = list(primary.reasons) + (
+        ["multiple_independent_publishers"] if len(owners) > 1 else []
+    ) + (["multiple_verified_publishers"] if len(verified_owners) > 1 else [])
+    rebuilt.evidence_tier = evidence.tier
+    rebuilt.evidence_flags = list(evidence.flags)
+    rebuilt.verified_source_count = len(verified_owners)
+    rebuilt.verified_source_owners = verified_owners
+    rebuilt.corroborated = len(verified_owners) >= 2
+    return rebuilt.model_dump(mode="json")
 
 
 def cluster_articles(
