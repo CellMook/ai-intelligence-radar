@@ -9,6 +9,7 @@ import json
 import re
 import shutil
 import subprocess
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -111,9 +112,11 @@ def test_dashboard_is_served_from_this_repo():
 def test_no_external_asset_references():
     """Offline-first: the page must not reach out to a CDN or webfont."""
     offenders = []
+    # A reader choosing to follow a news source link does not load a page asset.
+    assets = r"(?:src|srcset)\s*=\s*[\"']https?://|<(?:link|base|image|use)\b[^>]*\bhref\s*=\s*[\"']https?://|@import|//cdn\."
     for name in ("index.html", "app.js", "markdown.js", "styles.css"):
         text = (DASHBOARD_DIR / name).read_text(encoding="utf-8")
-        for match in re.finditer(r"(?:src|href)\s*=\s*[\"']https?://|@import|//cdn\.", text):
+        for match in re.finditer(assets, text, re.IGNORECASE):
             offenders.append(f"{name}: {match.group(0)}")
     assert offenders == []
     license_text = (DASHBOARD_DIR / "vendor" / "LICENSE-vue.txt").read_text(encoding="utf-8")
@@ -184,6 +187,24 @@ def test_serve_defaults_to_loopback_and_units_do_not_expose_it():
 
 
 # --- endpoints the dashboard uses --------------------------------------------
+
+
+def test_trusted_recency_controls_window_and_detail_loads_historical_members(seeded):
+    now = datetime.now(UTC)
+    old = seeded.get_event_payload("ev-old")
+    old.update(evidence_tier="primary", last_seen=now.isoformat(), last_trusted_at=(now - timedelta(days=3)).isoformat())
+    new = seeded.get_event_payload("ev-new")
+    new.update(evidence_tier="primary", last_trusted_at=now.isoformat())
+    seeded.update_event_payloads([old, new])
+    with TestClient(app) as client:
+        page = client.get("/api/v1/events?hours=24&sort=recent&tier=trusted").json()
+        assert [event["id"] for event in page["items"]] == ["ev-new"]
+        assert page["total"] == 1
+        assert page["tiers"] == [{"name": "primary", "count": 1}]
+        detail = client.get("/api/v1/events/ev-old").json()
+        assert detail["event"]["id"] == "ev-old"
+        assert [article["id"] for article in detail["articles"]] == ["art-1"]
+        assert client.get("/api/v1/events/missing").status_code == 404
 
 
 def test_events_can_be_sorted_by_recency(seeded):

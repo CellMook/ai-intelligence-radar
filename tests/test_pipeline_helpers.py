@@ -1,3 +1,5 @@
+from datetime import UTC, datetime, timedelta
+
 from app.config import get_settings
 from app.graph.nodes import (
     _assemble_events,
@@ -39,6 +41,33 @@ def test_events_prefer_the_models_chinese_title():
     assert "vLLM v0.33.0 发布，新增多家模型支持" in titles
     assert "Raw English headline" in titles
     assert "vLLM v0.33.0" not in titles  # the bare version string no longer headlines
+
+
+def test_social_member_cannot_supply_trusted_headline_or_trusted_recency():
+    today = datetime(2026, 11, 21, tzinfo=UTC)
+    official = Article(
+        id="official", title="Version 1.2", title_zh="正式发布 1.2", summary="来自官方发布说明",
+        url="https://openai.com/example", source_id="official", source_name="Official",
+        publisher_domain="openai.com", importance_score=0.6, evidence_tier="primary",
+        published_at=today - timedelta(days=3),
+    )
+    social = Article(
+        id="social", title="Repost of version 1.2", title_zh="今天刚发布", summary="社交说法",
+        url="https://x.com/example/status/123", source_id="x_example", source_name="X",
+        publisher_domain="x.com", importance_score=0.95, evidence_tier="social", published_at=today,
+    )
+    _, published, _ = _assemble_events([[official]])
+    _, together, _ = _assemble_events([[social, official]])
+    _, merged, _ = _assemble_events(
+        [[social]], published, {0: published[0]["id"]}, {official.id: official.model_dump(mode="json")},
+    )
+    for event in (together[0], merged[0]):
+        assert event["title"] == "正式发布 1.2"
+        assert event["summary"] == "来自官方发布说明"
+        assert event["evidence_tier"] == "primary"
+        assert event["headline_article_id"] == official.id
+        assert event["last_trusted_at"] == "2026-11-18T00:00:00Z"
+        assert event["last_seen"] == "2026-11-21T00:00:00Z"
 
 
 def test_merged_events_keep_their_established_headline():

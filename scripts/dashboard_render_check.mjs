@@ -49,7 +49,12 @@ const vue = readFileSync(join(web, "vendor", "vue.global.prod.js"), "utf8");
 
 const dom = new JSDOM(html, { url: base, runScripts: "dangerously", pretendToBeVisual: true });
 const { window } = dom;
-window.fetch = (path, init) => fetch(new URL(path, base), init);
+const requests = [];
+window.fetch = (path, init) => {
+  const url = new URL(path, base);
+  requests.push(url);
+  return fetch(url, init);
+};
 window.confirm = () => true;
 if (token) window.localStorage.setItem("radar_token", token);
 window.eval(vue);
@@ -71,7 +76,9 @@ const clickTab = async (label) => {
   await settle(150);
 };
 
-await settle();
+for (let attempt = 0; attempt < 50 && !window.document.querySelector(".radar-coverage"); attempt++) {
+  await new Promise((resolve) => setTimeout(resolve, 100));
+}
 
 console.log(`\nrender check against ${base}`);
 ok("mounted without errors", !window.JSDOM_ERROR, text(".banner.error"));
@@ -82,229 +89,83 @@ ok("alert strip consistent with unfinished runs", $$(".alerts .alert").length <=
   const stamp = window.document.querySelector("#app")?.getAttribute("data-build");
   ok("served page and script share one build stamp", !!build && stamp === build[1], `${stamp} vs ${build?.[1]}`);
 }
-{
-  // Freshness watchdog. Asserted against the API's own verdict rather than against
-  // a hard-coded age, so the check is correct whether the library is fresh or not.
-  const health = await (await fetch(new URL("/api/v1/health", base))).json();
-  const expected = health?.freshness || null;
-  const banner = $$(".banner").find(
-    (el) => el.textContent.includes("数据新鲜度") || el.textContent.includes("数据可能已过期")
-  );
-  ok(
-    "freshness row rendered",
-    !!expected && !!banner,
-    expected ? `${expected.state} · age ${expected.age_hours}h / 阈值 ${expected.max_age_hours}h` : "API 没有 freshness"
-  );
-  if (expected && banner) {
-    ok(
-      "freshness row styling follows the stale verdict",
-      banner.classList.contains(expected.stale ? "error" : "fresh"),
-      `${banner.className} vs stale=${expected.stale}`
-    );
-    ok("freshness row quotes the server message", banner.textContent.includes(expected.message.slice(0, 24)));
-    const shown = Number((banner.getAttribute("title") || "").match(/阈值 ([\d.]+) 小时/)?.[1]);
-    ok("freshness threshold in the tooltip is the server's", shown === Number(expected.max_age_hours), `${shown} vs ${expected.max_age_hours}`);
+const headers = token ? { authorization: "Bearer " + token } : {};
+const read = async (path) => (await fetch(new URL(path, base), { headers })).json();
+const change = async (selector, value) => {
+  const control = window.document.querySelector(selector);
+  control.value = value;
+  control.dispatchEvent(new window.Event("change", { bubbles: true }));
+  await settle(250);
+};
+
+const health = await read("/api/v1/health");
+const banner = window.document.querySelector(".radar-coverage");
+ok("coverage follows the stale verdict", Boolean(banner?.classList.contains(health.freshness.stale ? "error" : "fresh")));
+ok("scan and collection times are separate", banner?.textContent.includes("最近扫描") && banner?.textContent.includes("有效采集"));
+if (health.freshness.coverage) {
+  const { succeeded, configured } = health.freshness.coverage;
+  ok("coverage reports the measured source count", banner?.textContent.includes(succeeded + " / " + configured));
+}
+
+const rows = () => $$(".radar-row");
+const pageMatches = (page) => rows().length === page.items.length &&
+  rows().every((row, i) => row.dataset.itemId === page.items[i].id);
+const curated = await read("/api/v1/aihot/selected");
+if (curated.enabled) {
+  ok("Chinese selection reads the current AIHOT snapshot", pageMatches(curated));
+  if (curated.items.length) {
+    ok("selection shows source and reading links", Boolean(window.document.querySelector(".edition-reading-links a")));
   }
 }
-ok("events rendered", $$(".event").length > 0, `${$$(".event").length} 个事件卡`);
-ok("timeline grouped by day", $$(".daygroup").length > 0, `${$$(".daygroup").length} 天`);
-ok(
-  "event chips show provenance tier and verified publishers",
-  !!window.document.querySelector(".event .chip.tier") && text(".event .chips").includes("可信发布方")
-);
-{
-  const chips = $$(".catrow[aria-label='出处可信度筛选'] .fchip");
-  const counts = chips.map((el) => Number(el.querySelector("b")?.textContent || 0));
-  // 全部出处 + 可信 + the five tiers; the five exact tiers must add up to the library.
-  ok("provenance filter row offers every tier", chips.length === 7, `${chips.length} 个出处 chip`);
-  const exact = counts.slice(2);
-  const counter = $$(".toolbar .muted").map((el) => el.textContent).find((value) => value.includes("个事件")) || "";
-  const total = Number((counter.match(/(\d+)\s*个事件/) || [])[1]);
-  ok(
-    "tier facet accounts for the whole library",
-    exact.reduce((sum, value) => sum + value, 0) === total,
-    `${exact.join("+")} vs ${total}`
-  );
-}
+$$('.radar-switch button').find((button) => button.textContent.includes('可信事件')).click();
+await settle(300);
+ok("trusted events show the last 24 hours",
+  pageMatches(await read("/api/v1/events?limit=30&sort=recent&tier=trusted&hours=24")));
 
-// Importance mode must render as a flat ranking: no day headers, dates on cards.
-{
-  const clickSeg = (label) =>
-    $$(".sortseg button")
-      .find((button) => button.textContent.trim() === label)
-      .click();
-  clickSeg("按重要性");
+await change('select[aria-label="时间范围"]', "0");
+const all = await read("/api/v1/events?limit=30&sort=recent&tier=trusted");
+ok("archive switches to the full trust-filtered library", pageMatches(all));
+ok("pagination follows the filtered total", Boolean($$(".radar-footer button").length) === (all.items.length < all.total));
+
+if (all.items.length) {
+  if (rows().length > 1) rows()[1].click();
+  const event = all.items[Math.min(all.items.length - 1, 1)];
   await settle(300);
-  ok("importance mode has no day headers", $$(".daygroup h2.day").length === 0);
-  const scores = $$(".event .score b")
-    .map((el) => Number(el.textContent))
-    .filter(Number.isFinite);
-  ok(
-    "importance mode renders a descending ranking",
-    scores.length > 5 && scores.every((value, i) => i === 0 || value <= scores[i - 1]),
-    `${scores.length} 张卡`
-  );
-  ok("importance cards carry a date chip", /\d{4}-\d{2}-\d{2}/.test(text(".event .chips")));
-  clickSeg("按最近出现");
-  await settle(300);
-  ok("recent mode regroups by day", $$(".daygroup h2.day").length > 0, `${$$(".daygroup h2.day").length} 天`);
-  ok(
-    "day headers read like a digest (11月09日 周一)",
-    /\d{1,2}月\d{2}日 周[一二三四五六日]/.test(text(".daygroup h2.day")),
-    text(".daygroup h2.day")
-  );
-}
-ok("hot list shows the strongest current signals", $$(".hotlist li").length === 5, `${$$(".hotlist li").length} 条热点`);
-{
-  // title_zh comes from the analysis model; when that call returns unparseable JSON
-  // the pipeline keeps the source title on purpose, so this is a majority check.
-  const names = $$(".hotlist .hot-name");
-  const fallbacks = names.filter((el) => !/[\u4e00-\u9fff]/.test(el.textContent));
-  ok(
-    "hot list is mostly Chinese headlines (a model fallback keeps the source title)",
-    names.length > 0 && fallbacks.length <= 1,
-    fallbacks.length ? `英文回退 ${fallbacks.length} 条` : "全部中文"
-  );
-}
-ok(
-  "hot scores are whole-number heat on the 0-100 scale",
-  $$(".hotlist .hot-score").every((el) => /^(?:[1-9]\d?|100)热度$/.test(el.textContent.trim())),
-  $$(".hotlist .hot-score").map((e) => e.textContent.trim()).join("/")
-);
-ok(
-  "hot rows explain the formula (signal × publisher boost)",
-  $$(".hotlist .hot-score").every((el) => (el.getAttribute("title") || "").includes("发布方加成"))
-);
-{
-  const hotLink = window.document.querySelector(".hotlist .hot-name");
-  hotLink.click();
-  await settle(50);
-  ok("hot list jumps to its event card", !!window.document.querySelector(".event.flash"), "闪烁定位生效");
-}
-ok(
-  "hot list is labelled as trusted evidence only",
-  (window.document.querySelector(".hot-title")?.textContent || "").includes("可信发布方"),
-  window.document.querySelector(".hot-title")?.textContent.trim().slice(0, 40)
-);
-{
-  const leads = window.document.querySelector("details.leads");
-  ok("unverified leads are listed apart from the hot list", !!leads);
-  if (leads) {
-    leads.open = true;
-    await settle(50);
-    ok(
-      "lead rows carry their provenance tier",
-      $$("details.leads li .chip.tier").length > 0,
-      `${$$("details.leads li .chip.tier").length} 条线索；${leads.querySelector("summary")?.textContent.trim().slice(0, 20)}`
-    );
-  }
-}
-{
-  const trustedChip = $$(".catrow[aria-label='出处可信度筛选'] .fchip").find((el) =>
-    el.textContent.includes("可信（官方/权威）")
-  );
-  trustedChip.click();
-  await settle(400);
-  const tiers = $$(".event .chips .chip.tier").map((el) => el.className);
-  ok(
-    "the trusted filter really filters: every card is official or authoritative",
-    tiers.length > 0 && tiers.every((name) => name.includes("tier-primary") || name.includes("tier-authoritative")),
-    `${tiers.length} 张卡`
-  );
-  const q = (selector) => window.document.querySelector(selector);
-  ok("filtering hides the hot list and lead dump", !q(".hotlist") && !q("details.leads"));
-  trustedChip.click();
-  await settle(400);
-  ok("clearing the tier filter brings the timeline back", $$(".event").length > 0);
-}
-ok("evidence chain available", $$("details").length > 0, `${$$("details").length} 个可展开证据链`);
-
-// SSE auto-refresh: the chip appears once the stream from /api/v1/stream connects.
-ok(
-  "auto-refresh stream connected",
-  $$(".topbar .chip.ok").some((chip) => chip.textContent.includes("自动刷新")),
-  $$(".topbar .chip.ok").map((chip) => chip.textContent.trim()).join(" / ")
-);
-
-// Pagination: the 加载更多 button must appear exactly when the loaded window
-// is smaller than the server's total.
-let totalEvents = 0;
-try {
-  totalEvents = (await (await fetch(new URL("/api/v1/health", base))).json()).events ?? 0;
-} catch {
-  /* health probe optional; the consistency check below still runs */
-}
-const moreButton = $$("button").find((button) => button.textContent.includes("加载更多"));
-if (totalEvents > 200) {
-  ok("load-more offered beyond the first page", Boolean(moreButton), moreButton?.textContent.trim());
-} else {
-  ok("load-more hidden when the timeline fits one page", !moreButton, `库里共 ${totalEvents} 个事件`);
+  const detail = await read("/api/v1/events/" + encodeURIComponent(event.id));
+  ok("selected event fetches its own evidence", Boolean(text("#radar-detail-title")) &&
+    $$(".radar-evidence li").length === detail.articles.length);
+  ok("detail fetch never downloads the global article list", requests.every((url) => url.pathname !== "/api/v1/articles"));
 }
 
-const firstBefore = text(".event h3");
-const clickChip = (label) =>
-  $$(".catrow .fchip").find((chip) => chip.textContent.trim().startsWith(label)).click();
-$$(".sortseg button").find((button) => button.textContent.trim() === "按重要性").click();
+await change('select[aria-label="排序方式"]', "importance");
+ok("importance order is the server's",
+  pageMatches(await read("/api/v1/events?limit=30&sort=importance&tier=trusted")));
+
+const topic = window.document.querySelector('select[aria-label="按主题筛选"] option:nth-child(2)');
+if (topic) {
+  await change('select[aria-label="按主题筛选"]', topic.value);
+  ok("topic filter is applied by the server",
+    pageMatches(await read("/api/v1/events?limit=30&sort=importance&tier=trusted&category=" + encodeURIComponent(topic.value))));
+  await change('select[aria-label="按主题筛选"]', "");
+}
+
+$$(".radar-switch button").find((button) => button.textContent.includes("待核实线索")).click();
 await settle(300);
-ok("sort switch changes order", text(".event h3") !== firstBefore, `${firstBefore.slice(0, 18)} → ${text(".event h3").slice(0, 18)}`);
-// Pick a chip that must actually narrow the list: a facet whose count is below the
-// number of events currently rendered. (The biggest category can exceed the page
-// size — 203 research events vs a 200-row page — and then clicking it changes
-// nothing, which is a property of the data, not a bug in the filter.)
-const beforeChipCount = $$(".event").length;
-const facetCount = (chip) => Number((chip.textContent.trim().match(/(\d+)\s*$/) || [])[1] || 0);
-const CATROW = ".catrow[aria-label='分类筛选']";
-const catChip =
-  $$(CATROW + " .fchip")
-    .filter((chip) => !chip.textContent.trim().startsWith("全部分类"))
-    .find((chip) => facetCount(chip) > 0 && facetCount(chip) < beforeChipCount) ?? $$(CATROW + " .fchip")[1];
-const catName = catChip.textContent.trim().split(/\s/)[0];
-catChip.click();
-await settle(300);
-ok(
-  "category chip narrows the timeline",
-  $$(".event").length > 0 && $$(".event").length < beforeChipCount,
-  `${$$(".event").length} 个事件（分类 ${catName}，全部 ${beforeChipCount}）`
-);
-// Every filter row keeps exactly one selected chip besides its "全部…" reset chip.
-ok(
-  "active category chip is marked",
-  $$(".catrow .fchip.on").filter((el) => !el.textContent.trim().startsWith("全部")).length === 1,
-  `${$$(".catrow .fchip.on").length} 个选中 chip`
-);
-ok(
-  "other category chips stay visible while filtered",
-  $$(CATROW + " .fchip").length > 2,
-  `${$$(CATROW + " .fchip").length} chips（服务端 facet）`
-);
-ok(
-  "filter controls expose aria-pressed state",
-  $$(".catrow .fchip, .sortseg button").every((el) => el.getAttribute("aria-pressed") !== null)
-);
-clickChip("全部分类");
-await settle(300);
+ok("unverified leads use their own query",
+  pageMatches(await read("/api/v1/events?limit=30&sort=importance&tier=unverified")));
 
-const search = window.document.querySelector(".toolbar input");
-search.value = "zzz-不可能命中";
+const search = window.document.querySelector('input[type="search"]');
+search.value = "zzz-不会命中";
 search.dispatchEvent(new window.Event("input"));
-await settle(800);  // 250ms debounce + server round-trip: honest debounced search, no optimistic fake
-ok("search filters the timeline", $$(".event").length === 0, text(".empty"));
+await settle(850);
+ok("server-backed search can show an empty result", rows().length === 0 && Boolean(window.document.querySelector(".radar-empty p")));
 search.value = "";
 search.dispatchEvent(new window.Event("input"));
-await settle(200);
+await settle(650);
 
-// Server-side search: a needle that lives deep in the library must match even
-// when it is not in the first client-side pass — the toolbar switches to the
-// 匹配 X / 库内 Y form once the filtered query round-trips.
-search.value = "vLLM";
-search.dispatchEvent(new window.Event("input"));
-await settle(900);
-ok("search runs against the whole library", /匹配 \d+ \/ 库内 \d+/.test(text(".toolbar .muted")), text(".toolbar .muted"));
-search.value = "";
-search.dispatchEvent(new window.Event("input"));
-await settle(900);
+ok("auto-refresh stream connected", $$(".topbar .chip.ok").some((chip) => chip.textContent.includes("自动刷新")));
 
-// Theme toggle: dark → system → light, written to <html data-theme> and localStorage.
+// Theme choice is applied before mounting and persisted.
 const themeBtn = window.document.querySelector(".theme-btn");
 ok("theme toggle present", Boolean(themeBtn), themeBtn?.textContent.trim());
 themeBtn.click();
@@ -314,19 +175,22 @@ themeBtn.click();
 await settle(50);
 const theme2 = window.document.documentElement.getAttribute("data-theme");
 ok(
-  "theme cycles dark → system → light and persists",
-  theme1 === "auto" && theme2 === "light" && window.localStorage.getItem("radar_theme") === "light",
+  "theme cycles light → dark → system and persists",
+  theme1 === "dark" && theme2 === "auto" && window.localStorage.getItem("radar_theme") === "auto",
   `${theme1} → ${theme2}`
 );
 
-await clickTab("日报");
-ok("brief markdown rendered", !!window.document.querySelector(".brief h2"), text(".brief h2"));
-ok("brief body has content", (text(".brief").length || 0) > 200, `${text(".brief").length} 字符`);
+await clickTab("简报");
+const briefs = await read("/api/v1/briefs");
+ok("brief renders the stored markdown or an empty state", briefs.items.length
+  ? Boolean(window.document.querySelector(".brief h2"))
+  : Boolean(window.document.querySelector(".panel .empty")));
 
+await clickTab("系统状态");
 await clickTab("LLM 用量");
 const llmRows = $$("table.grid tbody tr");
-ok("llm usage table populated", llmRows.length > 0, `${llmRows.length} 次运行`);
-ok("kpi totals positive", Number(text(".card .v").replace(/[^\d]/g, "")) > 0, `总调用 ${text(".card .v")}`);
+const runIndex = await read("/api/v1/runs?limit=20");
+ok("LLM usage handles runs without model metadata", llmRows.length === runIndex.items.filter((run) => run.stats?.llm).length);
 if (llmRows.length) {
   llmRows[0].click();
   await settle(150);
@@ -382,9 +246,9 @@ if (reportHasEvidence) {
   ok("evaluation evidence fallback note rendered", text(".panel").includes("没有出处分级测量"));
 }
 
-await clickTab("运维");
+await clickTab("信源与运行");
 const statusChips = $$(".chip").filter((chip) => /^(backoff|due|healthy|degraded)/.test(chip.textContent.trim()));
-ok("source health statuses rendered", statusChips.length >= 12, `${statusChips.length} 个信源状态`);
+ok("source health statuses rendered", statusChips.length === (await read("/api/v1/sources/health")).items.length);
 // The backoff/due chip only exists while some source is actually backing off, so
 // asserting it unconditionally made the check depend on recent failures. Probe the
 // API and assert the branch that applies (the chip path is pinned by the API test).

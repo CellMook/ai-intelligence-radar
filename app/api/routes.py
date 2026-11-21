@@ -1,6 +1,6 @@
 import asyncio
 import json
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Query, Request
@@ -9,7 +9,9 @@ from pydantic import BaseModel
 
 from app.config import get_settings
 from app.freshness import data_freshness
+from app.graph.nodes import normalize_url
 from app.graph.runner import ApprovalRequired, RunNotFound, continue_run, start_run
+from app.sources.aihot import aihot_snapshot
 from app.sources.health import health_report
 from app.storage.database import Database
 from app.users import load_api_users
@@ -105,6 +107,7 @@ async def events(
         "trusted", "unverified", "primary", "authoritative", "social", "aggregator", "unknown"
     ]
     | None = Query(default=None),
+    hours: int | None = Query(default=None, ge=1, le=168),
 ):
     """Events for the dashboard: ranked by importance, or newest first for a timeline.
 
@@ -115,16 +118,41 @@ async def events(
     over the filtered set) and ``library_total`` the unfiltered one.
     """
     page = _db()
-    items = page.list_events(limit=limit, sort=sort, offset=offset, q=q, category=category, tier=tier)
+    since = (datetime.now(UTC) - timedelta(hours=hours)).isoformat() if hours else None
+    items = page.list_events(limit=limit, sort=sort, offset=offset, q=q, category=category, tier=tier, since=since)
+    headline_ids = [event["headline_article_id"] for event in items if event.get("headline_article_id")]
+    headlines = page.get_article_payloads(headline_ids)
     return {
         "items": items,
-        "total": page.count_events(q=q, category=category, tier=tier),
+        "headline_urls": {
+            event["id"]: normalize_url(headlines[event["headline_article_id"]]["url"])
+            for event in items if event.get("headline_article_id") in headlines
+        },
+        "total": page.count_events(q=q, category=category, tier=tier, since=since),
         "library_total": page.count_events(),
-        "categories": page.event_category_counts(q=q, tier=tier),
-        "tiers": page.event_tier_counts(q=q, category=category),
+        "categories": page.event_category_counts(q=q, tier=tier, since=since),
+        "tiers": page.event_tier_counts(q=q, category=category, since=since),
         "offset": offset,
         "limit": limit,
     }
+
+
+@router.get("/events/{event_id}")
+def event_detail(event_id: str):
+    database = _db()
+    event = database.get_event_payload(event_id)
+    if event is None:
+        raise HTTPException(status_code=404, detail="Event not found")
+    member_ids = list(dict.fromkeys(event.get("article_ids") or []))
+    articles = database.get_article_payloads(member_ids)
+    return {"event": event, "articles": [articles[article_id] for article_id in member_ids if article_id in articles]}
+
+
+@router.get("/aihot/selected")
+def external_selection():
+    if not get_settings().aihot_enabled:
+        return {"enabled": False, "items": []}
+    return aihot_snapshot(_db())
 
 
 @router.get("/stream")

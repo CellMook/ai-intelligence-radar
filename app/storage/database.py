@@ -7,15 +7,17 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from app.sources.health import collection_coverage
+
+EVENT_RECENCY = "COALESCE(json_extract(payload, '$.last_trusted_at'), last_seen)"
+
 
 def parse_run_time(value: Any) -> datetime | None:
     """Parse a `runs.started_at` / `runs.finished_at` value into an aware datetime.
 
     The two columns are written by different code paths and shaped differently:
-    `started_at` is ISO-8601 with an offset, while `finished_at` comes from SQLite's
-    `datetime('now')` and is naive **UTC**. String ordering across those shapes is
-    not chronological (`T` sorts after a space), so anything that needs the newest
-    run has to parse first.
+    Older `finished_at` values are naive UTC strings from SQLite's `datetime('now')`.
+    String ordering across that shape and offset-aware ISO values is not chronological.
     """
     if value is None:
         return None
@@ -178,8 +180,48 @@ class Database:
                     created_at TEXT,
                     UNIQUE(model, dimensions)
                 );
+                CREATE TABLE IF NOT EXISTS aihot_snapshot (
+                    id INTEGER PRIMARY KEY CHECK (id = 1),
+                    next_check_at REAL NOT NULL DEFAULT 0,
+                    saved_at REAL,
+                    etag TEXT,
+                    items TEXT NOT NULL DEFAULT '[]',
+                    error TEXT
+                );
                 """
             )
+
+    def get_aihot_snapshot(self) -> dict[str, Any] | None:
+        with self.connection() as conn:
+            row = conn.execute("SELECT * FROM aihot_snapshot WHERE id = 1").fetchone()
+        return dict(row) if row else None
+
+    def claim_aihot_refresh(self, now: float, expires_before: float) -> bool:
+        with self.connection() as conn:
+            cursor = conn.execute(
+                """INSERT INTO aihot_snapshot (id, next_check_at) VALUES (1, ?)
+                   ON CONFLICT (id) DO UPDATE SET next_check_at = excluded.next_check_at,
+                       etag = CASE WHEN saved_at < ? THEN NULL ELSE etag END,
+                       items = CASE WHEN saved_at < ? THEN '[]' ELSE items END
+                   WHERE aihot_snapshot.next_check_at <= ?""",
+                (now + 60, expires_before, expires_before, now),
+            )
+            return cursor.rowcount > 0
+
+    def finish_aihot_refresh(
+        self, now: float, *, etag: str | None = None, items: list[dict[str, Any]] | None = None,
+        error: str | None = None, retry_seconds: float = 60,
+    ) -> None:
+        with self.connection() as conn:
+            if error:
+                conn.execute("UPDATE aihot_snapshot SET next_check_at = ?, error = ? WHERE id = 1", (now + retry_seconds, error))
+            elif items is None:
+                conn.execute("UPDATE aihot_snapshot SET next_check_at = ?, saved_at = ?, error = NULL WHERE id = 1", (now + 60, now))
+            else:
+                conn.execute(
+                    "UPDATE aihot_snapshot SET next_check_at = ?, saved_at = ?, etag = ?, items = ?, error = NULL WHERE id = 1",
+                    (now + 60, now, etag, json.dumps(items, ensure_ascii=False)),
+                )
 
     def begin_run(self, run_id: str, started_at: str) -> None:
         """Record an in-flight run so a crashed one stays discoverable for `airadar resume`."""
@@ -205,28 +247,36 @@ class Database:
             ).fetchall()
         return [{**dict(row), "stats": json.loads(row["stats"] or "{}")} for row in rows]
 
-    def get_latest_finished_run(self) -> dict[str, Any] | None:
-        """Newest run that finished with data (the freshness watchdog's anchor).
-
-        `completed_with_errors` counts: feeds can fail while the run still
-        delivers. Chosen after parsing rather than with `ORDER BY` — see `parse_run_time`.
-        """
+    def get_latest_finished_runs(self) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+        """Return the latest effective collection and the latest finished attempt."""
         with self.connection() as conn:
             rows = conn.execute(
                 """SELECT run_id, started_at, finished_at, status,
+                          CASE WHEN json_valid(stats) THEN CASE WHEN json_type(stats, '$.source_results') = 'array'
+                               THEN json_extract(stats, '$.source_results') END END AS source_results,
                           CASE WHEN json_valid(errors) THEN json_array_length(errors) ELSE 0 END AS error_count
                    FROM runs WHERE finished_at IS NOT NULL AND status IN ('completed', 'completed_with_errors')"""
             ).fetchall()
-        if not rows:
-            return None
-        best, best_time = None, None
+        effective, effective_time = None, None
+        attempt, attempt_time = None, None
         for row in rows:
             moment = parse_run_time(row["finished_at"])
             if moment is None:
                 continue
-            if best_time is None or moment > best_time:
-                best, best_time = dict(row), moment
-        return best
+            run = dict(row)
+            raw_results = run.pop("source_results")
+            coverage = collection_coverage(json.loads(raw_results)) if raw_results else None
+            run["coverage"] = coverage
+            if attempt_time is None or moment > attempt_time:
+                attempt, attempt_time = run, moment
+            # Legacy records predate per-source results. Preserve their historical
+            # timestamps and expose unknown coverage until a measured run arrives.
+            if (coverage is None or coverage["succeeded"]) and (effective_time is None or moment > effective_time):
+                effective, effective_time = run, moment
+        return effective, attempt
+
+    def get_latest_finished_run(self) -> dict[str, Any] | None:
+        return self.get_latest_finished_runs()[0]
 
     def patch_run(
         self,
@@ -291,9 +341,10 @@ class Database:
             conn.execute(
                 """INSERT OR REPLACE INTO runs
                 (run_id, started_at, finished_at, status, stats, errors)
-                VALUES (?, ?, datetime('now'), ?, ?, ?)""",
+                VALUES (?, ?, ?, ?, ?, ?)""",
                 (
-                    run_id, started_at, "completed_with_errors" if errors else "completed",
+                    run_id, started_at, datetime.now(UTC).isoformat(),
+                    "completed_with_errors" if errors else "completed",
                     json.dumps(stats, ensure_ascii=False), json.dumps(errors, ensure_ascii=False),
                 ),
             )
@@ -309,6 +360,11 @@ class Database:
         with self.connection() as conn:
             rows = conn.execute("SELECT payload FROM events").fetchall()
         return [json.loads(row["payload"]) for row in rows]
+
+    def get_event_payload(self, event_id: str) -> dict[str, Any] | None:
+        with self.connection() as conn:
+            row = conn.execute("SELECT payload FROM events WHERE id = ?", (event_id,)).fetchone()
+        return json.loads(row["payload"]) if row else None
 
     def get_article_ids_by_sources(self, source_ids: Iterable[str]) -> dict[str, list[str]]:
         """Stored article ids grouped by source id, for retirement audits.
@@ -375,12 +431,13 @@ class Database:
             return 0
         with self.connection() as conn:
             conn.executemany(
-                "UPDATE events SET payload = ?, importance_score = ?, source_count = ? WHERE id = ?",
+                "UPDATE events SET payload = ?, importance_score = ?, source_count = ?, last_seen = ? WHERE id = ?",
                 [
                     (
                         json.dumps(payload, ensure_ascii=False),
                         payload.get("importance_score", 0),
                         payload.get("source_count", 0),
+                        payload.get("last_seen"),
                         payload["id"],
                     )
                     for payload in payloads
@@ -880,7 +937,9 @@ class Database:
             return conn.execute("SELECT COUNT(*) FROM articles").fetchone()[0]
 
     @staticmethod
-    def _event_filters(q: str | None, category: str | None, tier: str | None = None) -> tuple[str, list[Any]]:
+    def _event_filters(
+        q: str | None, category: str | None, tier: str | None = None, since: str | None = None,
+    ) -> tuple[str, list[Any]]:
         """SQL WHERE clause for dashboard event search (payload JSON vs. free text).
 
         The dashboard used to filter only the loaded page, so a query silently
@@ -896,8 +955,11 @@ class Database:
         """
         where: list[str] = []
         params: list[Any] = []
+        if since:
+            where.append(f"julianday({EVENT_RECENCY}) >= julianday(?)")
+            params.append(since)
         if category:
-            where.append("json_extract(payload, '$.category') = ?")
+            where.append("COALESCE(NULLIF(json_extract(payload, '$.category'), ''), '未分类') = ?")
             params.append(category)
         if tier:
             tier_expr = "json_extract(payload, '$.evidence_tier')"
@@ -926,16 +988,17 @@ class Database:
         q: str | None = None,
         category: str | None = None,
         tier: str | None = None,
+        since: str | None = None,
     ) -> list[dict[str, Any]]:
         # The trailing id tie-break is not decoration: LIMIT/OFFSET windows only
         # page correctly when the order is total, and ties on score/date are common.
         order = {
-            "importance": "importance_score DESC, last_seen DESC, id",
-            "recent": "last_seen DESC, importance_score DESC, id",
+            "importance": f"importance_score DESC, julianday({EVENT_RECENCY}) DESC, id",
+            "recent": f"julianday({EVENT_RECENCY}) DESC, importance_score DESC, id",
         }
         if sort not in order:
             raise ValueError(f"unknown event sort: {sort!r}")
-        clause, params = self._event_filters(q, category, tier)
+        clause, params = self._event_filters(q, category, tier, since)
         with self.connection() as conn:
             rows = conn.execute(
                 f"SELECT payload FROM events{clause} ORDER BY {order[sort]} LIMIT ? OFFSET ?",
@@ -944,14 +1007,14 @@ class Database:
         return [json.loads(row["payload"]) for row in rows]
 
     def event_category_counts(
-        self, *, q: str | None = None, tier: str | None = None
+        self, *, q: str | None = None, tier: str | None = None, since: str | None = None,
     ) -> list[dict[str, Any]]:
         """Category facet for the dashboard chips: counts under the current
         search but ignoring the selected category, so the chip row keeps every
         category visible with honest whole-library counts (the client used to
         recount the loaded page, which collapsed the row once a filter ran).
         """
-        clause, params = self._event_filters(q, None, tier)
+        clause, params = self._event_filters(q, None, tier, since)
         with self.connection() as conn:
             rows = conn.execute(
                 f"SELECT json_extract(payload, '$.category') AS name, COUNT(*) AS count "
@@ -961,14 +1024,14 @@ class Database:
         return [{"name": row["name"] or "未分类", "count": row["count"]} for row in rows]
 
     def event_tier_counts(
-        self, *, q: str | None = None, category: str | None = None
+        self, *, q: str | None = None, category: str | None = None, since: str | None = None,
     ) -> list[dict[str, Any]]:
         """Tier facet: counts under the current search/category, ignoring the tier filter.
 
         Pre-tiering payloads have no field; they are reported as ``unknown`` rather
         than disappearing, so the chip row always adds up to the library total.
         """
-        clause, params = self._event_filters(q, category, None)
+        clause, params = self._event_filters(q, category, None, since)
         with self.connection() as conn:
             rows = conn.execute(
                 f"""SELECT CASE
@@ -983,9 +1046,10 @@ class Database:
         return [{"name": row["name"], "count": row["count"]} for row in rows]
 
     def count_events(
-        self, *, q: str | None = None, category: str | None = None, tier: str | None = None
+        self, *, q: str | None = None, category: str | None = None, tier: str | None = None,
+        since: str | None = None,
     ) -> int:
-        clause, params = self._event_filters(q, category, tier)
+        clause, params = self._event_filters(q, category, tier, since)
         with self.connection() as conn:
             return conn.execute(f"SELECT COUNT(*) FROM events{clause}", params).fetchone()[0]
 
@@ -1004,7 +1068,8 @@ class Database:
                        (SELECT COUNT(*) FROM articles)                        AS articles,
                        (SELECT COUNT(*) FROM runs)                            AS runs,
                        (SELECT MAX(COALESCE(finished_at, started_at, '')) FROM runs) AS last_run_at,
-                       (SELECT COUNT(*) FROM briefs)                          AS briefs
+                       (SELECT COUNT(*) FROM briefs)                          AS briefs,
+                       (SELECT saved_at FROM aihot_snapshot WHERE id = 1)      AS aihot_saved_at
                    """
             ).fetchone()
         return dict(row)
@@ -1028,16 +1093,9 @@ class Database:
             for row in rows
         ]
 
-    def get_events_in_window(self, hours: int, limit: int) -> list[dict[str, Any]]:
+    def get_events_in_window(self, hours: int, limit: int, *, tier: str | None = None) -> list[dict[str, Any]]:
         cutoff = (datetime.now(UTC) - timedelta(hours=max(1, hours))).isoformat()
-        with self.connection() as conn:
-            rows = conn.execute(
-                """SELECT payload FROM events
-                WHERE COALESCE(last_seen, '') >= ?
-                ORDER BY importance_score DESC, last_seen DESC LIMIT ?""",
-                (cutoff, limit),
-            ).fetchall()
-        return [json.loads(row["payload"]) for row in rows]
+        return self.list_events(limit, tier=tier, since=cutoff)
 
     def save_brief(
         self,

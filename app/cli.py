@@ -11,7 +11,6 @@ from app.config import get_settings
 from app.evidence import (
     EventEvidence,
     classify_article,
-    event_importance_score,
     is_trusted,
     load_evidence_policy,
     summarize_event,
@@ -261,27 +260,26 @@ def backfill_evidence(dry_run: bool = False) -> None:
     for payload in database.list_event_payloads():
         event = Event.model_validate(payload)
         members = [articles[article_id] for article_id in event.article_ids if article_id in articles]
-        evidence = summarize_event(members, policy, publishers)
-        if not members:
+        if members:
+            event = Event.model_validate(rebuild_event(payload, members, policy, publishers))
+        else:
+            evidence = summarize_event(members, policy, publishers)
             evidence = EventEvidence(
                 "unknown",
                 (),
                 (),
                 tuple(sorted(set(evidence.flags) | {"missing_members"})),
             )
-            score = event.importance_score
-        else:
-            primary = max(members, key=lambda article: article.importance_score)
-            score = event_importance_score(primary.importance_score, len(evidence.verified_owners))
-        event_tiers[evidence.tier] = event_tiers.get(evidence.tier, 0) + 1
-        trusted += 1 if is_trusted(evidence.tier) else 0
-        corroborated += 1 if len(evidence.verified_owners) >= 2 else 0
-        event.evidence_tier = evidence.tier
-        event.evidence_flags = list(evidence.flags)
-        event.verified_source_count = len(evidence.verified_owners)
-        event.verified_source_owners = list(evidence.verified_owners)
-        event.corroborated = len(evidence.verified_owners) >= 2
-        event.importance_score = score
+            event.evidence_tier = evidence.tier
+            event.evidence_flags = list(evidence.flags)
+            event.verified_source_count = 0
+            event.verified_source_owners = []
+            event.corroborated = False
+            event.headline_article_id = None
+            event.last_trusted_at = None
+        event_tiers[event.evidence_tier] = event_tiers.get(event.evidence_tier, 0) + 1
+        trusted += is_trusted(event.evidence_tier)
+        corroborated += event.corroborated
         event_updates.append(event.model_dump(mode="json"))
 
     print(f"文章 {len(articles)} 篇：需更新 {len(article_updates)} 篇")

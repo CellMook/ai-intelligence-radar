@@ -13,6 +13,7 @@ from app.config import Settings, get_settings
 from app.graph.workflow import clear_graph_cache
 
 HERMETIC_ENV = {
+    "AIHOT_ENABLED": "false",
     "LLM_ENABLED": "false",
     "EMBEDDING_ENABLED": "false",
     "EMBEDDING_MODEL": "",

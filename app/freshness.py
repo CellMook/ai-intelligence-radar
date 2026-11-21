@@ -27,15 +27,10 @@ def data_freshness(
     now: datetime | None = None,
     unfinished_count: int | None = None,
 ) -> dict[str, Any]:
-    """How old the newest successful run is, and whether that is out of bounds.
-
-    `state` is the machine-readable verdict (`ok` / `stale` / `never_ran`); the
-    dashboard turns `stale` into a red banner. `unfinished_count` is included by
-    callers because a run in flight (or paused at the approval gate) explains an
-    age that would otherwise look alarming.
-    """
+    """Report the age of effective collection and coverage of the last attempt."""
     moment = now or datetime.now(UTC)
-    latest = database.get_latest_finished_run()
+    latest, attempt = database.get_latest_finished_runs()
+    coverage = attempt["coverage"] if attempt else None
     if unfinished_count is None:
         unfinished_count = len(database.list_unfinished_runs(limit=20))
     finished_at = parse_run_time(latest.get("finished_at")) if latest else None
@@ -54,6 +49,14 @@ def data_freshness(
         if state == "stale":
             message += "：定时任务可能没跑成，查 systemctl status airadar-run.timer 与 journalctl -u airadar-run.service"
 
+    if coverage is not None and coverage["succeeded"] == 0:
+        state = "no_coverage"
+        message = "最近一轮没有成功采集的信源"
+        if age_hours is not None:
+            message += f"，距上次有效采集 {_format_age(age_hours)}"
+    elif coverage is not None and coverage["succeeded"] < coverage["configured"]:
+        message += f"；最近一轮信源成功 {coverage['succeeded']}/{coverage['configured']}"
+
     if unfinished_count:
         message += f"；另有 {unfinished_count} 个未完成的运行（正在执行或停在审批门）"
 
@@ -66,6 +69,8 @@ def data_freshness(
         "last_run_status": latest.get("status") if latest else None,
         "last_finished_at": latest.get("finished_at") if latest else None,
         "last_run_errors": latest.get("error_count") if latest else None,
+        "last_attempt_at": attempt.get("finished_at") if attempt else None,
+        "coverage": coverage,
         "unfinished_runs": unfinished_count,
         "message": message,
     }

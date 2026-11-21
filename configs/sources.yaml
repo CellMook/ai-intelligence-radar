@@ -34,10 +34,31 @@ rss:
       - https://www.reddit.com/r/LangChain/hot.rss?limit=15
     max_items: 15
     category: general
-  # X/Twitter 热点的免费替代通道。实测（2026-11，经本部署代理出口）：官方 X 没有免费
-  # 读取接口（免费档只能写），Nitter 系镜像全部 451/403 或反机器人验证，Bluesky 的搜索
-  # 接口被 WAF 挡、trending 接口 501。可用的是两类：别人已经把 X 读成公开 RSS（聚合订阅
-  # 源），以及同一批作者在开放网络上（Mastodon 标签 RSS、Bluesky 作者时间线）。
+  # X 原帖试点。FxTwitter 提供公开 RSS，原始 x.com 链接仍按社交线索分级。
+  # 官方发布渠道继续独立采集。第三方订阅暂时不可用时走正常退避。
+  - id: x_openai
+    name: X · OpenAI
+    url: https://fxtwitter.com/OpenAI/feed.xml
+    max_items: 20
+    category: models_and_tools
+  - id: x_anthropic
+    name: X · Anthropic
+    url: https://fxtwitter.com/AnthropicAI/feed.xml
+    fallback_urls:
+      - https://twittpr.com/AnthropicAI/feed.xml
+    max_items: 20
+    category: models_and_tools
+  - id: x_google_deepmind
+    name: X · Google DeepMind
+    url: https://fxtwitter.com/GoogleDeepMind/feed.xml?count=20
+    max_items: 20
+    category: research
+  - id: x_huggingface
+    name: X · Hugging Face
+    url: https://fxtwitter.com/huggingface/feed.xml?count=20
+    max_items: 20
+    category: models_and_tools
+
   # 曾经用过 AINews（news.smol.ai/rss.xml，716 期日报）：实测最后一期停在 2026-09-09，
   # 已停更两个多月，再挂上去只会喂历史噪声，故换成仍在日更的两家。
   #
@@ -97,8 +118,7 @@ reddit:
   limit: 15
 
 # Bluesky：官方公开 AppView（public.api.bsky.app），无需 token、无需账号，作者时间线
-# 自带点赞/转发/回复计数——这就是可直接排序过滤的热度信号。X 上没有免费读取接口，
-# 而这些账号里相当一部分两边都发，所以把它当「X 大V 热点」的免费替身。
+# 自带点赞/转发/回复计数。部分作者跨平台发布，可和 X 账号订阅互补。
 # handle 逐个实测过（活跃 + 能解析）；不活跃的别留在列表里，只会白耗一次请求。
 bsky:
   enabled: true

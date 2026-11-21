@@ -25,6 +25,8 @@ def _seed(tmp_path) -> Database:
             "source_name": "OpenAI Blog",
             "publisher_domain": "openai.com",
             "content": "Official announcement body.",
+            "summary": "官方发布。",
+            "published_at": STAMP,
             "importance_score": 0.9,
             "relevance_score": 0.8,
         },
@@ -43,8 +45,8 @@ def _seed(tmp_path) -> Database:
     events = [
         {
             "id": "e-release",
-            "title": "官方公告",
-            "summary": "官方发布。",
+            "title": "转发讨论",
+            "summary": "旧事件误用了社交摘要。",
             "category": "general",
             "article_ids": ["a1", "a2"],
             "source_count": 2,
@@ -93,6 +95,10 @@ def test_backfill_stamps_tiers_and_recalculates_the_sort_column(tmp_path, monkey
 
     event = next(item for item in database.list_events() if item["id"] == "e-release")
     assert event["evidence_tier"] == "primary"
+    assert event["title"] == "官方公告"
+    assert event["summary"] == "官方发布。"
+    assert event["headline_article_id"] == "a1"
+    assert event["last_trusted_at"] == "2026-11-10T00:00:00Z"
     assert event["verified_source_count"] == 1
     assert event["verified_source_owners"] == ["OpenAI"]
     assert event["corroborated"] is False

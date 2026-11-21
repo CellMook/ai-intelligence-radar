@@ -301,11 +301,13 @@ def classify_article(article: Article, policy: EvidencePolicy) -> Evidence:
         tier = "social"
         reason = f"social_source:{article.source_id}"
     if str(article.source_id or "").startswith("hackernews:"):
-        # Hacker News is a discovery channel, not the publisher: the linked page
-        # keeps its own domain verdict. An unlisted blog stays ``unknown`` (the
-        # conservative default); a listed vendor/paper keeps its trusted tier
-        # because the link itself is the official evidence.
         flags.append("via_hackernews")
+        # Link submissions can point directly to first-party evidence. For a
+        # community post, the title/body we analyze came from HN's submitter.
+        is_community_post = article.content.strip() or article.title.lower().startswith(("show hn:", "ask hn:", "tell hn:"))
+        if is_community_post and (tier is None or is_trusted(tier)):
+            tier = "social"
+            reason = "hackernews_community_post"
 
     links = outbound_domains(article.content)
     farm_hits = [link for link in links if policy.is_farm(link)]

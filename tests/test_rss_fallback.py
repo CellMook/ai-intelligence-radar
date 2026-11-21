@@ -70,6 +70,17 @@ async def test_primary_success_never_touches_the_fallback(monkeypatch):
     assert len(articles) == 1
 
 
+async def test_http_200_html_uses_fallback_but_valid_empty_feed_counts_as_success(monkeypatch):
+    empty = "<rss version='2.0'><channel><title>Demo</title></channel></rss>"
+    requests = _patch_transport(monkeypatch, lambda request: httpx.Response(
+        200, text="<html>Sign in</html>" if str(request.url) == PRIMARY else empty,
+    ))
+    source = _source(fallback_urls=[FALLBACK])
+    assert await source.fetch() == []
+    assert requests == [PRIMARY, FALLBACK]
+    assert source.last_used_url == FALLBACK
+
+
 async def test_primary_http_error_falls_back_to_the_next_url(monkeypatch):
     def handler(request: httpx.Request) -> httpx.Response:
         if str(request.url) == PRIMARY:

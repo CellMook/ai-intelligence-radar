@@ -7,6 +7,7 @@ the age of the newest *successful* run is a first-class value: computed once on
 the server, shown on every dashboard tab and in `airadar sources`.
 """
 
+import json
 from datetime import UTC, datetime, timedelta
 
 from fastapi import FastAPI
@@ -16,6 +17,7 @@ from app.api.routes import router
 from app.cli import sources_command
 from app.config import get_settings
 from app.freshness import data_freshness
+from app.graph.runner import start_run
 from app.storage.database import Database, parse_run_time
 
 NOW = datetime(2026, 11, 18, 10, 0, tzinfo=UTC)
@@ -162,3 +164,48 @@ def test_threshold_is_a_margin_over_the_schedule_not_a_coincidence(tmp_path):
 
     fresh = data_freshness(database, max_age_hours=settings.data_freshness_hours, now=NOW, unfinished_count=0)
     assert fresh["state"] == "ok", f"default {settings.data_freshness_hours}h must tolerate a {gap_hours}h cadence"
+
+
+async def test_failed_and_backoff_runs_keep_the_last_valid_collection_and_brief(tmp_path, monkeypatch):
+    class Feed:
+        source_id = "fixture"
+        source_type = "rss"
+        available = True
+
+        async def fetch(self):
+            if not self.available:
+                raise TimeoutError("fixture unavailable")
+            return []
+
+    feed = Feed()
+    monkeypatch.setenv("SOURCE_BACKOFF_AFTER_FAILURES", "1")
+    get_settings.cache_clear()
+    monkeypatch.setattr("app.graph.nodes.build_sources", lambda *args: [feed])
+    database = _db(tmp_path)
+
+    first = await start_run()
+    brief = database.get_latest_brief()
+    fresh = data_freshness(database, max_age_hours=8)
+    assert fresh["state"] == "ok"
+    assert fresh["coverage"] == {"configured": 1, "succeeded": 1, "failed": 0, "backoff": 0}
+
+    feed.available = False
+    for status in ("error", "backoff"):
+        result = await start_run()
+        assert result["stats"]["source_results"][0]["status"] == status
+        fresh = data_freshness(database, max_age_hours=8)
+        assert fresh["state"] == "no_coverage" and fresh["stale"]
+        assert fresh["last_run_id"] == first["run_id"]
+        assert fresh["coverage"]["succeeded"] == 0
+        assert database.get_latest_brief() == brief
+
+
+def test_partial_collection_reports_coverage_without_marking_it_stale(tmp_path):
+    database = _db(tmp_path)
+    _run(database, "partial", status="completed_with_errors", started_at=NOW.isoformat(), finished_at=NOW.isoformat())
+    with database.connection() as conn:
+        stats = {"source_results": [{"status": "ok", "articles": 0}, {"status": "error"}, {"status": "backoff"}]}
+        conn.execute("UPDATE runs SET stats = ? WHERE run_id = 'partial'", (json.dumps(stats),))
+    fresh = data_freshness(database, max_age_hours=8, now=NOW)
+    assert fresh["state"] == "ok"
+    assert fresh["coverage"] == {"configured": 3, "succeeded": 1, "failed": 1, "backoff": 1}

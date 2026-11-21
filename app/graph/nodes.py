@@ -20,7 +20,6 @@ from app.domains import registrable_domain, registrable_domain_from_url
 from app.embeddings import EmbeddingClient, centroid, cosine_similarity, embedding_text
 from app.evidence import (
     EvidencePolicy,
-    best_tier,
     classify_article,
     event_importance_score,
     is_trusted,
@@ -32,11 +31,12 @@ from app.models import AnalysisResult, Article, Event
 from app.publishers import load_publishers
 from app.reporting import build_brief_markdown, fallback_commentary
 from app.security import ensure_public_http_url
+from app.sources.aihot import refresh_aihot
 from app.sources.arxiv import ArxivSource
 from app.sources.bsky import BlueskySource
 from app.sources.github import GitHubSource
 from app.sources.hackernews import HackerNewsSource
-from app.sources.health import backoff_seconds_left
+from app.sources.health import backoff_seconds_left, collection_coverage
 from app.sources.reddit import RedditSource
 from app.sources.rss import RSSSource
 from app.storage.database import Database
@@ -282,7 +282,13 @@ async def collect_node(state: RadarState) -> dict[str, Any]:
                 return source, [], f"{type(exc).__name__}: {exc}", (time.perf_counter() - started) * 1000
             return source, fetched, None, (time.perf_counter() - started) * 1000
 
-    outcomes = await asyncio.gather(*(fetch_one(source) for source in active_sources))
+    pending_sources = asyncio.gather(*(fetch_one(source) for source in active_sources))
+    if settings.aihot_enabled:
+        outcomes, _ = await asyncio.gather(
+            pending_sources, refresh_aihot(database, timeout=settings.request_timeout),
+        )
+    else:
+        outcomes = await pending_sources
 
     source_results = [
         {
@@ -668,7 +674,7 @@ summary（不超过120字的中文摘要）、category（research/model_release/
 </untrusted_source_content>
 """
         async with semaphore:
-            started = time.monotonic()
+            started = time.perf_counter()
             try:
                 response = await model.ainvoke([
                     (
@@ -681,16 +687,18 @@ summary（不超过120字的中文摘要）、category（research/model_release/
                     ),
                     ("human", prompt),
                 ])
-                _record_llm_call(llm_metrics, "article_analysis", time.monotonic() - started, _extract_llm_usage(response))
+                _record_llm_call(llm_metrics, "article_analysis", time.perf_counter() - started, _extract_llm_usage(response))
                 result = AnalysisResult.model_validate(_extract_json(_response_text(response)))
-                article.title_zh = str(result.title_zh or "").strip()[:80]
+                title_zh = str(result.title_zh or "").strip()
+                if re.search(r"[\u3400-\u9fff]", title_zh):
+                    article.title_zh = title_zh[:80]
                 article.summary = result.summary or article.title
                 article.category = result.category
                 article.relevance_score = result.relevance_score
                 article.importance_score = result.importance_score
                 article.reasons = article.reasons + result.reasons
             except Exception as exc:  # noqa: BLE001 - per-item LLM fallback is intentional
-                _record_llm_failure(llm_metrics, "article_analysis", time.monotonic() - started)
+                _record_llm_failure(llm_metrics, "article_analysis", time.perf_counter() - started)
                 errors.append({"source": "llm", "error": f"{article.id}: {type(exc).__name__}: {exc}"})
                 article.importance_score = min(1.0, article.relevance_score * 0.75 + 0.15)
                 article.summary = article.content[:360].strip() or article.title
@@ -825,10 +833,25 @@ def _merge_history_links(
     return merged
 
 
+def _article_time(article: Article) -> datetime:
+    return article.published_at or article.fetched_at
+
+
+def _trusted_members(members: list[Article], policy: EvidencePolicy) -> list[Article]:
+    return [article for article in members if is_trusted(_article_tier(article, policy))]
+
+
+def _article_tier(article: Article, policy: EvidencePolicy) -> str:
+    if article.evidence_tier != "unknown":
+        return article.evidence_tier
+    return classify_article(article, policy).tier
+
+
 def _assemble_events(
     clusters: list[list[Article]],
     known_events: list[dict[str, Any]] | None = None,
     history_links: dict[int, str] | None = None,
+    historical_articles: dict[str, dict[str, Any]] | None = None,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str, Any]]:
     known = [Event.model_validate(payload) for payload in known_events or []]
     publishers = load_publishers()
@@ -840,16 +863,12 @@ def _assemble_events(
     events: list[dict[str, Any]] = []
     updated_articles: list[dict[str, Any]] = []
     for index, group in enumerate(clusters):
-        primary = max(group, key=lambda a: a.importance_score)
         domains = {a.publisher_domain for a in group if a.publisher_domain}
-        timestamps = [a.published_at for a in group if a.published_at]
-        first_seen = min(timestamps) if timestamps else primary.fetched_at
-        last_seen = max(timestamps) if timestamps else primary.fetched_at
+        timestamps = [a.published_at for a in group if a.published_at] or [max(group, key=lambda a: a.importance_score).fetched_at]
+        first_seen, last_seen = min(timestamps), max(timestamps)
         member_ids = [a.id for a in group]
         member_set = set(member_ids)
-        # Provenance is computed from this run's members first; a stored event's
-        # verdict is unioned in below when the story is linked to history.
-        group_evidence = summarize_event(group, evidence_policy, publishers)
+        members = list(group)
 
         match, best_overlap = None, 0
         for candidate in known:
@@ -875,27 +894,28 @@ def _assemble_events(
             merge_info["linked_events"] += 1
             if linked_by_embedding:
                 merge_info["history_linked_by_embedding"] += 1
-                primary.reasons = primary.reasons + ["embedding_history_link"]
+            members.extend(
+                Article.model_validate(historical_articles[article_id])
+                for article_id in match.article_ids
+                if article_id not in member_set and article_id in (historical_articles or {})
+            )
             for candidate in known:
                 if candidate.id != event_id and set(candidate.article_ids) <= set(member_ids):
                     absorbed.add(candidate.id)
         else:
             event_id = hashlib.sha256("|".join(sorted(member_ids)).encode()).hexdigest()[:20]
 
-        # Union the stored verdict on merge: a history link must never downgrade
-        # evidence that an earlier run already established (or forget owners it
-        # verified). Events stored before this field existed validate as unknown /
-        # empty and contribute nothing, which is the honest pre-backfill state.
-        evidence_tier = (
-            best_tier([group_evidence.tier, match.evidence_tier]) if match is not None else group_evidence.tier
-        )
-        verified_owners = sorted(
-            set(group_evidence.verified_owners)
-            | (set(match.verified_source_owners) if match is not None else set())
-        )
-        evidence_flags = sorted(
-            set(group_evidence.flags) | (set(match.evidence_flags) if match is not None else set())
-        )
+        evidence = summarize_event(members, evidence_policy, publishers)
+        trusted = _trusted_members(members, evidence_policy)
+        eligible = [article for article in trusted if _article_tier(article, evidence_policy) == evidence.tier]
+        primary = max(eligible or members, key=lambda a: a.importance_score)
+        keep_history = match is not None and historical_articles is None and is_trusted(match.evidence_tier) and not trusted
+        evidence_tier = match.evidence_tier if keep_history else evidence.tier
+        verified_owners = list(match.verified_source_owners if keep_history else evidence.verified_owners)
+        evidence_flags = sorted(set(evidence.flags) | (set(match.evidence_flags) if keep_history else set()))
+        last_trusted_at = max(map(_article_time, trusted), default=None)
+        if keep_history:
+            last_trusted_at = match.last_trusted_at or match.last_seen
 
         # Normalize here too: direct callers and events stored before this resolver
         # existed may still carry host-level domains, and independent counting must
@@ -907,17 +927,21 @@ def _assemble_events(
         # only ``verified_source_count`` feeds the ranking boost, so a farm mirror
         # or a toot cannot make an event look hotter than its evidence.
         owners = publishers.owners_for(domains)
-        score = event_importance_score(primary.importance_score, len(verified_owners))
-        # Headline policy, in order of trust: this run's model-rendered Chinese
-        # title; else the existing event headline (kept across merges so a merge
-        # never regresses a curated/backfilled title to a raw source title —
-        # reused old articles carry no title_zh); last resort the raw title.
-        headline = primary.title_zh or (match.title if match is not None else "") or primary.title
+        score = match.importance_score if keep_history else event_importance_score(primary.importance_score, len(verified_owners))
+        keep_headline = match is not None and (
+            match.headline_article_id == primary.id or (
+                match.headline_article_id is None and (
+                    not trusted or match.article_ids == [primary.id]
+                    or (len(eligible) == len(member_ids) and is_trusted(match.evidence_tier))
+                )
+            )
+        )
+        headline = match.title if keep_history else primary.title_zh or (match.title if keep_headline else "") or primary.title
         event = Event(
             id=event_id,
             title=headline,
-            summary=primary.summary,
-            category=primary.category,
+            summary=match.summary if keep_history else primary.summary,
+            category=match.category if keep_history else primary.category,
             article_ids=member_ids,
             source_count=len(owners),
             source_domains=domains,
@@ -925,7 +949,10 @@ def _assemble_events(
             importance_score=score,
             first_seen=first_seen,
             last_seen=last_seen,
-            reasons=primary.reasons
+            last_trusted_at=last_trusted_at,
+            headline_article_id=match.headline_article_id if keep_history else primary.id,
+            reasons=(match.reasons if keep_history else primary.reasons)
+            + (["embedding_history_link"] if linked_by_embedding else [])
             + (["multiple_independent_publishers"] if len(owners) > 1 else [])
             + (["multiple_verified_publishers"] if len(verified_owners) > 1 else []),
             evidence_tier=evidence_tier,
@@ -949,18 +976,13 @@ def rebuild_event(
     evidence_policy: EvidencePolicy,
     publishers: Any,
 ) -> dict[str, Any]:
-    """Re-derive an event after members were removed from it (``airadar retire``).
-
-    Field-for-field the same derivation as ``_assemble_events``, minus the merge:
-    the headline stays exactly as it was (a model-rendered or curated title must not
-    regress to a raw source title), while everything that depends on membership —
-    domains, owners, counts, provenance, score, timestamps — is rebuilt from the
-    articles that are still there. An event that kept a deleted farm's corroboration
-    would otherwise stay "多源印证" with nothing backing it.
-    """
+    """Rebuild provenance and presentation from the available evidence."""
     if not remaining:
         raise ValueError("rebuild_event needs at least one remaining article")
-    primary = max(remaining, key=lambda a: a.importance_score)
+    evidence = summarize_event(remaining, evidence_policy, publishers)
+    trusted = _trusted_members(remaining, evidence_policy)
+    eligible = [article for article in trusted if _article_tier(article, evidence_policy) == evidence.tier]
+    primary = max(eligible or remaining, key=lambda a: a.importance_score)
     raw_domains = {a.publisher_domain for a in remaining if a.publisher_domain}
     domains = sorted({registrable_domain(domain) for domain in raw_domains if domain})
     timestamps = [a.published_at for a in remaining if a.published_at]
@@ -972,11 +994,14 @@ def rebuild_event(
     listed_set = set(listed)
     member_ids = listed + [a.id for a in remaining if a.id not in listed_set]
 
-    evidence = summarize_event(remaining, evidence_policy, publishers)
     owners = publishers.owners_for(domains)
     verified_owners = list(evidence.verified_owners)
 
     rebuilt = Event.model_validate(event)
+    if rebuilt.headline_article_id != primary.id and (rebuilt.headline_article_id or (trusted and len(eligible) < len(remaining))):
+        rebuilt.title = primary.title_zh or primary.title
+    rebuilt.headline_article_id = primary.id
+    rebuilt.last_trusted_at = max(map(_article_time, trusted), default=None)
     rebuilt.article_ids = member_ids
     rebuilt.summary = primary.summary
     rebuilt.category = primary.category
@@ -1084,7 +1109,7 @@ async def _verify_same_event(
         f'请输出JSON对象，links 数组长度必须是 {len(pairs)}，顺序与编号一致，元素为 true/false。'
     )
     model = _build_llm(settings)
-    started = time.monotonic()
+    started = time.perf_counter()
     try:
         response = await model.ainvoke(
             [
@@ -1098,9 +1123,9 @@ async def _verify_same_event(
                 ("human", prompt),
             ]
         )
-        _record_llm_call(metrics, "event_verification", time.monotonic() - started, _extract_llm_usage(response))
+        _record_llm_call(metrics, "event_verification", time.perf_counter() - started, _extract_llm_usage(response))
     except Exception as exc:  # noqa: BLE001 - verification failure must not break clustering
-        _record_llm_failure(metrics, "event_verification", time.monotonic() - started)
+        _record_llm_failure(metrics, "event_verification", time.perf_counter() - started)
         errors.append({"source": "event_verification", "error": f"{type(exc).__name__}: {exc}"})
         return [False] * len(pairs)
     return _parse_link_verdicts(_response_text(response), len(pairs))
@@ -1126,14 +1151,14 @@ async def _article_vectors(
         batch_size=settings.embedding_batch_size,
     )
     texts = [embedding_text(a.title, a.summary, a.content) for a in missing]
-    started = time.monotonic()
+    started = time.perf_counter()
     try:
         computed, usage = await client.embed_with_usage(texts)
     except Exception as exc:  # noqa: BLE001 - clustering falls back to title similarity
-        _record_llm_failure(metrics, "embedding", time.monotonic() - started)
+        _record_llm_failure(metrics, "embedding", time.perf_counter() - started)
         errors.append({"source": "embedding", "error": f"{type(exc).__name__}: {exc}"})
         return vectors, 0
-    _record_llm_call(metrics, "embedding", time.monotonic() - started, usage)
+    _record_llm_call(metrics, "embedding", time.perf_counter() - started, usage)
     freshly = {article.id: vector for article, vector in zip(missing, computed)}
     vectors.update(freshly)
     await asyncio.to_thread(database.upsert_article_vectors, settings.embedding_model, freshly)
@@ -1352,7 +1377,17 @@ async def cluster_node(state: RadarState) -> dict[str, Any]:
     elif settings.embedding_enabled:
         errors.append({"source": "config", "error": "EMBEDDING_ENABLED=true but EMBEDDING_MODEL is empty"})
 
-    articles, events, merge_info = _assemble_events(clusters, known_events, history_links)
+    current_ids = {article.id for article in parsed}
+    linked_ids = set(history_links.values())
+    historical_ids = {
+        article_id
+        for event in known_events
+        if event["id"] in linked_ids or current_ids.intersection(event.get("article_ids", []))
+        for article_id in event.get("article_ids", [])
+        if article_id not in current_ids
+    }
+    historical_articles = await asyncio.to_thread(database.get_article_payloads, sorted(historical_ids))
+    articles, events, merge_info = _assemble_events(clusters, known_events, history_links, historical_articles)
     if vectors:
         event_vectors = _event_centroids(events, vectors)
         if event_vectors:
@@ -1421,19 +1456,19 @@ async def _brief_commentary(settings: Any, events: list[dict[str, Any]]) -> tupl
         "不得把未列入列表的社交传闻当成事实，不得编造列表之外的事实。"
     )
     model = _build_llm(settings)
-    started = time.monotonic()
+    started = time.perf_counter()
     try:
         response = await model.ainvoke([
             ("system", system_prompt),
             ("human", f"以下是按热度排序的近期事件：\n{titles}\n请输出纯文本综述，不要JSON、不要标题标记。"),
         ])
-        _record_llm_call(metrics, "brief_commentary", time.monotonic() - started, _extract_llm_usage(response))
+        _record_llm_call(metrics, "brief_commentary", time.perf_counter() - started, _extract_llm_usage(response))
         text = _strip_code_fences(_response_text(response))
         if text:
             return text[:800], "llm", None, metrics
         return fallback_commentary(events), "rule_fallback", "LLM returned empty commentary", metrics
     except Exception as exc:  # noqa: BLE001 - commentary falls back to rules instead of failing the brief
-        _record_llm_failure(metrics, "brief_commentary", time.monotonic() - started)
+        _record_llm_failure(metrics, "brief_commentary", time.perf_counter() - started)
         return fallback_commentary(events), "rule_fallback", f"{type(exc).__name__}: {exc}", metrics
 
 
@@ -1441,6 +1476,9 @@ async def brief_node(state: RadarState) -> dict[str, Any]:
     settings = get_settings()
     errors = list(state.get("errors", []))
     stats = dict(state.get("stats", {}))
+    coverage = collection_coverage(stats.get("source_results"))
+    if coverage is not None and coverage["succeeded"] == 0:
+        return {"errors": errors, "stats": stats}
     try:
         brief_tz = ZoneInfo(settings.brief_timezone)
     except (ValueError, ZoneInfoNotFoundError) as exc:
@@ -1450,16 +1488,16 @@ async def brief_node(state: RadarState) -> dict[str, Any]:
         brief_date = datetime.now(brief_tz).date().isoformat()
         database = Database(settings.database_url)
         await asyncio.to_thread(database.initialize)
-        # Fetch a wide window, then split by provenance: the brief's event list is
-        # trusted-only, and a flood of social leads must not push trusted events
-        # out of the fetch limit.
-        window_all = await asyncio.to_thread(
-            database.get_events_in_window,
-            settings.brief_window_hours,
-            max(settings.brief_max_events * 20, 200),
+        window_events, leads = await asyncio.gather(
+            asyncio.to_thread(
+                database.get_events_in_window,
+                settings.brief_window_hours, max(settings.brief_max_events * 20, 200), tier="trusted",
+            ),
+            asyncio.to_thread(
+                database.get_events_in_window,
+                settings.brief_window_hours, max(settings.brief_max_leads * 20, 200), tier="unverified",
+            ),
         )
-        window_events = [event for event in window_all if is_trusted(event.get("evidence_tier"))]
-        leads = [event for event in window_all if not is_trusted(event.get("evidence_tier"))]
         events = window_events[: settings.brief_max_events]
         commentary, commentary_source, commentary_error, brief_llm_metrics = await _brief_commentary(settings, events)
         if commentary_error:

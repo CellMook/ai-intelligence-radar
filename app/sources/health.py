@@ -8,6 +8,18 @@ from datetime import UTC, datetime
 from typing import Any
 
 
+def collection_coverage(results: Any) -> dict[str, int] | None:
+    """A run with a valid but empty response still covered that source."""
+    if not isinstance(results, list):
+        return None
+    return {
+        "configured": len(results),
+        "succeeded": sum(isinstance(row, dict) and row.get("status") == "ok" for row in results),
+        "failed": sum(isinstance(row, dict) and row.get("status") == "error" for row in results),
+        "backoff": sum(isinstance(row, dict) and row.get("status") == "backoff" for row in results),
+    }
+
+
 def _parse_timestamp(value: Any) -> datetime | None:
     if not value:
         return None

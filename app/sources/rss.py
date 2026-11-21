@@ -7,6 +7,7 @@ from email.utils import parsedate_to_datetime
 from typing import Any
 from urllib.parse import urljoin, urlparse
 
+import feedparser
 import httpx
 
 from app.domains import registrable_domain_from_url
@@ -22,6 +23,10 @@ USER_AGENT = "AI-Intelligence-Radar/0.1 (+RSS reader)"
 
 class FeedUnavailable(RuntimeError):
     """Every URL configured for one RSS source (primary + fallback_urls) failed."""
+
+
+class InvalidFeed(ValueError):
+    """An HTTP response did not contain a usable RSS or Atom document."""
 
 
 def _parse_date(entry: Any) -> datetime | None:
@@ -113,7 +118,7 @@ class RSSSource(BaseSource):
         front = [self.redirect_override] if self.redirect_override else []
         return list(dict.fromkeys([*front, self.url, *self.fallback_urls]))
 
-    async def _fetch_first_available(self, client: httpx.AsyncClient) -> httpx.Response:
+    async def _fetch_first_available(self, client: httpx.AsyncClient) -> Any:
         """Try each configured URL in order; use the first that answers.
 
         With only the primary URL configured the exception propagates untouched,
@@ -122,20 +127,20 @@ class RSSSource(BaseSource):
         to the next URL, and only an all-URL failure is reported upstream.
         """
         candidates = self._candidate_urls()
-        if len(candidates) == 1:
-            response, final_url = await self._get_feed(client, candidates[0])
-            self.last_used_url, self.last_final_url = candidates[0], final_url
-            return response
-
         failures: list[str] = []
         for candidate in candidates:
             try:
                 response, final_url = await self._get_feed(client, candidate)
-            except (httpx.HTTPError, UnsafeURL) as exc:
+                feed = feedparser.parse(response.content)
+                if not feed.version or (feed.bozo and not feed.entries):
+                    raise InvalidFeed("expected an RSS or Atom document")
+            except (httpx.HTTPError, UnsafeURL, InvalidFeed) as exc:
+                if len(candidates) == 1:
+                    raise
                 failures.append(f"{candidate} [{type(exc).__name__}]")
                 continue
             self.last_used_url, self.last_final_url = candidate, final_url
-            return response
+            return feed
         raise FeedUnavailable(f"all feed URLs failed for {self.source_id}: {'; '.join(failures)}")
 
     async def _get_feed(self, client: httpx.AsyncClient, url: str) -> tuple[httpx.Response, str]:
@@ -172,11 +177,7 @@ class RSSSource(BaseSource):
 
     async def fetch(self) -> list[Article]:
         async with source_client(timeout=self.timeout, follow_redirects=False) as client:
-            response = await self._fetch_first_available(client)
-
-        import feedparser
-
-        feed = feedparser.parse(response.text)
+            feed = await self._fetch_first_available(client)
         host = registrable_domain_from_url(self.url)
         entries = list(feed.entries)
         if self.max_items and len(entries) > self.max_items:

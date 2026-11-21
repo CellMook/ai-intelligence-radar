@@ -20,6 +20,8 @@ def parse_releases(payload: list[dict[str, Any]], repo: str) -> list[Article]:
         if not tag or release_id is None:
             continue
         title = str(release.get("name") or "").strip() or f"{repo} {tag}"
+        project = repo.rsplit("/", 1)[-1]
+        action = "预发布" if release.get("prerelease") else "发布"
         html_url = str(release.get("html_url") or "").strip() or f"https://github.com/{repo}/releases/tag/{tag}"
         published_at = None
         published_raw = release.get("published_at")
@@ -34,6 +36,7 @@ def parse_releases(payload: list[dict[str, Any]], repo: str) -> list[Article]:
             Article(
                 id=hashlib.sha256(f"ghrelease:{repo}:{release_id}".encode()).hexdigest()[:20],
                 title=title,
+                title_zh=title if re.search(r"[\u3400-\u9fff]", title) else f"{project} {action} {tag}",
                 url=html_url,
                 source_id=f"github:{repo}",
                 source_name=f"GitHub · {repo}",

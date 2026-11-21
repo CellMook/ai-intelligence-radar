@@ -22,7 +22,7 @@ A local-first technology intelligence pipeline built with **LangGraph**, SQLite,
 - FastAPI endpoints for health, articles, events, briefs, the evaluation report, and triggering a run.
 - API access control sized for a local-first deployment: a shared operator bearer token (`API_TOKEN`) plus optional named per-user tokens (`configs/users.yaml`: `viewer` = read-only, `admin` = operator with a name in the audit), enforced by middleware over `/api/*` (health stays public), with a same-site guard that refuses cross-site writes even when no token is set.
 - Built-in fixed-interval scheduler (`airadar schedule`) with graceful SIGINT/SIGTERM shutdown.
-- Web dashboard served by the same FastAPI process at `/`: event timeline with evidence chains (paged past 200 events with a 加载更多 button), daily brief history, per-run LLM usage, evaluation report with threshold sweeps, and operations (approve/reject a paused run, resume unfinished runs, retry sources in backoff, trigger a run). An SSE stream (`/api/v1/stream`) re-checks a database fingerprint every few seconds and the dashboard auto-refreshes when it moves, so runs started by systemd timers show up without manual reload. No build step and no CDN — Vue is vendored under `web/vendor/` (MIT).
+- Web dashboard with trusted events and unverified leads, server-side filtering, on-demand event evidence, brief history, evaluation, source coverage, and operational controls. SSE refreshes data after database changes. Vue is vendored locally.
 - Pytest coverage for URL normalization, registrable-domain resolution (PSL exact/wildcard/exception rules, IDN forms, private suffixes), publisher ownership grouping (config validation, subdomain/URL normalization, owner-based event counts), provenance tiering (tier assignment order, farm-link downgrade, mirror mapping, event-level corroboration chains, the one-off backfill), filtering, clustering, the URL guard and RSS redirect/rate-limit transport, sqlite-vec event-vector indexing (KNN, recency window, lazy backfill, deletion cleanup, JSON fallback), brief rendering/storage (trusted events vs. unverified leads), offline end-to-end graph runs, checkpoint resume after a mid-run crash, source health backoff, and the evaluation harness (metric maths, structural checks on the shipped dataset, tier labels re-checked against the shipped policy, and the committed report accounting for every false positive).
 - Deterministic provenance tiering (`app/evidence.py`, no model call): every article gets an `evidence_tier` (`primary` / `authoritative` / `social` / `aggregator` / `unknown`) from the domain lists in `configs/publishers.yaml`, social-adapter identity, and outbound links in the body (a toot whose only substance is a link to a model-info farm is classified as the farm). The hot list and the brief only accept `primary`/`authoritative`; everything else is filed as an unverified lead. `verified_source_count` counts trusted, non-syndicated evidence chains only (owner-deduplicated, mirrors mapped back, byte-identical cross-domain reprints merged), and it is what the importance boost uses.
 - A measured quality baseline for filtering, clustering, and tiering: `eval/labels.yaml` (hand-written judgements, frozen article ids) → `eval/dataset.yaml` (127 articles: 114 real + 13 constructed cross-source copies; 14 of them carry an evidence-tier label) → `eval/report.md`. On that set the filter runs at precision 0.898 / recall 1.000, within-run pairwise event clustering at precision 0.938 / recall 0.833 with 0 labelled hard negatives merged, cross-run continuity (stored events → a fresh run) at 1.000 / 0.938 over 16 labelled pairs, and the tier rules agree with the human labels on 14/14; the same report shows what each threshold costs, and itemises every false positive.
@@ -197,7 +197,7 @@ owners:
 
 由此产生的三条硬规则：
 
-- **热点榜与日报只收 `primary`/`authoritative`**；其余进「未证实线索」区（看板折叠区 + 日报文末），不计入热点、印证与发布方统计。
+- **看板「有可信来源」与简报事件只收 `primary` / `authoritative`**。社交等条目进入待核实线索。可信事件按最新可信证据排序，标题和摘要也由相应可信材料提供。
 - **`verified_source_count`（可信发布方）只数可信、非转载的证据链**：按 owner 去重、镜像映射回原域、正文完全相同的跨域转载合并成 1 条链；社交与农场永远抬不高它。事件的 `importance_score` 也只按这个数加成，`source_count` 仍是含转述的透明总数（看板上两个 chip 并排显示）。
 - 分级标准本身可回归测量：`eval/labels.yaml` 的 `evidence_tiers` 标注代表性文章，`scripts/evaluate.py` 报告第 5 节给出准确率与逐档混淆矩阵（当前 14/14，标注仍待人工复核）。
 
@@ -206,7 +206,7 @@ owners:
 .venv/bin/airadar backfill-evidence             # 给存量文章/事件重算 tier、可信发布方与评分
 ```
 
-改名单不用重启进程（按文件 mtime 重载），但**已存库的文章不会自动改判**：新运行会按当前名单重算，历史数据用 `backfill-evidence` 一次性回填（评分列也同步重算，否则旧的转述加成会一直留在排序里）。
+升级已有库时，等在途运行结束后执行 `airadar backfill-evidence --dry-run`，再执行 `airadar backfill-evidence`。它会按现有成员重算事件出处、可信时间与排序分数，并修正可能来自社交帖的旧标题和摘要。历史简报是已生成的快照，当天简报会随下一次有效采集更新。
 
 > 分级回答的是「这条信息从哪来」，不是「它是真是假」。`unknown` 是保守默认：新信源不会因为没被拉黑就自动进入可信层。
 
@@ -247,34 +247,17 @@ FETCH_PROXY=socks5://127.0.0.1:1080   # SOCKS5
 - **实测过的两条替代路**（2026-11，境外出口 IP）：Reddit 的 JSON API（内置 `reddit:` 信源）对这类出口普遍 403（任何 UA 都一样），但 RSS 端点 `https://www.reddit.com/r/<sub>/hot.rss` 通常 200——把社区改写成 `rss:` 条目即可（本仓库默认配置已因此关闭 `reddit:` 并用 RSS 跟踪）；Google Research 的 blogspot 旧 feed 重定向到 Feedburner，部分出口不可达，直接用官方 feed `https://research.google/blog/rss/` 更稳（旧地址保留为 fallback）。
 - **是否访问境外网络、用什么工具，请按你所在地的法律法规自行判断与选择**。本项目的代码与仓库不包含任何代理工具、节点或配置。
 
-### X/Twitter 热点：免费渠道怎么选（2026-11 逐个实测）
+### AIHOT 中文精选
 
-「把 X 的热点抓回来」没有免费的正解：**官方 API 的免费档只能写、不能读**（读取要付费档），而过去用来读个人时间线的镜像站已经全灭。下表是在本部署（经代理出口）实测过的结果，配置照这张表选就行：
+本地看板默认打开「中文精选」。定时扫描调用 [AIHOT 的公开接口](https://aihot.news/agent?tab=api)，更新过去 24 小时最多 40 条精选的本地快照。保留 AIHOT 署名、编辑页和原文链接。每轮替换同一份快照，过期内容从面板隐藏。精选单独展示，原有事件库、日报与可信发布方计数仍由雷达信源计算。可设 `AIHOT_ENABLED=false` 关闭。该接入适用于本地、非商业和组织内部使用，公开分发请参阅 [AIHOT 使用规则](https://aihot.news/terms)。
 
-| 渠道 | 实测结果 | 结论 |
-| --- | --- | --- |
-| X 官方 API 免费档 | 没有读取接口（只能发帖） | 排除（付费方案按前提不考虑） |
-| Nitter 系镜像（`xcancel.com`、`nitter.poast.org`、`nitter.space`、`lightbrd.com`、`nitter.privacyredirect.com`、`nitter.tiekoetter.com`） | 451 / 403 / 反机器人验证页 | 已死，别写进配置 |
-| RSSHub 公共实例（`/twitter/user/…`） | Cloudflare 验证页 / 404 | 公共实例不可用；自建要塞 X cookie |
-| X syndication 端点（`syndication.twitter.com/srv/timeline-profile/…`） | 可达但 `429` | 非官方、按 IP 限流、ToS 风险自担——本项目不实现 |
-| 热搜聚合站（`getdaytrends.com`、`trends24.in`） | 一个 403，一个只给 HTML 没有 RSS | 需要扒 HTML，脆且踩灰区——不实现 |
-| 聚合日报 RSS（The Rundown AI、TLDR AI、Ben's Bites） | 200，日更 | **在用**：它们已经把 X 热议读成公开 RSS |
-| AINews（`news.smol.ai/rss.xml`） | 200，但最后一期停在 2026-09-09 | 已停更，摘掉（记录在此，别再挂回来） |
-| Mastodon 标签 RSS（`https://hachyderm.io/tags/AI.rss`、`/tags/LLM.rss`） | 200，条目**没有** `<title>`（解析器已支持从正文派生标题） | **已摘掉**：标签时间线是公开社交转述流，只有「有人提过」没有「有人证实」，出处分级下永远落在「未证实线索」里，只会稀释信号。社交内容现在只通过 Bluesky 进来看板（`bsky:` 信源） |
-| Bluesky 公开 AppView（`public.api.bsky.app`） | 200，无需 token/账号 | **在用**（`bsky:` 信源）。注意搜索接口被 WAF 挡、trending 接口 501。信源 id 取**配置里的时间线账号**而不是发帖人 handle：实测 getAuthorFeed 会带回别人发的帖子（`bsky:fry69.dev`、`bsky:timkellogg.me` 曾这样凭空出现），按发帖人派生 id 会造出配置里没有的 source id，健康计数会被拆开、`airadar retire` 也会把它们当成退役信源 |
+可信事件优先使用中文原题或已生成的中文标题。若同一个原文链接出现在 AIHOT 精选中，也可使用其中文标题并显示出处。GitHub Release 无需模型即可根据仓库名和版本生成中文标题。其余外文可通过已有本地模型生成或回填中文标题。
 
-于是这里的免费「X 热点」= **聚合日报（别人已经在读 X）+ 同批作者在开放网络上的账号（带互动计数）**。三点设计说明：
+### X/Twitter 原帖订阅
 
-- **热度是显式字段**：Bluesky 条目自带点赞/转发/回复/引用数，写进 `metadata` 并附在正文末尾给分析模型看；`min_likes` 在花钱调模型之前就把随手回复滤掉。Mastodon / Reddit 的 RSS 没有互动字段，只能退化成「按时间 + 关键词过滤」。
-- **社交渠道只作线索**：`bsky:` / `reddit:` 抓来的东西一律是 `social` 档（见「出处可信度分级」），在看板的「未证实线索」区、日报文末线索区出现，永不进热点、印证或发布方统计。它们的价值是「值得去查」，不是「已经证实」。
-- **不做灰区抓取**：不调 X 的非官方端点，也不扒别人站点的 HTML 充当下游。真要 X 原生时间线，正解是付费档或自带 cookie 的自建 RSSHub，那是另一套边界（要处理凭据与封号风险），本项目不提供。
+默认配置通过 [FxEmbed 的公开订阅](https://docs.fxembed.com/guide/advanced/rss-atom-feeds/)试跑 OpenAI、Anthropic、Google DeepMind、Hugging Face 四个账号，每个源最多保留 20 条。复用 RSS 适配器、同主机限速、备用地址和信源退避，无需 X API 密钥。移除对应的 `x_*` RSS 条目即可停止采集该账号。官方 X API 机器检索仍按 [X 官方用量计价](https://docs.x.com/x-api/getting-started/pricing/)。
 
-加 Bluesky 账号前先验证 handle 能解析且账号活跃（不活跃的账号留在列表里只会白耗一次请求，`karpathy.bsky.social` 就是例子——最后一条停在 2023 年）：
-
-```bash
-curl -s "https://public.api.bsky.app/xrpc/app.bsky.feed.getAuthorFeed?actor=<handle>&limit=1&filter=posts_no_replies" \
-  | python3 -c "import json,sys; p=json.load(sys.stdin)['feed'][0]['post']; print(p['record']['createdAt'], p['likeCount'], p['record']['text'][:60])"
-```
+记录保留 `x.com` 原文链接，进入看板「待核实线索」。可信事件的标题、摘要和排序时间来自可追溯的可信材料。Bluesky 仍通过公开 AppView 提供带互动量的线索，FxEmbed RSS 用于跟踪指定账号。
 
 ## 5. Run once
 
@@ -343,7 +326,8 @@ airadar serve --host 0.0.0.0 --port 8000
 | GET | `/api/v1/health` | Database and record counts |
 | GET | `/api/v1/whoami` | Which principal the caller's token maps to (`{name, role}`) |
 | GET | `/api/v1/articles?limit=50&offset=0` | Recent articles, paged (`total` reports the full count) |
-| GET | `/api/v1/events?limit=50&offset=0&sort=importance\|recent&q=&category=&tier=` | Ranked events, or newest first for the timeline; paged with `total`. Filters run server-side over the whole library: `q` matches title/summary (LIKE wildcards stay literal), `category` an exact bucket, `tier` either a gate (`trusted` = 官方一手 + 权威媒体, `unverified` = everything else) or one exact tier (`primary`/`authoritative`/`social`/`aggregator`/`unknown`); anything else is a **422**. The response carries `categories` and `tiers` facets — counts that follow `q` but ignore the dimension they describe, so the chip rows never collapse |
+| GET | `/api/v1/events` | Ranked or recent events, with pagination and optional `q`, `category`, `tier`, and `hours` filters |
+| GET | `/api/v1/events/{event_id}` | One event and its stored article evidence |
 | GET | `/api/v1/stream` | SSE: one `update` frame when dashboard data changed (poll interval `STREAM_POLL_SECONDS`) |
 | GET | `/api/v1/runs?limit=20` | Recent execution history |
 | GET | `/api/v1/briefs?limit=20` | Daily brief index |
@@ -381,7 +365,7 @@ python -c "import secrets; print(secrets.token_urlsafe(32))"
 
 | 标签页 | 内容 |
 |---|---|
-| 事件时间线 | 按 `last_seen` 分组的事件卡（版式参考 [AIHOT](https://aihot.news/)，本地实现不引入其依赖）：中文日期左轨（「11月09日 周一 · N 条」）带当日最高信号强度圆点、右侧大号评分数字 + 5 级信号计、行首时间与发布方域名、**出处 tier chip**（官方一手 / 权威媒体 / 社交转述 / 聚合农场 / 未知出处，颜色区分可信与不可信）+ **可信发布方**chip（只数可信、非转载的证据链）与透明总发布方数、展开后的证据链（每篇文章带自己的 tier chip 与域名、该事件下的文章链接与模型给出的判断理由）。工具栏：搜索框 + 分段排序按钮 + 分类 chips + **出处筛选行**（全部 / 可信 / 五个 tier）；两类 chips 的计数都来自**服务端 facet**（跟随搜索、忽略已选维度、覆盖全库，选中一个后其余 chips 不塌缩；五个 tier 的计数之和恒等于库内总数）。默认视图顶部有「当前热点」Top 5，**只收官方一手与权威媒体**（热度 = 信号强度 × 可信发布方加成，展示为 0–100 整数，悬停说明构成——信号强度、加成倍数、可信发布方数；并列热度按发布方数 → 信号强度 → 时间定序；事件标题为模型生成的中文标题，产品名与版本号保留原文，原始标题保留在证据链里；点击跳转到对应事件卡并闪烁定位）；不可信的事件不进热点，改列在下方「未证实线索」折叠区（标出各自的 tier，默认收起）。搜索与分类、出处都在**服务端**执行、覆盖全库（`total` 为筛选后总数，工具栏显示「匹配 X / 库内 Y」，查询期间有搜索 spinner，响应带 epoch 防护——慢的旧响应不会覆盖快的新响应）；「按重要性」模式平铺排名（#1…），不再按日期分组；时间线一次最多加载 500 条（与 API 上限一致，「加载更多」到顶后提示改用搜索/分类收窄），自动刷新保持已展开的窗口 |
+| 情报 | 默认显示最近 24 小时有可信来源的事件，可切换待核实线索、全部时间、主题、排序和搜索。选择事件时按 ID 读取整条证据链。可信事件以最新可信证据排序，相关社交讨论时间在详情中另列。 |
 | 日报 | 按日期切换历史日报，渲染 brief 的 Markdown（转义优先的内置渲染器，不引入第三方 Markdown 库）：趋势综述 + 热点事件（只有可信出处，标题行标出 tier 与可信发布方域名）+ 文末「未证实线索」区 |
 | LLM 用量 | 各次运行的调用数、失败数、prompt/completion token、模型总耗时与最长单次耗时，点击一行看 `by_purpose` 构成 |
 | 评测 | 读 `eval/report.md.json`：数据集规模、关键词过滤阈值扫描、标题/语义聚类扫描（生产行高亮）、生产配置端到端 P/R/F1、跨运行事件接续（历史事件 → 当前运行）的成对 P/R/F1 与漏合并/误合并明细、出处可信度分级的准确率与逐档混淆矩阵、误留文章与合并对明细；报告未生成时显示生成命令 |
@@ -389,11 +373,11 @@ python -c "import secrets; print(secrets.token_urlsafe(32))"
 
 页面顶部会在有待审批运行、未完成运行或信源退避时给出提示条；服务端设了 `API_TOKEN` 或 `configs/users.yaml` 时，页面顶部还会出现令牌输入框（`/api/v1/health` 告诉它需要令牌），保存后所有请求都带上 `Authorization` 头。看板还会调 `GET /api/v1/whoami` 确认手里的令牌是谁：operator/admin 令牌在右上角显示「operator · 操作者」，viewer 令牌显示「名字 · 只读」并把「立即运行一次」「批准/拒绝」「从断点恢复」「立即重试」换成只读提示（服务端本来就会 403，隐藏只是少踩一次错误）。所有数据来自上表接口，读写操作（审批、恢复、重置、立即运行）都需要确认后才发出。
 
-`web/` 是纯静态文件：`index.html` + `app.js` + `markdown.js` + `styles.css`，加 `web/vendor/vue.global.prod.js`（Vue 3.5.13，MIT，许可证同目录）。没有 Node/npm 构建步骤，也不需要外网；改动 `web/` 后刷新页面即可生效。所有看板静态资源都带 `Cache-Control: no-cache`（配合 ETag 的 304 很便宜）：浏览器每次都重新校验，杜绝「新 HTML + 旧 app.js」的混版白屏。页面自带启动级自诊断：脚本级错误、未处理拒绝、Vue 渲染错误（生产构建会吞掉这些错误并把页面留成空白）、以及 HTML 与 JS 的 `BUILD` 版本戳交叉核对，任何一项命中都会在页顶显示红色横幅说明原因和处置（强制刷新），不会留下无声白屏。顶栏有显示主题按钮，循环「深色 → 跟随系统 → 浅色」（存 `localStorage`，在 Vue 挂载前应用到 `<html data-theme>`，不闪白）；浅色主题只替换 CSS 变量令牌，组件规则零分支，离线约束不变。渲染是纵深防御的：Markdown 渲染器转义优先、只把 http(s) 目标变成链接；证据链里的文章地址同样过 scheme 白名单（非 http(s) 渲染为不可点的警示文本）——即使数据库被手滑注入了 `javascript:` 地址，面板也不提供可点的攻击面。评分 0 的事件信号计全空、当日无信号的圆点中性灰：面板不用「看起来正常」的颜色粉饰没有信号的数据。
+`web/` 是纯静态文件：`index.html` + `app.js` + `markdown.js` + `styles.css`，加 `web/vendor/vue.global.prod.js`（Vue 3.5.13，MIT，许可证同目录）。没有 Node/npm 构建步骤，也不需要外网；改动 `web/` 后刷新页面即可生效。所有看板静态资源都带 `Cache-Control: no-cache`（配合 ETag 的 304 很便宜）：浏览器每次都重新校验，杜绝「新 HTML + 旧 app.js」的混版白屏。页面自带启动级自诊断：脚本级错误、未处理拒绝、Vue 渲染错误（生产构建会吞掉这些错误并把页面留成空白）、以及 HTML 与 JS 的 `BUILD` 版本戳交叉核对，任何一项命中都会在页顶显示红色横幅说明原因和处置（强制刷新），不会留下无声白屏。顶栏有显示主题按钮，默认浅色，循环「浅色 → 深色 → 跟随系统」（存 `localStorage`，在 Vue 挂载前应用到 `<html data-theme>`，不闪白）；浅色主题只替换 CSS 变量令牌，组件规则零分支，离线约束不变。渲染是纵深防御的：Markdown 渲染器转义优先、只把 http(s) 目标变成链接；证据链里的文章地址同样过 scheme 白名单（非 http(s) 渲染为不可点的警示文本）——即使数据库被手滑注入了 `javascript:` 地址，面板也不提供可点的攻击面。评分 0 的事件信号计全空、当日无信号的圆点中性灰：面板不用「看起来正常」的颜色粉饰没有信号的数据。
 
 ## 7. Daily brief and scheduling
 
-Every pipeline run regenerates today's Chinese daily brief (`briefs` table, one row per date, upserted). Structure: a header line (window, trusted event count, `多源印证`, trusted publisher/domain counts, and the unverified-lead count), the trend commentary, `## 热点事件` (**only `primary`/`authoritative` events**, each labelled with its tier and its verified publishers), then `## 未证实线索` (the top `BRIEF_MAX_LEADS` events below the gate, tier-labelled, with a standing note that they count toward nothing). With no trusted event in the window the hot section keeps an explicit placeholder instead of silently going empty, and `BRIEF_MAX_LEADS=0` drops the lead section while the header still reports how many there were.
+A pipeline run with successful collection regenerates today's Chinese daily brief (`briefs` table, one row per date, upserted). Structure: a header line (window, trusted event count, `多源印证`, trusted publisher/domain counts, and the unverified-lead count), the trend commentary, `## 热点事件` (**only `primary`/`authoritative` events**, each labelled with its tier and its verified publishers), then `## 未证实线索` (the top `BRIEF_MAX_LEADS` events below the gate, tier-labelled, with a standing note that they count toward nothing). With no trusted event in the window the hot section keeps an explicit placeholder instead of silently going empty, and `BRIEF_MAX_LEADS=0` drops the lead section while the header still reports how many there were.
 
 The trend commentary is written by Qwen when `LLM_ENABLED=true`, and by deterministic rules otherwise; a failed model call falls back to rules and is recorded in the run's `errors`, never losing the brief itself.
 
@@ -409,7 +393,7 @@ airadar schedule   # one run every SCHEDULE_INTERVAL_MINUTES; SIGINT/SIGTERM sto
 
 自动采集有一个特殊的失效形态：**库里没有新行，看起来却和「今天没什么新闻」一模一样**。本部署就吃过这个亏——timer 每 6 小时照常触发，但 service 因为 `ProtectHome=true` 找不到 venv 解释器，连续四天以 `status=203/EXEC` 失败，而看板一直安静地展示最后一次成功运行的数据。所以「最近一次成功运行距今多久」被做成了一等数据（`app/freshness.py`）：
 
-- **判定在服务端**：`GET /api/v1/health` 的 `freshness` 字段给出 `state`（`ok` / `stale` / `never_ran`）、`age_hours`、`max_age_hours`、`last_finished_at`、`last_run_errors`、`unfinished_runs` 和一句中文结论。阈值是 `DATA_FRESHNESS_HOURS`（默认 8 小时，必须大于调度间隔，否则正常的间隔会被误报成故障）。
+- **判定在服务端**。`GET /api/v1/health` 的 `freshness` 区分最近尝试、最近有效采集与本轮信源覆盖。全部失败或退避返回 `no_coverage`，并保留上次有效采集和已生成的简报。成功响应但无新条目视为有效采集。旧运行缺少覆盖记录时显示覆盖未记录。
 - **看板每个页签都显示**：正常时是一行灰字「数据新鲜度：最近一次成功运行在 2.4 小时前（阈值 8 小时）」；越界时变红色横幅，并直接给出下一步命令（`systemctl status airadar-run.timer` / `journalctl -u airadar-run.service`）。
 - **CLI 把它放在第一行**：`airadar sources` 先报新鲜度，再列各信源计数——「今天到底跑没跑」比「某个源在退避」更是操作员需要的第一答案。
 - 只有**已完成**的运行算一次交付（`completed` 与 `completed_with_errors` 都算，后者表示数据到手、只是部分信源失败）；正在执行或停在审批门的运行不会假装成交付，而是作为 `unfinished_runs` 解释当前间隔。
@@ -426,7 +410,7 @@ pytest -q
 
 `scripts/dashboard_render_check.mjs`（jsdom 渲染检查）**不在 CI 里**：它需要运行中的 `airadar serve` 与有数据的库，属于本地/开发期检查。私有仓库的 Actions 有每月免费 Linux 分钟数（Free 档 2 000 分钟），所以 `push` 只在 `main` 上触发，开了 PR 的分支不会每次 push 都跑两遍；同一分支上后到的运行会取消前一个（`concurrency`）。
 
-299 个测试覆盖：URL 规范化与去重、可注册域名解析（PSL 精确/通配/例外规则、IDN、私有后缀）、发布方归属映射（配置校验、域名/URL 归一化、按 owner 重算事件独立信源数）、**出处可信度分级**（域名名单/社交适配器/正文外链降档/转述标记只加 flag 的判定顺序、镜像映射回原站、同一域名写进两档时报错、名单缺失等于全部不可溯源、Hacker News 只是发现渠道不是发布方、事件的 tier 取成员最可信档、可信发布方按 owner 去重且正文完全相同的跨域转载只算 1 条链、社交与农场永远抬不高印证数、历史事件合并时 tier/flags 取并集不降级）、一次性回填存量文章与事件（`backfill-evidence`，含 `--dry-run` 不写库、评分列同步重算、成员被清空的孤儿事件保持原分）、**退役信源的遗留清理**（不带 `--source` 时只审计不改库、判据取自 `build_sources` 实例化出的适配器 id、`--dry-run` 不写库、文章连同嵌入删除、成员清空的事件连同事件向量删除、仍有成员的事件按剩余成员重算域名/发布方/印证/tier/评分而标题不回退、`feed_overrides` 与 `source_health` 一并清除、仍在配置里的 id 需要 `--force`）、关键词过滤（词边界）、SSRF 守卫与 RSS 传输（手动重定向、逐跳校验、跳数上限、同主机限速）、per-source RSS 备用地址（主地址失败才依次尝试、私有备用地址在请求前被守卫拒绝、主备相同时行为与无备用一致、文章身份不因镜像抓取而漂移）、重定向自愈（feed_overrides 只从「主地址出发的成功抓取」学习、直连恢复即遗忘、改配置后旧学习失效、reset 一并清除、健康接口与看板的 `redirect_override` 展示）、六种信源解析与配置错误隔离、RSS 的 `max_items` 只保留最新 N 条（上限不触发时保持 feed 原顺序、0/负值等于不设上限）、无标题条目从正文派生标题（微博客 feed 的 `<title>` 是空的，旧代码会整源静默丢掉）、Bluesky 信源（互动计数同时进 `metadata` 与分析正文、转发条目按记录类型跳过、`min_likes` 过滤、handle/参数校验、`collect` 配置接线、**信源身份取配置里的时间线而不是发帖人 handle**——getAuthorFeed 会返回别人发的帖子，按发帖人派生 id 会凭空造出配置里没有的 source id）、中文事件标题链路（分析 JSON 契约携带 `title_zh`、事件优先采用中文标题、复用旧文章合并事件时标题不回退为英文）、嵌入语义链接与阈值判定（含多轮链接、历史链接在运行内合并后的索引重映射、簇与历史事件索引空间不串扰、版本号冲突在自动与复核两个通道都被确定性否决、不问模型、老文章再次被抓取时按「文章归属」反查超出接续窗口的老事件并回链，不再产生重复事件）、sqlite-vec 事件向量索引（KNN、时间窗、懒回填、删除清理、JSON 回退）、日报渲染与存储（可信事件与未证实线索分区、线索条数上限、没有可信事件时仍留占位说明）、每次运行的 LLM 用量统计、检查点断点续跑（含模拟崩溃后 collect 不重跑）、人工审批门（暂停/批准/拒绝、拒绝不落库、暂停运行不被隐式恢复、API 与 CLI 决策路径）、信源健康计数与退避、**数据新鲜度看门狗**（两种时间戳列格式归一化后才是真正最新的一次运行、没有任何成功运行是独立状态、正在执行/审批门挂起不算交付、`completed_with_errors` 算交付但带出错误数、越界时给出下一步命令、阈值来自配置并且默认值容忍一个调度间隔、health 接口带出 freshness、`airadar sources` 第一行就是新鲜度）、看板静态资源与相关接口（含转义优先的 Markdown 渲染器、静态资源 no-cache 防混版白屏、HTML 与 JS 的 BUILD 版本戳同步）、评测报告接口（缺失/损坏/非对象/令牌保护）与评测页、API 令牌鉴权与跨站写防护（含"后加的接口也被中间件覆盖"、per-user 令牌的角色：viewer 读全部/写全部 403、users.yaml 格式错误 fail closed、`whoami` 映射、只有用户令牌时 API 同样受保护）、事件与文章的分页（tie-break 全序保证窗口不丢不重、`total` 正确）、事件搜索的服务端全库过滤（q/category/tier、LIKE 通配符按字面匹配、`total` 为筛选后计数并另报库内总数、`tier` 支持 `trusted`/`unverified` 两档门槛与五个精确档、拼错是 422 而不是空列表、分类与出处两组 facet 各自跟随其它筛选且覆盖全库——选中一个后 chips 行不塌缩、没有 tier 字段的旧 payload 算 `unknown` 而不是消失）、SSE 变更流（基线帧、变化推送、令牌保护、fingerprint 随运行/日报移动且稳定时不变）、`FETCH_PROXY` 只作用于信源抓取（默认真连、代理参数贯通到真实信源代码路径、模型/嵌入客户端永不走代理的静态不变量）、测试与部署 `.env` 的隔离（测试进程从不读 `.env`，鉴权/代理/绑定地址按测试自己声明）、评测脚本的指标数学（含跨运行接续测量与出处分级的混淆矩阵数学）与评测集结构校验（含 cross_run 切分、`evidence_tiers` 的档位合法性）（装了 node 时看板检查直接执行）。
+测试覆盖 RSS 备用地址和解析、采集覆盖中断及恢复、证据归属、事件聚类与接续、断点续跑、日报、API 鉴权及分页等。
 
 看板还有一份可选的浏览器级渲染检查（jsdom 挂载真实 Vue 组件，打到运行中的服务，只发 GET）：
 
@@ -439,7 +423,7 @@ DASHBOARD_TOKEN=xxx DASHBOARD_EXPECT_ROLE=admin node scripts/dashboard_render_ch
 # 用 viewer 令牌跑，改验只读看板（见下）
 DASHBOARD_TOKEN=<viewer令牌> DASHBOARD_EXPECT_ROLE=viewer node scripts/dashboard_render_check.mjs http://127.0.0.1:8000
 ```
-它在真实数据上验证 57 项基础行为：事件卡与按天分组、排序/分类/搜索联动、**数据新鲜度行**（DOM 样式类与文案跟随 `/health` 的 `stale` 判定、tooltip 里的阈值等于服务端配置值——所以库里数据新不新都不影响断言）、**出处 chips**（事件卡上的 tier 与可信发布方、筛选行的 7 个 chip、五个精确档的 facet 之和等于库内总数）、**「可信」筛选真的只留官方一手与权威媒体**（筛选时热点榜与线索区隐藏，取消后恢复）、**「未证实线索」折叠区**（每行带自己的 tier）、热点榜标题写明「按信号强度 × 可信发布方」、证据链展开、SSE 自动刷新角标、分页按钮与库内事件总数的一致性（装得下就不出现）、日报渲染、LLM 用量表与 `by_purpose` 明细、评测页的汇总卡/四张表（三张扫描 + 出处分级混淆矩阵）/生产行高亮/跨运行接续区块（报告里有 `cross_run` 时验卡片，没有时验提示文案；有 `evidence` 时验准确率卡与「只高亮一致格」，没有时验提示文案）、信源状态、运维页空闲时按钮可用、operator 令牌的操作者角标；若当前有停在审批门的运行，再加验「批准并分析」/「拒绝」按钮（共 59 项）。`DASHBOARD_EXPECT_ROLE=viewer` 改验只读看板：运维区两项换成 4 项——「立即运行一次」与「立即重试」消失、只读提示与「只读」角标出现（共 60 项）。没装 jsdom 时会直接提示并退出码 2。
+该脚本对照真实 API 校验信源覆盖、情报的筛选与排序、按事件加载证据、简报、评测和运维入口。
 
 ## 9. 部署（原生 systemd，本项目不打包镜像）
 
@@ -570,7 +554,7 @@ journalctl -u airadar.service -f
 6. The LLM fallback catches per-item errors and continues, but prompt-injection defenses and source-content trust boundaries need further hardening.
 7. The API guards every `/api/*` endpoint except `/api/v1/health` with bearer tokens and refuses cross-site writes, but it is not an account system: `API_TOKEN` is the operator secret and `configs/users.yaml` adds named tokens under it (`role: viewer` reads everything, every mutation answers 403; `role: admin` matches the operator and records the name in approval audits). There is no login, session, expiry or per-endpoint authorization beyond that, and no rate limiting — `whoami` trusts the token itself, and "who approved this" is audited at token granularity, not human granularity. An empty `API_TOKEN` with no users file means "open to whoever can reach the socket" — fine on loopback, not on a shared network. Leaking a token is full read (or read/write) access, and rotating it means editing `.env`/`users.yaml`. A malformed users file fails closed (the API answers 500 until it is fixed). Public exposure still needs TLS, a reverse proxy that forwards `Host`, and rate limiting in front of it.
 8. GitHub collection is unauthenticated by default (60 requests/hour per IP) and Reddit rejects many datacenter IP ranges, so those two classes may record isolation errors until `GITHUB_TOKEN` is set or the network changes. Collection stays correct in the meantime — the other sources still complete the run. Source health now makes this visible and stops the repeated timeouts from costing time (`airadar sources`). Measured on 2026-11-18 from this deployment, **no credential-free Reddit path works from this egress**: direct connections fail at the network layer, the proxy exit returns 404 for `hot.rss` and 429 for `new.rss`/`top.rss` (flipping between the two), `old.reddit.com/.rss` redirects to a login wall (`?reason=lor2`), and redlib mirrors are either 403/429 or serve a "Verifying your browser…" challenge with zero entries. The two `reddit_*` feeds therefore contribute nothing right now; the only free fixes are Reddit OAuth app credentials (free tier, requires signup — a new adapter) or dropping them. Their stored articles are all `social`, so nothing in the trusted tier depends on them.
-9. The dashboard inherits limitation 7: there is no login of its own, it only holds your token in `localStorage`, and its buttons call the mutating endpoints (trigger a run, approve/reject a paused run, resume a run, reset a source). A viewer token hides those buttons, but the real refusal is server-side. The same-site guard stops a stranger's web page from firing them, but anyone holding an admin token can. Bind it to localhost or a private network. The timeline pages 200 events at a time (加载更多 appends the next window), and the SSE auto-refresh notices changes within `STREAM_POLL_SECONDS` (default 5s) — it is a change *signal*, not row-level push: each frame makes the dashboard re-fetch its usual JSON endpoints. Each open dashboard tab costs one long-lived connection and one cheap aggregate query per poll.
+9. The dashboard inherits limitation 7: there is no login of its own, it only holds your token in `localStorage`, and its buttons call the mutating endpoints (trigger a run, approve/reject a paused run, resume a run, reset a source). A viewer token hides those buttons, but the real refusal is server-side. The same-site guard stops a stranger's web page from firing them, but anyone holding an admin token can. Bind it to localhost or a private network. The event list pages 30 events at a time (加载更多 appends the next window), and the SSE auto-refresh notices changes within `STREAM_POLL_SECONDS` (default 5s) — it is a change *signal*, not row-level push: each frame makes the dashboard re-fetch its usual JSON endpoints. Each open dashboard tab costs one long-lived connection and one cheap aggregate query per poll.
 10. The keyword filter is a measured recall-first gate: precision 0.898 / recall 1.000 at `MIN_RELEVANCE_SCORE=0.2`, and the residual noise is mostly non-LLM ML papers from arXiv. Tightening the threshold is measurably worse overall (F1 0.946 → 0.725 at 0.5), so precision is expected to come from importance ranking and the brief's Top-15 cut rather than from the filter. The evaluation labels behind those numbers were written by an agent and are marked `待人工复核` in `eval/labels.yaml`.
 11. Provenance tiering answers "where did this come from", not "is it true", and its ceiling is the **hand-maintained domain list**: on the current library only 3 articles reach `authoritative`, so `多源印证` (two independent trusted publishers) is legitimately 0 — the boost and the badge stay empty until more first-party/press feeds are added. Three operational sharp edges: changing `evidence:` only affects future runs (`airadar backfill-evidence` rewrites stored rows, including the `importance_score` column); a run that started **before** the tiering code landed will re-persist its own pre-tiering payloads when it finishes after the backfill, quietly un-stamping rows — re-run the backfill once no old-code run is in flight; and removing a feed from `configs/sources.yaml` does **not** remove what it collected, so its articles keep counting until `airadar retire` deletes them (750 rows in this project's case, mostly content-farm aggregations that dominated the `aggregator` tier). Tier labels in `eval/labels.yaml` (14 articles) are also `待人工复核`.
 
@@ -597,7 +581,7 @@ journalctl -u airadar.service -f
 | `BRIEF_MAX_LEADS` | `10` | Maximum unverified leads listed at the end of the brief (`0` hides the section; they are still counted in the header) |
 | `BRIEF_TIMEZONE` | `UTC` | Timezone used for the brief's date label (for example `Asia/Shanghai`) |
 | `SCHEDULE_INTERVAL_MINUTES` | `360` | Interval between runs in `airadar schedule` (minimum 15) |
-| `DATA_FRESHNESS_HOURS` | `8` | Freshness watchdog: the dashboard turns red once the newest **finished** run is older than this. Keep it above the schedule cadence, or a normal gap reads as an outage |
+| `DATA_FRESHNESS_HOURS` | `8` | Freshness watchdog: the dashboard turns red once the latest effective collection is older than this. Keep it above the schedule cadence, or a normal gap reads as an outage |
 | `EVAL_REPORT_PATH` | `eval/report.md.json` | Report read by the dashboard's 评测 tab (`GET /api/v1/evaluation`); relative paths prefer the working directory, then the project root |
 | `SOURCE_BACKOFF_AFTER_FAILURES` | `3` | Consecutive failures before a source is skipped; `0` disables backoff |
 | `SOURCE_BACKOFF_SECONDS` | `3600` | How long a failing source stays skipped before it is retried |

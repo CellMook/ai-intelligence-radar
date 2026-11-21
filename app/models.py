@@ -50,6 +50,8 @@ class Event(BaseModel):
     importance_score: float = 0.0
     first_seen: datetime = Field(default_factory=utc_now)
     last_seen: datetime = Field(default_factory=utc_now)
+    last_trusted_at: datetime | None = None
+    headline_article_id: str | None = None
     reasons: list[str] = Field(default_factory=list)
     # Provenance: the best tier among member articles, plus the corroboration count
     # that only trusted, non-syndicated publishers can raise.

@@ -166,7 +166,7 @@ def test_hackernews_is_discovery_not_the_publisher(tmp_path):
     policy = _policy(tmp_path)
 
     listed = classify_article(
-        _article("a", "https://openai.com/index/safety", source_id="hackernews:llm", source_name="Hacker News · LLM"),
+        _article("a", "https://openai.com/index/safety", source_id="hackernews:llm", source_name="Hacker News · LLM", content=""),
         policy,
     )
     assert listed.tier == "primary"  # the link itself is the first-party evidence
@@ -178,11 +178,18 @@ def test_hackernews_is_discovery_not_the_publisher(tmp_path):
             "https://skein-js.github.io/skein-js",
             source_id="hackernews:langgraph",
             source_name="Hacker News · LangGraph",
+            content="",
         ),
         policy,
     )
     assert unlisted.tier == "unknown"
     assert "via_hackernews" in unlisted.flags
+
+    community = _article(
+        "c", "https://github.com/example/project", source_id="hackernews:llm",
+        content="I built a tool and wanted to share it.",
+    )
+    assert classify_article(community, policy).tier == "social"
 
 
 def test_relay_markers_flag_secondhand_claims_without_changing_a_trusted_tier(tmp_path):

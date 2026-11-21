@@ -26,6 +26,7 @@ class Settings(BaseSettings):
     # signal; this is the freshness cost of that choice.
     stream_poll_seconds: float = 5.0
     request_timeout: float = 20.0
+    aihot_enabled: bool = True
     # Optional proxy for source traffic only (RSS/GitHub/Reddit/arXiv/HN):
     # e.g. http://127.0.0.1:7890 or socks5://127.0.0.1:1080 pointing at a local
     # proxy client. Empty (default) = direct connections. LLM/embedding endpoints

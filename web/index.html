@@ -37,13 +37,13 @@
         window.__radarBootError = show;
       })();
     </script>
-    <div id="app" v-cloak data-build="2026-11-18.2">
-      <header class="topbar">
+    <div id="app" v-cloak data-build="2026-11-21.2">
+      <header class="topbar edition-header">
         <div class="brand">
-          <span class="logo">📡</span>
+          <span class="radar-mark" aria-hidden="true"></span>
           <div>
             <h1>AI 情报雷达</h1>
-            <p class="sub">本地技术情报流水线 · 数据时间 {{ clock }}</p>
+
           </div>
         </div>
         <div class="actions">
@@ -66,19 +66,6 @@
 
       <div v-if="loadError" class="banner error">加载失败：{{ loadError }}</div>
 
-      <!-- Freshness watchdog. A stale library is indistinguishable from a quiet
-           news cycle on every other panel, and a timer whose service cannot exec
-           failed silently for four days here — so the age of the newest successful
-           run is stated on every tab, and out-of-bounds becomes a red banner. -->
-      <div
-        v-if="freshness"
-        class="banner"
-        :class="freshness.stale ? 'error' : 'fresh'"
-        :title="'最近一次成功完成的运行：' + (freshness.last_finished_at || '无') + '（UTC）；阈值 ' + freshness.max_age_hours + ' 小时'"
-      >
-        <strong>{{ freshness.stale ? '数据可能已过期：' : '数据新鲜度：' }}</strong><span>{{ freshness.message }}</span><span v-if="freshness.last_run_errors" class="muted">（那次运行有 {{ freshness.last_run_errors }} 条信源错误）</span>
-      </div>
-
       <!-- Token box: shown when the API reports auth_required or answers 401. -->
       <div v-if="needToken || authRequired" class="banner auth">
         <span>
@@ -90,7 +77,7 @@
       </div>
       <div v-if="authMessage" class="alert info">{{ authMessage }}</div>
 
-      <div class="alerts" v-if="pausedRuns.length || crashedRuns.length || backoffSources.length">
+      <div class="alerts" v-if="pausedRuns.length || crashedRuns.length || (tab === 'ops' && backoffSources.length)">
         <div v-if="pausedRuns.length" class="alert warn">
           {{ pausedRuns.length }} 个运行停在审批门（批准后才调用模型）
           <button class="link" @click="tab = 'ops'">去审批</button>
@@ -99,185 +86,186 @@
           {{ crashedRuns.length }} 个运行未正常结束（可从断点恢复）
           <button class="link" @click="tab = 'ops'">去处理</button>
         </div>
-        <div v-if="backoffSources.length" class="alert info">
+        <div v-if="tab === 'ops' && backoffSources.length" class="alert info">
           {{ backoffSources.length }} 个信源处于退避（连续失败 {{ backoffSources[0].consecutive_failures }} 次）
-          <button class="link" @click="tab = 'ops'">查看信源健康</button>
         </div>
       </div>
 
-      <nav class="tabs">
-        <button :class="{ on: tab === 'events' }" @click="tab = 'events'">事件时间线</button>
-        <button :class="{ on: tab === 'brief' }" @click="tab = 'brief'">日报</button>
-        <button :class="{ on: tab === 'llm' }" @click="tab = 'llm'">LLM 用量</button>
-        <button :class="{ on: tab === 'eval' }" @click="tab = 'eval'">评测</button>
-        <button :class="{ on: tab === 'ops' }" @click="tab = 'ops'">运维</button>
+      <nav class="tabs main-tabs" aria-label="主导航">
+        <button :aria-current="tab === 'events' ? 'page' : null" :class="{ on: tab === 'events' }" @click="tab = 'events'">情报</button>
+        <button :aria-current="tab === 'brief' ? 'page' : null" :class="{ on: tab === 'brief' }" @click="tab = 'brief'">简报</button>
+        <button :aria-current="statusTab ? 'page' : null" :class="{ on: statusTab }" @click="tab = 'ops'">系统状态</button>
       </nav>
 
-      <!-- 事件时间线 -->
-      <section v-if="tab === 'events'" class="panel">
-        <div class="toolbar">
-          <input v-model="q" placeholder="搜索标题或摘要（全库）…" />
-          <div class="sortseg" role="group" aria-label="排序方式">
-            <button :class="{ on: sortBy === 'recent' }" :aria-pressed="sortBy === 'recent'" @click="sortBy = 'recent'">按最近出现</button>
-            <button :class="{ on: sortBy === 'importance' }" :aria-pressed="sortBy === 'importance'" @click="sortBy = 'importance'">按重要性</button>
+      <div v-if="tab === 'events'" class="radar-heading">
+        <div><h2>{{ isSelection || period ? '今日 AI 情报' : '情报档案' }}</h2><p>{{ localDate }}</p></div>
+        <span class="muted">{{ isSelection || period ? '过去 24 小时' : '全部时间' }}</span>
+      </div>
+
+      <div v-if="freshness" class="banner radar-coverage" :class="freshness.stale ? 'error' : 'fresh'">
+        <strong :class="{ partial: partialCoverage }">{{ coverageLabel }}</strong>
+        <span>最近扫描 {{ localTime(freshness.last_attempt_at, true) }}</span>
+        <span>有效采集 {{ localTime(freshness.last_finished_at, true) }}</span>
+        <span v-if="freshness.coverage">信源成功 {{ freshness.coverage.succeeded }} / {{ freshness.coverage.configured }}</span>
+        <button v-if="tab !== 'ops'" class="link" @click="tab = 'ops'">查看信源</button>
+      </div>
+
+      <nav v-if="statusTab" class="tabs system-tabs" aria-label="系统状态">
+        <button :class="{ on: tab === 'ops' }" @click="tab = 'ops'">信源与运行</button>
+        <button :class="{ on: tab === 'llm' }" @click="tab = 'llm'">LLM 用量</button>
+        <button :class="{ on: tab === 'eval' }" @click="tab = 'eval'">评测</button>
+      </nav>
+
+      <div v-if="tab === 'events'" class="radar-grid" :class="{ 'mobile-detail': mobileDetail }">
+        <aside class="edition-rail" aria-label="情报栏目">
+          <div class="rail-label">栏目</div>
+          <div class="radar-switch" role="group" aria-label="情报类型">
+            <button v-if="aihot?.enabled !== false" :aria-pressed="isSelection" @click="switchReader('aihot')"><span>中文精选</span><small>{{ selectionItems.length }}</small></button>
+            <button :aria-pressed="reader === 'trusted'" @click="switchReader('trusted')"><span>可信事件</span><small>{{ tierCount('trusted') }}</small></button>
+            <button :aria-pressed="reader === 'unverified'" @click="switchReader('unverified')"><span>待核实线索</span><small>{{ tierCount('unverified') }}</small></button>
           </div>
-          <span v-if="filtering" class="spinner" title="正在按新的搜索/分类/排序查询服务端"></span>
-          <span v-if="q || category || tier" class="muted">匹配 {{ eventsTotal }} / 库内 {{ libraryTotal }} 个事件</span>
-          <span v-else class="muted">已加载 {{ events.length }} / {{ libraryTotal || eventsTotal }} 个事件</span>
-          <span v-if="articles.length >= articleCap" class="muted" title="文章按发布时间取最近 N 篇；更早事件的文章链接与证据链计数可能不完整">证据链仅载最近 {{ articleCap }} 篇文章</span>
-        </div>
+          <div v-if="topics.length" class="edition-topics">
+            <div class="rail-label">主题</div>
+            <button :aria-pressed="!category" @click="category = ''"><span>全部主题</span></button>
+            <button v-for="item in topics" :key="item.name" :aria-pressed="category === item.name" @click="category = item.name">
+              <span>{{ categoryLabel(item.name) }}</span><small>{{ item.count }}</small>
+            </button>
+          </div>
+        </aside>
 
-        <div class="catrow" role="group" aria-label="分类筛选">
-          <button class="fchip" :class="{ on: category === '' }" :aria-pressed="category === ''" @click="category = ''">全部分类</button>
-          <button
-            v-for="c in categoryFacets"
-            :key="c.name"
-            class="fchip"
-            :class="{ on: category === c.name }"
-            :aria-pressed="category === c.name"
-            @click="category = category === c.name ? '' : c.name"
-          >{{ c.name }} <b>{{ c.count }}</b></button>
-        </div>
+        <section class="panel radar-feed" aria-label="事件列表">
+          <div class="radar-controls">
+            <div class="edition-list-heading">
+              <h3>{{ readerTitle }}</h3>
+              <span v-if="isSelection" class="muted">来源 <a href="https://aihot.news/" target="_blank" rel="noopener noreferrer">AIHOT</a></span>
+            </div>
+            <div class="radar-filter">
+              <input v-model="q" type="search" maxlength="200" aria-label="搜索事件" placeholder="搜索标题或摘要" />
+              <select class="mobile-topics" v-model="category" aria-label="按主题筛选">
+                <option value="">全部主题</option>
+                <option v-for="item in topics" :key="item.name" :value="item.name">{{ categoryLabel(item.name) }}</option>
+                <option v-if="category && !topics.some(item => item.name === category)" :value="category">{{ categoryLabel(category) }}</option>
+              </select>
+            </div>
+            <div v-if="!isSelection" class="radar-options">
+              <select v-model="period" aria-label="时间范围"><option :value="24">过去 24 小时</option><option :value="0">全部时间</option></select>
+              <select v-model="sortBy" aria-label="排序方式"><option value="recent">最近变化</option><option value="importance">重要性</option></select>
+            </div>
+          </div>
 
-        <div class="catrow" role="group" aria-label="出处可信度筛选">
-          <button class="fchip" :class="{ on: tier === '' }" :aria-pressed="tier === ''" @click="tier = ''">全部出处</button>
-          <button class="fchip" :class="{ on: tier === 'trusted' }" :aria-pressed="tier === 'trusted'" @click="tier = tier === 'trusted' ? '' : 'trusted'">可信（官方/权威） <b>{{ tierCount('trusted') }}</b></button>
-          <button
-            v-for="t in ['primary', 'authoritative', 'social', 'aggregator', 'unknown']"
-            :key="t"
-            class="fchip"
-            :class="{ on: tier === t }"
-            :aria-pressed="tier === t"
-            @click="tier = tier === t ? '' : t"
-          >{{ tierLabel(t) }} <b>{{ tierCount(t) }}</b></button>
-        </div>
+          <template v-if="isSelection">
+            <p v-if="!aihot && busy" class="radar-empty" role="status">正在加载中文精选…</p>
+            <p v-else-if="!selectionItems.length" class="radar-empty">
+              {{ aihot?.error ? '暂时无法更新中文精选，可先阅读可信事件。' : '当前没有可展示的中文精选。定时扫描后会更新。' }}
+            </p>
+            <div v-else-if="!selectedItems.length" class="radar-empty">
+              <p>当前筛选范围内没有精选。</p>
+              <button class="link" @click="clearFilters()">清除筛选</button>
+            </div>
+            <ul v-else class="radar-rows selection-rows">
+              <li v-for="item in selectedItems" :key="item.id">
+                <button :class="['radar-row', { selected: item.id === aihotId }]" :data-item-id="item.id" :aria-pressed="item.id === aihotId" @click="selectEvent(item.id, $event)">
+                  <time :datetime="item.publishedAt || item.discoveredAt">{{ localTime(item.publishedAt || item.discoveredAt) }}</time>
+                  <span class="edition-story">
+                    <span class="radar-meta"><span class="edition-category">{{ categoryLabel(item.category) }}</span>{{ item.source?.name }}</span>
+                    <strong>{{ item.title }}</strong>
+                    <span v-if="item.summary" class="edition-deck">{{ item.summary }}</span>
+                  </span>
+                  <span aria-hidden="true" class="radar-chevron">›</span>
+                </button>
+              </li>
+            </ul>
+            <div class="radar-footer" aria-live="polite">
+              <span>显示 {{ selectedItems.length }} / {{ selectionItems.length }} 条</span>
+              <span v-if="aihot?.updated_at">{{ aihot.error ? '上次同步 ' : '同步于 ' }}{{ localTime(aihot.updated_at, true) }}</span>
+            </div>
+          </template>
 
-        <div v-if="sortBy === 'recent' && !q && !category && !tier && hotEvents.length" class="hotlist">
-          <h3 class="hot-title">当前热点 <span class="muted">按信号强度 × 可信发布方；仅官方一手 / 权威媒体</span></h3>
-          <ol>
-            <li v-for="(h, i) in hotEvents" :key="h.event.id">
-              <span class="hot-rank">{{ i + 1 }}</span>
-              <div class="hot-body">
-                <a class="hot-name" :href="'#ev-' + h.event.id" @click.prevent="revealEvent(h.event.id)">{{ h.event.title || '（无标题）' }}</a>
-                <span class="muted">{{ shortDomain(h.event) }}</span>
-              </div>
-              <span
-                class="hot-score"
-                :title="'热度 = 信号强度 ' + (Number(h.event.importance_score) || 0).toFixed(2) + ' × 可信发布方加成 ×' + h.boost.toFixed(2) + '（可信发布方 ' + verifiedCount(h.event) + ' 个）；同热度按可信发布方、信号、时间排序'"
-              >
-                {{ Math.round(h.heat * 100) }}<i>热度</i>
-              </span>
-            </li>
-          </ol>
-        </div>
+          <template v-else>
+          <p v-if="filtering || (busy && !events.length)" class="radar-empty" role="status">正在加载情报…</p>
+          <p v-else-if="eventListError" class="radar-empty" role="alert">事件加载失败，<button class="link" @click="loadEvents()">重试</button></p>
+          <div v-else-if="!events.length" class="radar-empty">
+            <p>{{ freshness?.stale ? '当前覆盖不足，暂无可展示的事件。' : '当前筛选范围内没有事件。' }}</p>
+            <button v-if="period" class="link" @click="period = 0">查看全部时间</button>
+            <button v-if="q || category" class="link" @click="clearFilters()">清除筛选</button>
+          </div>
 
-        <details
-          v-if="sortBy === 'recent' && !q && !category && !tier && unverifiedEvents.length"
-          class="leads"
-        >
-          <summary>
-            未证实线索 · {{ unverifiedTotal }} 条
-            <span class="muted">（社交转述 / 聚合农场 / 未知出处；只作线索，不计入热点与日报）</span>
-          </summary>
-          <ul>
-            <li v-for="h in unverifiedEvents" :key="'lead-' + h.event.id">
-              <span class="chip tier" :class="tierClass(h.event.evidence_tier)">{{ tierLabel(h.event.evidence_tier) }}</span>
-              <a :href="'#ev-' + h.event.id" @click.prevent="revealEvent(h.event.id)">{{ h.event.title || '（无标题）' }}</a>
-              <span class="muted">{{ shortDomain(h.event) }}</span>
+          <ul v-if="events.length" class="radar-rows">
+            <li v-for="event in events" :key="event.id">
+              <button :class="['radar-row', { selected: event.id === selectedId }]" :data-item-id="event.id" :aria-pressed="event.id === selectedId" @click="selectEvent(event.id, $event)">
+                <time :datetime="event.last_trusted_at || event.last_seen">{{ localTime(event.last_trusted_at || event.last_seen, !period) }}</time>
+                <span>
+                  <strong>{{ headline(event) }}</strong>
+                  <span class="radar-meta">
+                    <span class="chip tier" :class="tierClass(event.evidence_tier)">{{ tierLabel(event.evidence_tier) }}</span>
+                    <span>{{ categoryLabel(event.category) }}</span>
+                    <span v-if="verifiedCount(event)">{{ verifiedCount(event) }} 个可信发布方</span>
+                  </span>
+                </span>
+                <span aria-hidden="true" class="radar-chevron">›</span>
+              </button>
             </li>
           </ul>
-        </details>
-
-        <div v-if="!visibleEvents.length" class="empty">
-          <template v-if="q || category || tier">没有匹配的事件。<button class="link" @click="clearFilters()">清除搜索与筛选</button></template>
-          <template v-else>库里还没有事件。跑一次 <code>airadar run</code> 后再看。</template>
-        </div>
-
-        <div
-          v-for="group in groupedEvents"
-          :key="group.flat ? 'flat-' + group.items[0].id : group.day"
-          class="daygroup"
-          :class="{ flat: group.flat }"
-        >
-          <div v-if="!group.flat" class="day-rail">
-            <span class="blip" :class="blipClass(group.maxImp)" :title="'当日最高信号强度 ' + group.maxImp.toFixed(2)"></span>
-            <h2 class="day">{{ dayLabel(group.day) }}<span class="day-count">{{ group.items.length }} 条</span></h2>
+          <div class="radar-footer" aria-live="polite">
+            <span>已显示 {{ events.length }} / {{ eventsTotal }} 条</span>
+            <button v-if="events.length && events.length < eventsTotal && events.length < eventWindowMax" @click="loadMoreEvents()" :disabled="loadingMore">加载更多</button>
+            <span v-else-if="events.length < eventsTotal">可缩小搜索范围查看更多</span>
           </div>
-          <div class="day-body">
-            <article v-for="ev in group.items" :key="ev.id" :id="'ev-' + ev.id" class="event">
-              <div class="ev-head">
-                <div class="ev-main">
-                  <h3>
-                    <span v-if="group.flat" class="rank">#{{ group.rank }}</span>
-                    {{ ev.title || '（无标题）' }}
-                  </h3>
-                  <div class="chips">
-                    <span class="time mono">{{ evTime(ev) }}</span>
-                    <span class="chip dim" v-if="shortDomain(ev)">{{ shortDomain(ev) }}</span>
-                    <span v-if="group.flat" class="chip dim day-chip">{{ group.day }}</span>
-                    <span class="chip cat">{{ ev.category || '未分类' }}</span>
-                    <span class="chip tier" :class="tierClass(ev.evidence_tier)" :title="'出处可信度：' + tierLabel(ev.evidence_tier) + '（判定规则见 configs/publishers.yaml）'">
-                      {{ tierLabel(ev.evidence_tier) }}
-                    </span>
-                    <span
-                      class="chip"
-                      :class="verifiedCount(ev) > 1 ? 'ok' : 'dim'"
-                      :title="'可信发布方 = 官方一手或权威媒体，按发布方去重；同一正文的跨域转载只算 1 条链'"
-                    >可信发布方 {{ verifiedCount(ev) }}</span>
-                    <span
-                      v-if="(ev.source_count || 0) > verifiedCount(ev)"
-                      class="chip dim"
-                      :title="'全部发布方（含社交转述、聚合/农场）；只有可信发布方计入多源印证'"
-                    >全部发布方 {{ ev.source_count }}</span>
-                  </div>
-                </div>
-                <div
-                  class="score"
-                  :class="ev.importance_score >= 0.7 ? 'hot' : ev.importance_score >= 0.45 ? 'warn' : ''"
-                  :title="'重要性 ' + (Number(ev.importance_score) || 0).toFixed(2) + '（5 级信号强度）'"
-                >
-                  <b>{{ Math.round((Number(ev.importance_score) || 0) * 100) }}</b>
-                  <span class="meter">
-                    <i v-for="n in 5" :key="n" :class="{ on: n <= impLevel(ev.importance_score) }"></i>
-                  </span>
-                </div>
+          </template>
+        </section>
+
+        <section v-if="isSelection && pickedAi" class="panel radar-detail edition-detail" aria-label="精选详情">
+          <button class="link radar-back" @click="closeDetail()">返回精选列表</button>
+          <div class="radar-meta">
+            <span class="edition-category">{{ categoryLabel(pickedAi.category) }}</span>
+            <span>{{ pickedAi.source?.name }}</span>
+          </div>
+          <h3 id="radar-detail-title" tabindex="-1">{{ pickedAi.title }}</h3>
+          <p v-if="pickedAi.summary" class="radar-summary">{{ pickedAi.summary }}</p>
+          <details v-if="pickedAi.originalTitle && pickedAi.originalTitle !== pickedAi.title" class="original-title">
+            <summary>原标题</summary>
+            <p>{{ pickedAi.originalTitle }}</p>
+          </details>
+          <div class="edition-reading-links">
+            <a v-if="safeHref(pickedAi.links?.original)" :href="safeHref(pickedAi.links.original)" target="_blank" rel="noopener noreferrer">阅读原文 <span aria-hidden="true">↗</span></a>
+            <a v-if="safeHref(pickedAi.attribution?.url || pickedAi.links?.aihot)" :href="safeHref(pickedAi.attribution?.url || pickedAi.links.aihot)" target="_blank" rel="noopener noreferrer">{{ pickedAi.attribution?.name || 'AIHOT' }} 选编 <span aria-hidden="true">↗</span></a>
+          </div>
+        </section>
+
+        <section v-if="!isSelection && selectedEvent" class="panel radar-detail" aria-label="事件详情">
+          <button class="link radar-back" @click="closeDetail()">返回事件列表</button>
+          <div class="radar-meta">
+            <span class="chip tier" :class="tierClass(selectedEvent.evidence_tier)">{{ tierLabel(selectedEvent.evidence_tier) }}</span>
+            <span>{{ categoryLabel(selectedEvent.category) }}</span>
+            <span v-if="verifiedCount(selectedEvent)">{{ verifiedCount(selectedEvent) }} 个可信发布方</span>
+          </div>
+          <h3 id="radar-detail-title" tabindex="-1">{{ headline(selectedEvent) }}</h3>
+          <p v-if="headline(selectedEvent) !== selectedEvent.title" class="muted">
+            中文标题来自 <a :href="safeHref(headlineMatch(selectedEvent)?.attribution?.url || headlineMatch(selectedEvent)?.links?.aihot)" target="_blank" rel="noopener noreferrer">AIHOT</a>
+          </p>
+          <p v-if="selectedEvent.summary" class="radar-summary">{{ selectedEvent.summary }}</p>
+          <dl class="radar-dates">
+            <div><dt>最早来源</dt><dd>{{ localTime(selectedEvent.first_seen, true) }}</dd></div>
+            <div v-if="selectedEvent.last_trusted_at"><dt>最新可信证据</dt><dd>{{ localTime(selectedEvent.last_trusted_at, true) }}</dd></div>
+            <div v-if="selectedEvent.last_seen && selectedEvent.last_seen !== selectedEvent.last_trusted_at"><dt>最新相关材料</dt><dd>{{ localTime(selectedEvent.last_seen, true) }}</dd></div>
+          </dl>
+          <h4>证据来源</h4>
+          <p v-if="detailLoading" class="muted" role="status">正在加载证据…</p>
+          <p v-else-if="detailError" role="alert">{{ detailError }} <button class="link" @click="loadEventDetail(selectedId)">重试</button></p>
+          <p v-else-if="!eventArticles.length" class="muted">库中暂无这条事件的证据。</p>
+          <ul v-if="eventArticles.length" class="radar-evidence">
+            <li v-for="article in eventArticles" :key="article.id">
+              <div>
+                <a v-if="safeHref(article.url)" :href="safeHref(article.url)" target="_blank" rel="noopener noreferrer">{{ article.title }}</a>
+                <span v-else>{{ article.title }}</span>
+                <div class="muted">{{ article.source_name || article.publisher_domain }} · {{ localTime(article.published_at, true) }}</div>
               </div>
-              <p class="summary">{{ ev.summary }}</p>
-              <details v-if="articlesByEvent[ev.id] || (ev.reasons || []).length">
-                <summary>
-                  证据链 · {{ (articlesByEvent[ev.id] || []).length }} 篇文章
-                  <span class="muted" v-if="(ev.source_owners || []).length">· 发布方 {{ (ev.source_owners || []).join(' / ') }}</span>
-                  <span class="muted" v-if="(ev.source_domains || []).length">· 域名 {{ (ev.source_domains || []).join(' / ') }}</span>
-                </summary>
-                <ul class="links">
-                  <li v-for="a in articlesByEvent[ev.id] || []" :key="a.id">
-                    <span class="chip tier" :class="tierClass(a.evidence_tier)" :title="a.evidence_reason || '未分类'">{{ tierLabel(a.evidence_tier) }}</span>
-                    <a v-if="safeHref(a.url)" :href="safeHref(a.url)" target="_blank" rel="noopener noreferrer">{{ a.title }}</a>
-                    <span v-else class="bad" :title="'非 http(s) 地址不渲染为可点链接：' + a.url">{{ a.title }}</span>
-                    <span class="muted">{{ a.source_name || a.source_id }} · {{ (a.published_at || '').slice(0, 16) }}</span>
-                  </li>
-                </ul>
-                <ul class="reasons" v-if="(ev.reasons || []).length">
-                  <li v-for="r in ev.reasons" :key="r">{{ r }}</li>
-                </ul>
-              </details>
-            </article>
-          </div>
-        </div>
-        <div v-if="events.length < eventsTotal" class="more">
-          <button
-            v-if="events.length < eventWindowMax"
-            class="ghost"
-            @click="loadMoreEvents()"
-            :disabled="loadingMore"
-          >
-            {{ loadingMore ? '加载中…' : `加载更多事件（已加载 ${events.length} / ${eventsTotal}）` }}
-          </button>
-          <span v-else class="muted">时间线一次最多加载 {{ eventWindowMax }} 条；用搜索或分类 chips 收窄范围</span>
-        </div>
-      </section>
+              <span class="chip tier" :class="tierClass(article.evidence_tier)">{{ tierLabel(article.evidence_tier) }}</span>
+            </li>
+          </ul>
+        </section>
+      </div>
 
-      <!-- 日报 -->
       <section v-if="tab === 'brief'" class="panel">
         <div class="toolbar">
           <select v-model="selectedBrief">
@@ -514,7 +502,7 @@
         <h3>信源健康</h3>
         <p class="muted note">连续失败 {{ healthSummary.backoff }} 个信源已退避；退避中的信源在下一轮不会发起请求，也不会累积计数。</p>
         <table class="grid">
-          <thead><tr><th>信源</th><th>类型</th><th>成功</th><th>失败</th><th>连续</th><th>平均延迟</th><th>状态</th><th>最后错误</th><th></th></tr></thead>
+          <thead><tr><th>信源</th><th>类型</th><th>成功</th><th>失败</th><th>连续</th><th>最近成功</th><th>平均延迟</th><th>状态</th><th>最后错误</th><th></th></tr></thead>
           <tbody>
             <tr v-for="s in sourceHealth" :key="s.source_id">
               <td class="mono">{{ s.source_id }}<div v-if="s.redirect_override" class="muted mono" :title="'主地址重定向自愈：按所学地址抓取，立即重试可清除'">↳ 按 {{ s.redirect_override.slice(0, 46) }}</div></td>
@@ -522,6 +510,7 @@
               <td>{{ s.successes }}</td>
               <td>{{ s.failures }}</td>
               <td :class="{ bad: s.consecutive_failures }">{{ s.consecutive_failures }}</td>
+              <td>{{ localTime(s.last_success_at, true) }}</td>
               <td>{{ s.avg_latency_ms == null ? '-' : Math.round(s.avg_latency_ms) + 'ms' }}</td>
               <td><span class="chip" :class="statusClass(s.status)">{{ s.status }}<template v-if="s.retry_in_seconds"> · {{ Math.ceil(s.retry_in_seconds / 60) }} 分钟</template></span></td>
               <td class="err">{{ (s.last_error || '').slice(0, 40) }}</td>

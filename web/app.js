@@ -11,13 +11,12 @@ import { renderBriefHtml } from "./markdown.js";
 
 const api = "/api/v1";
 const TOKEN_KEY = "radar_token";
-const EVENT_PAGE = 200;  // events per fetch; the timeline grows it with 加载更多
-const ARTICLE_CAP = 500;  // matches the /articles API cap; at the cap we say so
+const EVENT_PAGE = 30;
 // Build stamp, cross-checked against data-build in index.html (a pytest keeps
 // them in sync). If the browser mixes an old app.js with a new page — the
 // heuristic-cache bug that once blanked the dashboard — the mismatch is shown
 // instead of rendering half-blind.
-const BUILD = "2026-11-18.2";
+const BUILD = "2026-11-21.2";
 
 /** Thrown when the API asks for a token; the dashboard reacts with a token input. */
 class UnauthorizedError extends Error {}
@@ -32,18 +31,16 @@ try {
   session.token = ""; // storage blocked (private mode): keep the token in memory only
 }
 
-// Display theme: dark is the factory look for this console; auto follows the OS,
-// light is explicit. Persisted beside the token and applied before Vue mounts so
-// a light-theme reload does not flash dark.
+// Apply the saved theme before Vue mounts to avoid a color flash.
 const THEME_KEY = "radar_theme";
 const THEMES = ["dark", "auto", "light"];
 const THEME_LABELS = { dark: "深色", auto: "跟随系统", light: "浅色" };
 function readTheme() {
   try {
     const saved = session.storage?.getItem(THEME_KEY);
-    return THEMES.includes(saved) ? saved : "dark";
+    return THEMES.includes(saved) ? saved : "light";
   } catch {
-    return "dark";
+    return "light";
   }
 }
 function applyTheme(choice) {
@@ -90,7 +87,7 @@ async function postJson(path, body) {
   return payload;
 }
 
-const { createApp, ref, computed, onMounted, watch } = Vue;
+const { createApp, ref, computed, nextTick, onMounted, watch } = Vue;
 
 const app = createApp({
   setup() {
@@ -105,13 +102,26 @@ const app = createApp({
     const authMessage = ref("");
 
     const events = ref([]);
+    const aihot = ref(null);
+    const aihotId = ref("");
+    const headlineUrls = ref({});
+    const reader = ref("aihot");
+    const isSelection = computed(() => reader.value === "aihot");
     const eventsTotal = ref(0);  // filtered total (server-side q/category/sort aware)
-    const libraryTotal = ref(0);  // unfiltered count, for honest "matches X of Y" copy
     const categoryFacets = ref([]);  // server-side chip counts (q-aware, category-agnostic)
     const tierFacets = ref([]);  // server-side provenance counts (q/category-aware, tier-agnostic)
     const loadingMore = ref(false);
     const live = ref(false);     // SSE stream currently open
-    const articles = ref([]);
+    const selectedId = ref("");
+    const selectedEvent = computed(() => events.value.find((event) => event.id === selectedId.value));
+    const eventArticles = ref([]);
+    const detailLoading = ref(false);
+    const detailError = ref("");
+    const eventListError = ref(false);
+    const mobileDetail = ref(false);
+    let detailEpoch = 0;
+    let selectedButton = null;
+    const statusTab = computed(() => ["ops", "llm", "eval"].includes(tab.value));
     const runs = ref([]);
     const unfinished = ref([]);
     const sourceHealth = ref([]);
@@ -125,7 +135,8 @@ const app = createApp({
 
     const q = ref("");
     const category = ref("");
-    const tier = ref("");  // "", trusted, unverified, or an exact evidence tier
+    const tier = ref("trusted");
+    const period = ref(24);
     const sortBy = ref("recent");
     const theme = ref(readTheme());
     const themeLabel = computed(() => THEME_LABELS[theme.value]);
@@ -141,26 +152,143 @@ const app = createApp({
     }
     const selectedBrief = ref("");
     const selectedRun = ref("");
-    const clock = ref(new Date().toISOString().slice(0, 16).replace("T", " ") + " UTC");
+    const localDate = new Intl.DateTimeFormat("zh-CN", { month: "long", day: "numeric", weekday: "long" }).format(new Date());
+    const timeFormatter = new Intl.DateTimeFormat("zh-CN", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+    const dateTimeFormatter = new Intl.DateTimeFormat("zh-CN", {
+      month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+    });
+    function localTime(value, includeDate = false) {
+      if (!value) return "—";
+      const timestamp = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(value) ? value.replace(" ", "T") + "Z" : value;
+      const date = new Date(timestamp);
+      return Number.isNaN(date.getTime()) ? "—" : (includeDate ? dateTimeFormatter : timeFormatter).format(date);
+    }
+
+    const partialCoverage = computed(() => {
+      const coverage = freshness.value?.coverage;
+      return Boolean(coverage && coverage.succeeded > 0 && coverage.succeeded < coverage.configured);
+    });
+    const coverageLabel = computed(() => {
+      const state = freshness.value?.state;
+      if (state === "no_coverage") return "采集覆盖中断";
+      if (state === "never_ran") return "等待首次采集";
+      if (state === "stale") return "数据可能已过期";
+      if (partialCoverage.value) return "部分信源未成功";
+      return freshness.value?.coverage ? "采集正常" : "信源覆盖未记录";
+    });
 
     /** One place builds event queries so filters/sort always travel together.
      *  Searching is server-side: filtering only the loaded page silently hides
      *  matches sitting in not-yet-loaded pages. */
     function eventQuery(limit, offset = 0) {
       const params = new URLSearchParams({ limit: String(limit), offset: String(offset), sort: sortBy.value });
-      if (category.value) params.set("category", category.value);
+      if (!isSelection.value && category.value) params.set("category", category.value);
       if (tier.value) params.set("tier", tier.value);
-      if (q.value.trim()) params.set("q", q.value.trim());
+      if (period.value) params.set("hours", String(period.value));
+      if (!isSelection.value && q.value.trim()) params.set("q", q.value.trim());
       return `${api}/events?${params}`;
     }
 
     function applyEventPage(page) {
       events.value = page.items || [];
+      headlineUrls.value = page.headline_urls || {};
       eventsTotal.value = page.total ?? events.value.length;
-      libraryTotal.value = page.library_total ?? eventsTotal.value;
       if (Array.isArray(page.categories)) categoryFacets.value = page.categories;
       if (Array.isArray(page.tiers)) tierFacets.value = page.tiers;
+      if (!events.value.some((event) => event.id === selectedId.value)) {
+        if (!isSelection.value) mobileDetail.value = false;
+        selectedId.value = events.value[0]?.id || "";
+      }
     }
+
+    async function loadEventDetail(id) {
+      const epoch = ++detailEpoch;
+      detailError.value = "";
+      detailLoading.value = Boolean(id);
+      eventArticles.value = [];
+      if (!id) return;
+      try {
+        const { event, articles } = await getJson(api + "/events/" + encodeURIComponent(id));
+        if (epoch !== detailEpoch) return;
+        eventArticles.value = (articles || []).sort((left, right) =>
+          Number(right.id === event.headline_article_id) - Number(left.id === event.headline_article_id));
+      } catch (error) {
+        if (epoch === detailEpoch) detailError.value = "证据加载失败：" + error.message;
+      } finally {
+        if (epoch === detailEpoch) detailLoading.value = false;
+      }
+    }
+
+    async function selectEvent(id, event) {
+      if (isSelection.value) aihotId.value = id;
+      else selectedId.value = id;
+      if (!globalThis.matchMedia?.("(max-width: 900px)").matches) return;
+      selectedButton = event.currentTarget;
+      mobileDetail.value = true;
+      await nextTick();
+      document.getElementById("radar-detail-title")?.focus();
+    }
+
+    async function closeDetail() {
+      mobileDetail.value = false;
+      await nextTick();
+      selectedButton?.focus();
+    }
+
+    function switchReader(mode) {
+      if (reader.value === mode) return;
+      q.value = "";
+      category.value = "";
+      reader.value = mode;
+      if (mode !== "aihot") tier.value = mode;
+      mobileDetail.value = false;
+    }
+
+    function linkKey(value) {
+      try {
+        const url = new URL(value);
+        if (!["https:", "http:"].includes(url.protocol)) return "";
+        for (const key of [...url.searchParams.keys()]) {
+          if (key.toLowerCase().startsWith("utm_") || ["ref", "source", "gclid", "fbclid"].includes(key.toLowerCase())) {
+            url.searchParams.delete(key);
+          }
+        }
+        url.searchParams.sort();
+        return url.host.toLowerCase() + url.pathname.replace(/\/$/, "") + url.search;
+      } catch {
+        return "";
+      }
+    }
+
+    const selectionItems = computed(() => aihot.value?.items || []);
+    const topics = computed(() => isSelection.value
+      ? [...new Set(selectionItems.value.map((item) => item.category).filter(Boolean))]
+          .map((name) => ({ name, count: selectionItems.value.filter((item) => item.category === name).length }))
+      : categoryFacets.value);
+    const selectedItems = computed(() => {
+      const search = q.value.trim().toLowerCase();
+      return selectionItems.value.filter((item) => (!category.value || item.category === category.value) &&
+        [item.title, item.originalTitle, item.summary, item.source?.name].some((value) =>
+          typeof value === "string" && value.toLowerCase().includes(search)));
+    });
+    const aihotByOriginal = computed(() => {
+      const matches = new Map();
+      for (const item of selectionItems.value) {
+        const key = linkKey(item.links?.original);
+        if (key && !matches.has(key) && /[\u3400-\u9fff]/.test(item.title)) matches.set(key, item);
+      }
+      return matches;
+    });
+    const headlineMatch = (event) => aihotByOriginal.value.get(linkKey(headlineUrls.value[event?.id]));
+    const headline = (event) => /[\u3400-\u9fff]/.test(event.title) ? event.title : headlineMatch(event)?.title || event.title;
+    const pickedAi = computed(() => selectedItems.value.find((item) => item.id === aihotId.value));
+    const readerTitle = computed(() => ({ aihot: "中文精选", trusted: "可信事件", unverified: "待核实线索" })[reader.value]);
+
+    watch(selectedItems, (items) => {
+      if (items.some((item) => item.id === aihotId.value)) return;
+      aihotId.value = items[0]?.id || "";
+      if (isSelection.value) mobileDetail.value = false;
+    });
 
     // The first page must be re-fetched when search/category/sort change. The
     // API hard-caps limit at 500 (routes.py ge/le); loading more than that
@@ -170,23 +298,29 @@ const app = createApp({
     let eventEpoch = 0;  // stale-response guard: only the newest query may write
     async function fetchEvents(query) {
       const epoch = ++eventEpoch;
-      const page = await getJson(query);
-      if (epoch !== eventEpoch) return null;  // a newer filter/sort won; discard
-      applyEventPage(page);
-      return page;
+      try {
+        const page = await getJson(query);
+        if (epoch === eventEpoch) applyEventPage(page);
+      } catch (error) {
+        if (epoch === eventEpoch) {
+          eventListError.value = true;
+          applyEventPage({});
+          needToken.value ||= error instanceof UnauthorizedError;
+        }
+      }
     }
 
     async function loadAll() {
       busy.value = true;
       loadError.value = "";
+      eventListError.value = false;
       try {
         const keepWindow = Math.min(EVENT_WINDOW_MAX, Math.max(EVENT_PAGE, events.value.length));
         const epoch = ++eventEpoch;
-        const [eventPage, articlePage, runPage, unfinishedPage, sourcePage, briefIndex, healthPage] = await Promise.all([
+        const [eventPage, runPage, unfinishedPage, sourcePage, briefIndex, healthPage, selection] = await Promise.all([
           // Reload keeps the expanded window (加载更多), so an SSE refresh does not
           // collapse the timeline the operator was already reading.
           getJson(eventQuery(keepWindow)),
-          getJson(`${api}/articles?limit=${ARTICLE_CAP}`),
           getJson(`${api}/runs?limit=20`),
           getJson(`${api}/runs/unfinished`),
           getJson(`${api}/sources/health`),
@@ -194,9 +328,16 @@ const app = createApp({
           // Public endpoint, and the only place the freshness verdict lives: the
           // server owns the threshold, the dashboard only renders the answer.
           getJson(`${api}/health`),
+          getJson(api + "/aihot/selected").catch(() => ({ enabled: true, items: [], error: "精选加载失败" })),
         ]);
-        if (epoch === eventEpoch) applyEventPage(eventPage);
-        articles.value = articlePage.items || [];
+        if (epoch === eventEpoch) {
+          filtering.value = false;
+          const previousId = selectedId.value;
+          applyEventPage(eventPage);
+          if (previousId && previousId === selectedId.value && tab.value === "events") loadEventDetail(previousId);
+        }
+        aihot.value = selection;
+        if (!selection.enabled && isSelection.value) switchReader("trusted");
         runs.value = runPage.items || [];
         unfinished.value = Array.isArray(unfinishedPage) ? unfinishedPage : unfinishedPage.items || [];
         sourceHealth.value = sourcePage.items || [];
@@ -214,7 +355,6 @@ const app = createApp({
           evaluationError.value = error.message;
           evaluation.value = { available: false, report: null };
         }
-        clock.value = new Date().toISOString().slice(0, 16).replace("T", " ") + " UTC";
       } catch (error) {
         loadError.value = error.message;
         needToken.value = error instanceof UnauthorizedError;
@@ -233,6 +373,7 @@ const app = createApp({
         const page = await getJson(eventQuery(Math.min(EVENT_PAGE, room), events.value.length));
         if (epoch !== eventEpoch) return;  // filters changed mid-flight
         const seen = new Set(events.value.map((event) => event.id));
+        headlineUrls.value = { ...headlineUrls.value, ...page.headline_urls };
         events.value = [...events.value, ...(page.items || []).filter((event) => !seen.has(event.id))];
         eventsTotal.value = page.total ?? eventsTotal.value;
         if (Array.isArray(page.categories)) categoryFacets.value = page.categories;
@@ -244,31 +385,20 @@ const app = createApp({
       }
     }
 
-    /** Re-fetch the first page when search/category/sort change. */
-    let filtering = ref(false);
+    const filtering = ref(false);
+    let filterTimer = null;
     async function loadEvents() {
+      clearTimeout(filterTimer);
       filtering.value = true;
-      try {
-        await fetchEvents(eventQuery(EVENT_PAGE));
-      } catch (error) {
-        loadError.value = error.message;
-      } finally {
-        filtering.value = false;
-      }
+      eventListError.value = false;
+      const request = eventEpoch + 1;
+      await fetchEvents(eventQuery(EVENT_PAGE));
+      if (request === eventEpoch) filtering.value = false;
     }
 
-    let suppressFilterWatch = false;  // clearFilters refetches once, not twice
     function clearFilters() {
-      if (!q.value && !category.value && !tier.value) return;
-      // Keep the flag up until after the watchers flush (microtasks run before
-      // this macrotask), then the single loadEvents() below is the only fetch.
-      suppressFilterWatch = true;
       q.value = "";
       category.value = "";
-      tier.value = "";
-      clearTimeout(filterTimer);
-      loadEvents();
-      setTimeout(() => { suppressFilterWatch = false; }, 0);
     }
 
     // SSE: the server pushes an `update` frame when the data fingerprint moves,
@@ -440,27 +570,13 @@ const app = createApp({
       }
     }
 
-    // Category chip counts come from the server (facet on /events): counting the
-    // loaded page locally collapsed the chip row to the active category and
-    // under-counted libraries bigger than one page.
-
-    // The server already filtered and ordered the loaded window (q/category/sort
-    // travel in the query). Re-filtering here was redundant, and the old local
-    // re-sort used numeric subtraction on importance_score: a null score made
-    // the comparator return NaN and silently shuffled the ranking.
-    const visibleEvents = computed(() => events.value);
-
-    const eventDay = (event) => String(event.last_seen || "").slice(0, 10) || "未知日期";
-
-    // Feed header reads like a news digest ("11月09日 周一 · 47 条") instead of
-    // a bare ISO date: the human calendar is what the operator scans.
-    const WEEKDAYS = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
-    function dayLabel(day) {
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return day;
-      const date = new Date(`${day}T00:00:00Z`);
-      if (Number.isNaN(date.getTime())) return day;
-      return `${Number(date.getUTCMonth()) + 1}月${String(date.getUTCDate()).padStart(2, "0")}日 ${WEEKDAYS[date.getUTCDay()]}`;
-    }
+    const categoryLabels = {
+      "ai-models": "模型", "ai-products": "产品", industry: "行业", paper: "研究", tip: "教程", opinion: "观点",
+      research: "研究论文", model_release: "模型发布", product_update: "产品更新",
+      developer_tool: "开发者工具", developer_tools: "开发者工具", models_and_tools: "模型与工具",
+      business: "商业动态", community: "社区讨论", general: "综合", other: "其他",
+    };
+    const categoryLabel = (value) => categoryLabels[value] || value || "未分类";
 
     const TIER_LABELS = {
       primary: "官方一手",
@@ -472,8 +588,6 @@ const app = createApp({
     const tierLabel = (value) => TIER_LABELS[value] || TIER_LABELS.unknown;
     const tierClass = (value) => `tier-${TIER_LABELS[value] ? value : "unknown"}`;
     const TIER_ORDER = Object.keys(TIER_LABELS);  // one tier order for chips, eval matrix, legends
-    const isTrusted = (event) =>
-      event?.evidence_tier === "primary" || event?.evidence_tier === "authoritative";
     // Only trusted, non-syndicated publishers raise this number in the pipeline.
     const verifiedCount = (event) => Number(event?.verified_source_count) || 0;
     const tierCount = (name) => {
@@ -491,74 +605,6 @@ const app = createApp({
       return rows.find((row) => row.name === name)?.count || 0;
     };
 
-    // "当前热点": what many independent publishers are saying at once, weighted by
-    // signal. Counts on the *verified* publisher axis: social relays and farm
-    // mirrors are leads, not corroboration, and must not lift an event into the
-    // hot list. Only official/authoritative events are eligible at all.
-    const heat = (event) =>
-      (Number(event.importance_score) || 0) * (1 + 0.15 * Math.max(0, verifiedCount(event) - 1));
-    const hotEvents = computed(() =>
-      [...events.value]
-        .filter(isTrusted)
-        .map((event) => ({
-          event,
-          heat: heat(event),
-          // The verified-publisher boost kept per row so the "按信号强度 × 可信发布方"
-          // claim is verifiable in the tooltip instead of invisible in the number.
-          boost: 1 + 0.15 * Math.max(0, verifiedCount(event) - 1),
-        }))
-        .sort(
-          (a, b) =>
-            b.heat - a.heat ||
-            verifiedCount(b.event) - verifiedCount(a.event) ||
-            (Number(b.event.importance_score) || 0) - (Number(a.event.importance_score) || 0) ||
-            String(b.event.last_seen).localeCompare(String(a.event.last_seen))
-        )
-        .slice(0, 5)
-    );
-
-    // Everything below the trust gate is still visible as a lead, never as a
-    // headline. The list is capped; the count is honest about the whole window.
-    const unverifiedEvents = computed(() =>
-      [...events.value]
-        .filter((event) => !isTrusted(event))
-        .map((event) => ({ event, heat: heat(event) }))
-        .sort(
-          (a, b) =>
-            b.heat - a.heat ||
-            String(b.event.last_seen).localeCompare(String(a.event.last_seen))
-        )
-        .slice(0, 8)
-    );
-    const unverifiedTotal = computed(
-      () => events.value.filter((event) => !isTrusted(event)).length
-    );
-
-    // Feed rows read like a digest: time and publisher domain carry the scan,
-    // so they move to the front of the meta line.
-    const evTime = (event) => {
-      const iso = String(event.last_seen || "");
-      return iso.length >= 16 ? iso.slice(11, 16) : "";
-    };
-    const shortDomain = (event) => {
-      const domains = event.source_domains || [];
-      if (!domains.length) return "";
-      return domains.length > 1 ? `${domains[0]} +${domains.length - 1}` : domains[0];
-    };
-
-    /** Jump from the hot list to the event card; flash it so the eye catches it. */
-    function revealEvent(id) {
-      const el = globalThis.document?.getElementById(`ev-${id}`);
-      if (!el) return;
-      try {
-        el.scrollIntoView({ behavior: "smooth", block: "center" });
-      } catch {
-        /* headless DOMs have no scroll */
-      }
-      el.classList.add("flash");
-      setTimeout(() => el.classList.remove("flash"), 1600);
-    }
-
     // Defense in depth for evidence links: the pipeline's URL normalizer
     // (graph/nodes.py) already refuses non-http(s) schemes at write time, but a
     // hand-edited or older database must not turn the dashboard into a
@@ -567,50 +613,6 @@ const app = createApp({
       const s = String(url || "");
       return /^https?:\/\//i.test(s) ? s : "";
     };
-
-    const groupedEvents = computed(() => {
-      if (sortBy.value !== "recent") {
-        // Importance mode is a flat global ranking: grouping by day there scrambles
-        // the date headers out of order and pulls far-apart events under one header.
-        // The rank is a real sequence, so it earns a number; the date becomes a chip.
-        return visibleEvents.value.map((event, index) => ({
-          day: eventDay(event), items: [event], flat: true, rank: index + 1,
-        }));
-      }
-      const groups = [];
-      const index = new Map();
-      for (const event of visibleEvents.value) {
-        const day = eventDay(event);
-        if (!index.has(day)) {
-          const group = { day, items: [], maxImp: 0 };
-          index.set(day, group);
-          groups.push(group);
-        }
-        const group = index.get(day);
-        group.items.push(event);
-        group.maxImp = Math.max(group.maxImp, Number(event.importance_score) || 0);
-      }
-      return groups;
-    });
-
-    /** Signal-strength buckets: the model's score is not a precise measurement,
-     *  so the panel reads it as a 5-level meter, never as a hair-thin exact bar.
-     *  A zero/absent score lights nothing: an empty meter is honest, one green
-     *  segment for "no signal at all" would not be. */
-    const impLevel = (score) => {
-      const s = Number(score) || 0;
-      return s >= 0.8 ? 5 : s >= 0.65 ? 4 : s >= 0.5 ? 3 : s >= 0.3 ? 2 : s > 0 ? 1 : 0;
-    };
-    const blipClass = (score) => (score >= 0.7 ? "hot" : score >= 0.45 ? "warn" : score > 0 ? "ok" : "");
-
-    const articlesByEvent = computed(() => {
-      const map = {};
-      for (const article of articles.value) {
-        if (!article.event_id) continue;
-        (map[article.event_id] ||= []).push(article);
-      }
-      return map;
-    });
 
     const runsWithLlm = computed(() =>
       runs.value
@@ -686,23 +688,23 @@ const app = createApp({
     }
 
     watch(selectedBrief, (date) => loadBrief(date));
-    // Typing re-queries the server, but debounced: one keystroke should not be a request.
-    // The q watcher only schedules; category/sort switch immediately.
-    let filterTimer = null;
     watch(q, () => {
+      if (isSelection.value) return;
+      // Invalidate in-flight list requests as soon as the search changes.
+      eventEpoch++;
+      filtering.value = true;
       clearTimeout(filterTimer);
-      if (suppressFilterWatch) return;
       filterTimer = setTimeout(loadEvents, 250);
     });
-    watch(category, () => {
-      if (!suppressFilterWatch) loadEvents();
+    watch([category, tier, sortBy, period, reader], () => {
+      if (!isSelection.value) loadEvents();
+      else {
+        clearTimeout(filterTimer);
+        filtering.value = false;
+      }
     });
-    watch(tier, () => {
-      if (!suppressFilterWatch) loadEvents();
-    });
-    watch(sortBy, () => {
-      if (!suppressFilterWatch) loadEvents();
-    });
+    watch(selectedId, loadEventDetail);
+    watch(tab, () => { mobileDetail.value = false; });
     onMounted(async () => {
       await probeAuth();
       await loadWhoAmI();
@@ -712,19 +714,19 @@ const app = createApp({
 
     return {
       vueVersion: Vue.version,
-      tab, busy, action, actionMessage, loadError, clock,
+      tab, statusTab, busy, action, actionMessage, loadError, localDate, localTime,
       authRequired, needToken, tokenInput, authMessage, saveToken, me, canWrite,
-      events, eventsTotal, libraryTotal, categoryFacets, tierFacets, loadingMore, live, loadMoreEvents, clearFilters, filtering,
+      events, eventsTotal, topics, loadingMore, live, loadMoreEvents, loadEvents, clearFilters, filtering, eventListError,
+      aihot, aihotId, isSelection, reader, readerTitle, selectionItems, selectedItems, pickedAi, switchReader, headline, headlineMatch,
       eventWindowMax: EVENT_WINDOW_MAX,
-      articles, articleCap: ARTICLE_CAP, runs, unfinished, sourceHealth, healthSummary, freshness, briefs, brief,
+      runs, unfinished, sourceHealth, healthSummary, freshness, partialCoverage, coverageLabel, briefs, brief,
       evaluation, evaluationError,
-      q, category, tier, sortBy, selectedBrief, selectedRun,
+      q, category, categoryLabel, tier, sortBy, period, selectedBrief, selectedRun,
+      selectedId, selectedEvent, eventArticles, detailLoading, detailError, mobileDetail, selectEvent, closeDetail, loadEventDetail,
       theme, themeLabel, themeIcon, cycleTheme,
-      dayLabel, heat, hotEvents, unverifiedEvents, unverifiedTotal, evTime, shortDomain, revealEvent, safeHref,
-      tierLabel, tierClass, tierCount, isTrusted, verifiedCount, tierOrder: TIER_ORDER,
+      safeHref, tierLabel, tierClass, tierCount, verifiedCount, tierOrder: TIER_ORDER,
       loadAll, runOnce, resume, resetSource, loadBrief, decide,
-      visibleEvents, groupedEvents, articlesByEvent, runsWithLlm, totals, pct,
-      impLevel, blipClass,
+      runsWithLlm, totals, pct,
       selectedRunDetail, briefHtml, backoffSources, statusClass, pausedRuns, crashedRuns, runNote,
       evalStats, evalConfig, evalFilter, filterRows, titleRows, semanticRows,
       evalProduction, evalProdInfo, evalProdMetrics,
