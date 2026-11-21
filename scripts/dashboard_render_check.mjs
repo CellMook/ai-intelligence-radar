@@ -110,17 +110,23 @@ if (health.freshness.coverage) {
 const rows = () => $$(".radar-row");
 const pageMatches = (page) => rows().length === page.items.length &&
   rows().every((row, i) => row.dataset.itemId === page.items[i].id);
+const clickReader = async (label) => {
+  $$(".radar-switch button").find((button) => button.textContent.includes(label)).click();
+  await settle(300);
+};
+const trusted24 = await read("/api/v1/events?limit=30&sort=recent&tier=trusted&hours=24");
+ok("home opens radar's own trusted events from the last 24 hours",
+  text(".radar-switch button[aria-pressed=true] span") === "可信事件" && pageMatches(trusted24));
 const curated = await read("/api/v1/aihot/selected");
 if (curated.enabled) {
+  await clickReader("AIHOT 精选");
   ok("Chinese selection reads the current AIHOT snapshot", pageMatches(curated));
   if (curated.items.length) {
     ok("selection shows source and reading links", Boolean(window.document.querySelector(".edition-reading-links a")));
   }
+  await clickReader("可信事件");
+  ok("returning from AIHOT restores the radar event list", pageMatches(trusted24));
 }
-$$('.radar-switch button').find((button) => button.textContent.includes('可信事件')).click();
-await settle(300);
-ok("trusted events show the last 24 hours",
-  pageMatches(await read("/api/v1/events?limit=30&sort=recent&tier=trusted&hours=24")));
 
 await change('select[aria-label="时间范围"]', "0");
 const all = await read("/api/v1/events?limit=30&sort=recent&tier=trusted");

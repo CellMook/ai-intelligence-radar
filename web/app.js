@@ -16,7 +16,7 @@ const EVENT_PAGE = 30;
 // them in sync). If the browser mixes an old app.js with a new page — the
 // heuristic-cache bug that once blanked the dashboard — the mismatch is shown
 // instead of rendering half-blind.
-const BUILD = "2026-11-21.2";
+const BUILD = "2026-11-21.3";
 
 /** Thrown when the API asks for a token; the dashboard reacts with a token input. */
 class UnauthorizedError extends Error {}
@@ -105,7 +105,7 @@ const app = createApp({
     const aihot = ref(null);
     const aihotId = ref("");
     const headlineUrls = ref({});
-    const reader = ref("aihot");
+    const reader = ref("trusted");
     const isSelection = computed(() => reader.value === "aihot");
     const eventsTotal = ref(0);  // filtered total (server-side q/category/sort aware)
     const categoryFacets = ref([]);  // server-side chip counts (q-aware, category-agnostic)

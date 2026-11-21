@@ -37,7 +37,7 @@
         window.__radarBootError = show;
       })();
     </script>
-    <div id="app" v-cloak data-build="2026-11-21.2">
+    <div id="app" v-cloak data-build="2026-11-21.3">
       <header class="topbar edition-header">
         <div class="brand">
           <span class="radar-mark" aria-hidden="true"></span>
@@ -120,9 +120,9 @@
         <aside class="edition-rail" aria-label="情报栏目">
           <div class="rail-label">栏目</div>
           <div class="radar-switch" role="group" aria-label="情报类型">
-            <button v-if="aihot?.enabled !== false" :aria-pressed="isSelection" @click="switchReader('aihot')"><span>中文精选</span><small>{{ selectionItems.length }}</small></button>
             <button :aria-pressed="reader === 'trusted'" @click="switchReader('trusted')"><span>可信事件</span><small>{{ tierCount('trusted') }}</small></button>
             <button :aria-pressed="reader === 'unverified'" @click="switchReader('unverified')"><span>待核实线索</span><small>{{ tierCount('unverified') }}</small></button>
+            <button v-if="aihot?.enabled !== false" :aria-pressed="isSelection" @click="switchReader('aihot')"><span>AIHOT 精选</span><small>{{ selectionItems.length }}</small></button>
           </div>
           <div v-if="topics.length" class="edition-topics">
             <div class="rail-label">主题</div>
