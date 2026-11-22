@@ -39,6 +39,8 @@ rss:
   - id: x_openai
     name: X · OpenAI
     url: https://fxtwitter.com/OpenAI/feed.xml
+    fallback_urls:
+      - https://twittpr.com/OpenAI/feed.xml?count=8
     max_items: 20
     category: models_and_tools
   - id: x_anthropic
@@ -46,6 +48,7 @@ rss:
     url: https://fxtwitter.com/AnthropicAI/feed.xml
     fallback_urls:
       - https://twittpr.com/AnthropicAI/feed.xml
+      - https://fixupx.com/AnthropicAI/feed.xml
     max_items: 20
     category: models_and_tools
   - id: x_google_deepmind
@@ -78,16 +81,22 @@ rss:
   - id: x_follow_catwu
     name: X · Cat Wu
     url: https://fxtwitter.com/_catwu/feed.xml?count=10
+    fallback_urls:
+      - https://twittpr.com/_catwu/feed.xml
     max_items: 10
     category: developer_tools
   - id: x_follow_marketsandai789
     name: X · Sayo Alpha
     url: https://fxtwitter.com/MarketsAndAI789/feed.xml?count=10
+    fallback_urls:
+      - https://twittpr.com/MarketsAndAI789/feed.xml
     max_items: 10
     category: business
   - id: x_follow_thsottiaux
     name: X · Tibo
     url: https://fxtwitter.com/thsottiaux/feed.xml?count=10
+    fallback_urls:
+      - https://twittpr.com/thsottiaux/feed.xml
     max_items: 10
     category: developer_tools
   - id: x_follow_pidotdev
@@ -123,6 +132,8 @@ rss:
   - id: x_follow_mattpocockuk
     name: X · Matt Pocock
     url: https://fxtwitter.com/mattpocockuk/feed.xml?count=10
+    fallback_urls:
+      - https://fxtwitter.com/mattpocockuk/feed.xml
     max_items: 10
     category: developer_tools
   - id: x_follow_khazix0918
@@ -133,6 +144,8 @@ rss:
   - id: x_follow_goocarlos
     name: X · Luyu Zhang
     url: https://fxtwitter.com/goocarlos/feed.xml?count=10
+    fallback_urls:
+      - https://twittpr.com/goocarlos/feed.xml
     max_items: 10
     category: developer_tools
   - id: x_follow_smartpigai
@@ -148,6 +161,8 @@ rss:
   - id: x_follow_pluvio9yte
     name: X · 雪踏乌云
     url: https://fxtwitter.com/Pluvio9yte/feed.xml?count=10
+    fallback_urls:
+      - https://fxtwitter.com/Pluvio9yte/feed.xml
     max_items: 10
     category: developer_tools
   - id: x_follow_ai_jasonyu
@@ -173,6 +188,8 @@ rss:
   - id: x_follow_arena
     name: X · Arena.ai
     url: https://fxtwitter.com/arena/feed.xml?count=10
+    fallback_urls:
+      - https://fxtwitter.com/arena/feed.xml
     max_items: 10
     category: research
   - id: x_follow_hq4ai
@@ -203,6 +220,8 @@ rss:
   - id: x_follow_canghe
     name: X · 苍何
     url: https://fxtwitter.com/canghe/feed.xml?count=10
+    fallback_urls:
+      - https://fxtwitter.com/canghe/feed.xml
     max_items: 10
     category: developer_tools
   - id: x_follow_sama
@@ -218,6 +237,8 @@ rss:
   - id: x_follow_andrewyng
     name: X · Andrew Ng
     url: https://fxtwitter.com/AndrewYNg/feed.xml?count=10
+    fallback_urls:
+      - https://fxtwitter.com/AndrewYNg/feed.xml
     max_items: 10
     category: research
   - id: x_follow_github_daily
@@ -238,6 +259,8 @@ rss:
   - id: x_follow_cellinlab
     name: X · Cell 细胞
     url: https://fxtwitter.com/cellinlab/feed.xml?count=10
+    fallback_urls:
+      - https://fxtwitter.com/cellinlab/feed.xml
     max_items: 10
     category: models_and_tools
 
@@ -250,6 +273,8 @@ rss:
   - id: x_watch_kimi_moonshot
     name: X · @Kimi_Moonshot
     url: https://fxtwitter.com/Kimi_Moonshot/feed.xml?count=8
+    fallback_urls:
+      - https://twittpr.com/Kimi_Moonshot/feed.xml?count=8
     max_items: 8
     category: models_and_tools
   - id: x_watch_zai_org
@@ -260,16 +285,22 @@ rss:
   - id: x_watch_minimax_ai
     name: X · @MiniMax_AI
     url: https://fxtwitter.com/MiniMax_AI/feed.xml?count=8
+    fallback_urls:
+      - https://fxtwitter.com/MiniMax_AI/feed.xml
     max_items: 8
     category: models_and_tools
   - id: x_watch_mistralai
     name: X · @MistralAI
     url: https://fxtwitter.com/MistralAI/feed.xml?count=8
+    fallback_urls:
+      - https://twittpr.com/MistralAI/feed.xml
     max_items: 8
     category: models_and_tools
   - id: x_watch_vllm_project
     name: X · @vllm_project
     url: https://fxtwitter.com/vllm_project/feed.xml?count=8
+    fallback_urls:
+      - https://fxtwitter.com/vllm_project/feed.xml
     max_items: 8
     category: developer_tools
   - id: x_watch_ollama
@@ -295,6 +326,8 @@ rss:
   - id: x_watch_claudeai
     name: X · @claudeai
     url: https://fxtwitter.com/claudeai/feed.xml?count=8
+    fallback_urls:
+      - https://fxtwitter.com/claudeai/feed.xml
     max_items: 8
     category: models_and_tools
   - id: x_watch_nvidiaai
@@ -317,6 +350,8 @@ rss:
   - id: x_watch_chipro
     name: X · @chipro
     url: https://fxtwitter.com/chipro/feed.xml?count=8
+    fallback_urls:
+      - https://fxtwitter.com/chipro/feed.xml
     max_items: 8
     category: developer_tools
   - id: x_watch_hwchase17
@@ -332,6 +367,8 @@ rss:
   - id: x_watch_jeremyphoward
     name: X · @jeremyphoward
     url: https://fxtwitter.com/jeremyphoward/feed.xml?count=8
+    fallback_urls:
+      - https://twittpr.com/jeremyphoward/feed.xml
     max_items: 8
     category: research
 
@@ -339,6 +376,9 @@ rss:
   - id: x_watch_bcherny
     name: X · @bcherny
     url: https://fxtwitter.com/bcherny/feed.xml?count=8
+    fallback_urls:
+      - https://fxtwitter.com/bcherny/feed.xml
+      - https://fixupx.com/bcherny/feed.xml
     max_items: 8
     category: developer_tools
   - id: x_watch_officiallogank
@@ -349,16 +389,22 @@ rss:
   - id: x_watch_philschmid
     name: X · @_philschmid
     url: https://fxtwitter.com/_philschmid/feed.xml?count=8
+    fallback_urls:
+      - https://twittpr.com/_philschmid/feed.xml
     max_items: 8
     category: developer_tools
   - id: x_watch_polynoamial
     name: X · @polynoamial
     url: https://fxtwitter.com/polynoamial/feed.xml?count=8
+    fallback_urls:
+      - https://fxtwitter.com/polynoamial/feed.xml
     max_items: 8
     category: research
   - id: x_watch_jeffdean
     name: X · @JeffDean
     url: https://fxtwitter.com/JeffDean/feed.xml?count=8
+    fallback_urls:
+      - https://fxtwitter.com/JeffDean/feed.xml
     max_items: 8
     category: research
   - id: x_watch_steipete
@@ -371,6 +417,9 @@ rss:
   - id: x_watch_poteto
     name: X · Lauren Tan (@poteto)
     url: https://fxtwitter.com/poteto/feed.xml?count=8
+    fallback_urls:
+      - https://twittpr.com/poteto/feed.xml
+      - https://fixupx.com/poteto/feed.xml
     max_items: 8
     category: developer_tools
   - id: x_watch_muse
