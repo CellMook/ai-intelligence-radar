@@ -299,7 +299,19 @@ button.radar-row {
 .topic-heading { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 8px 20px; }
 .topic-heading h2 { margin: 6px 0 12px; font-size: clamp(24px, 4vw, 32px); letter-spacing: -.03em; }
 .topic-heading span, .topic-meta { font-variant-numeric: tabular-nums; }
-.topic-picker { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+.topic-toolbar { display: flex; justify-content: space-between; align-items: start; flex-wrap: wrap; gap: 8px 16px; }
+.topic-picker { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.topic-picker button { max-width: 100%; overflow-wrap: anywhere; }
+.topic-add { background: var(--radar-selected); color: var(--radar-accent); border-color: var(--radar-accent); }
+.topic-config { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px 16px; margin: 12px 0; font-size: 13px; overflow-wrap: anywhere; }
+.topic-config-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.topic-delete { color: var(--alert); }
+.topic-editor { margin: 12px 0; }
+.topic-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; margin: 12px 0 16px; }
+.topic-fields label { display: grid; gap: 6px; min-width: 0; }
+.topic-fields input { width: 100%; min-width: 0; }
+.topic-keywords { grid-column: 1 / -1; }
+.topic-fields textarea { resize: vertical; padding: 8px 10px; border: 1px solid var(--line-strong); border-radius: 8px; font: inherit; color: var(--text); background: var(--raise); }
 .topic-picker button[aria-pressed="true"] { color: var(--radar-accent); background: var(--radar-selected); border-color: var(--radar-accent); }
 .topic-coverage { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 18px; padding: 12px 0; border-block: 1px solid var(--line); color: var(--body); font-size: 13px; }
 .topic-coverage strong { margin-right: 5px; color: var(--text); }
@@ -314,7 +326,7 @@ button.radar-row {
 .topic-records h4 a:hover { color: var(--signal); }
 .topic-records p { margin: 4px 0 8px; color: var(--body); font-size: 13px; }
 .topic-meta, .topic-evidence { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; font-size: 12px; }
-@media (max-width: 740px) { .topic-columns { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 740px) { .topic-columns, .topic-fields { grid-template-columns: minmax(0, 1fr); } }
 :where(button, input, select, a):focus-visible { outline: 2px solid var(--radar-accent); outline-offset: 2px; }
 
 @media (max-width: 900px) {

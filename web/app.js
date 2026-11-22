@@ -16,7 +16,7 @@ const EVENT_PAGE = 30;
 // them in sync). If the browser mixes an old app.js with a new page — the
 // heuristic-cache bug that once blanked the dashboard — the mismatch is shown
 // instead of rendering half-blind.
-const BUILD = "2026-11-22.1";
+const BUILD = "2026-11-22.2";
 
 /** Thrown when the API asks for a token; the dashboard reacts with a token input. */
 class UnauthorizedError extends Error {}
@@ -69,13 +69,14 @@ async function getJson(path) {
   return response.json();
 }
 
-async function postJson(path, body) {
-  const init = { method: "POST", headers: { accept: "application/json", ...authHeaders() } };
+async function writeJson(method, path, body) {
+  const init = { method, headers: { accept: "application/json", ...authHeaders() } };
   if (body !== undefined) {
     init.headers["content-type"] = "application/json";
     init.body = JSON.stringify(body);
   }
   const response = await fetch(path, init);
+  if (response.status === 204) return null;
   const payload = await response.json().catch(() => ({}));
   if (response.status === 401) throw new UnauthorizedError("API 需要访问令牌");
   if (!response.ok) {
@@ -86,6 +87,8 @@ async function postJson(path, body) {
   }
   return payload;
 }
+
+const postJson = (path, body) => writeJson("POST", path, body);
 
 const { createApp, ref, computed, nextTick, onMounted, watch } = Vue;
 
@@ -105,6 +108,10 @@ const app = createApp({
     const topicReport = ref(null);
     const topicBusy = ref(false);
     const topicError = ref("");
+    const topicEditor = ref(null);
+    const topicSaving = ref(false);
+    const topicSaveError = ref("");
+    const topicSelection = computed(() => topicOptions.value.find((item) => item.id === topicId.value));
     let topicEpoch = 0;
     const topicSources = { local: "雷达资料库", github: "GitHub 正式发布", hn: "Hacker News" };
     const topicStatuses = { ok: "已查询", empty: "无匹配", partial: "覆盖有限", error: "查询失败" };
@@ -113,19 +120,21 @@ const app = createApp({
       { key: "discussion", title: "社区讨论与线索", sort: "按讨论热度和发帖时间", empty: "这个窗口内没有找到匹配的讨论。" },
     ];
 
-    async function loadTopic(id = topicId.value) {
+    async function loadTopic(id = topicId.value, refreshOptions = false) {
       const epoch = ++topicEpoch;
       topicId.value = id;
       topicReport.value = null;
       topicBusy.value = true;
       topicError.value = "";
       try {
-        if (!topicOptions.value.length) {
+        if (refreshOptions || !topicOptions.value.length) {
           const options = await getJson(`${api}/topics`);
           if (epoch !== topicEpoch) return;
           topicOptions.value = options.items;
         }
-        topicId.value ||= topicOptions.value[0]?.id || "";
+        if (!topicOptions.value.some((item) => item.id === topicId.value)) {
+          topicId.value = topicOptions.value[0]?.id || "";
+        }
         if (!topicId.value) return;
         const result = await getJson(`${api}/topics/${encodeURIComponent(topicId.value)}`);
         if (epoch === topicEpoch) topicReport.value = result;
@@ -135,6 +144,55 @@ const app = createApp({
         topicError.value = err instanceof UnauthorizedError ? "保存有效令牌后可查看专题。" : "专题暂时无法加载，请重试。";
       } finally {
         if (epoch === topicEpoch) topicBusy.value = false;
+      }
+    }
+
+    async function editTopic(option) {
+      topicSaveError.value = "";
+      topicEditor.value = option
+        ? { id: option.id, name: option.name, repo: option.repo, keywords: option.keywords.join("\n") }
+        : { id: "", name: "", repo: "", keywords: "" };
+      await nextTick();
+      document.getElementById("topic-name")?.focus();
+    }
+
+    async function saveTopic() {
+      const { id, name, repo, keywords } = topicEditor.value;
+      const terms = keywords.split(/[\n,，、]+/).map((value) => value.trim()).filter(Boolean);
+      topicSaveError.value = "";
+      if (!name.trim() || !repo.trim() || terms.length < 1 || terms.length > 4 || terms.some((value) => value.length > 80)) {
+        topicSaveError.value = "请填写名称、GitHub 仓库及 1–4 个关键词，每个关键词最多 80 字。";
+        return;
+      }
+      topicSaving.value = true;
+      try {
+        const collection = `${api}/topics`;
+        const saved = await writeJson(id ? "PUT" : "POST", id ? `${collection}/${id}` : collection, {
+          name: name.trim(), repo: repo.trim(), keywords: terms,
+        });
+        topicEditor.value = null;
+        await loadTopic(saved.id, true);
+      } catch (err) {
+        if (err instanceof UnauthorizedError) needToken.value = true;
+        topicSaveError.value = "保存失败。请检查操作权限和仓库格式（owner/repo 或 GitHub 仓库首页链接）。";
+      } finally {
+        topicSaving.value = false;
+      }
+    }
+
+    async function removeTopic(option) {
+      if (!window.confirm(`删除「${option.name}」？`)) return;
+      topicSaveError.value = "";
+      topicSaving.value = true;
+      try {
+        await writeJson("DELETE", `${api}/topics/${encodeURIComponent(option.id)}`);
+        topicEditor.value = null;
+        await loadTopic("", true);
+      } catch (err) {
+        if (err instanceof UnauthorizedError) needToken.value = true;
+        topicSaveError.value = "删除失败。请刷新专题列表后重试。";
+      } finally {
+        topicSaving.value = false;
       }
     }
 
@@ -524,6 +582,8 @@ const app = createApp({
       topicReport.value = null;
       topicError.value = "";
       topicBusy.value = false;
+      topicEditor.value = null;
+      topicSaveError.value = "";
       authMessage.value = session.token ? "令牌已保存（只存在这台浏览器里）" : "已清除令牌";
       needToken.value = false;
       loadError.value = "";
@@ -763,6 +823,7 @@ const app = createApp({
       tab, statusTab, busy, action, actionMessage, loadError, localDate, localTime,
       authRequired, needToken, tokenInput, authMessage, saveToken, me, canWrite,
       topicOptions, topicId, topicReport, topicBusy, topicError, topicSources, topicStatuses, topicSections, loadTopic,
+      topicSelection, topicEditor, topicSaving, topicSaveError, editTopic, saveTopic, removeTopic,
       events, eventsTotal, topics, loadingMore, live, loadMoreEvents, loadEvents, clearFilters, filtering, eventListError,
       aihot, aihotId, isSelection, reader, readerTitle, selectionItems, selectedItems, pickedAi, switchReader, headline, headlineMatch,
       eventWindowMax: EVENT_WINDOW_MAX,

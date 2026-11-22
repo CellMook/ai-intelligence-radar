@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import httpx
 from fastapi.testclient import TestClient
@@ -16,7 +16,75 @@ def test_topic_routes_stay_behind_existing_api_auth(monkeypatch):
         auth = {"Authorization": "Bearer test-token"}
         response = client.get("/api/v1/topics", headers=auth)
         assert [item["id"] for item in response.json()["items"]] == ["openclaw", "codex", "claude-code"]
-        assert client.get("/api/v1/topics/not-a-topic", headers=auth).status_code == 422
+        assert client.get("/api/v1/topics/not-a-topic", headers=auth).status_code == 404
+
+
+def test_custom_topic_lifecycle_uses_saved_sources_and_preserves_presets(monkeypatch, tmp_path):
+    config = tmp_path / "users.yaml"
+    config.write_text("users:\n  - {name: reader, role: viewer, token: read-only}\n", encoding="utf-8")
+    monkeypatch.setenv("USERS_CONFIG", str(config))
+    monkeypatch.setenv("API_TOKEN", "operator")
+    monkeypatch.setenv("GITHUB_TOKEN", "preset-only-token")
+    operator = {"Authorization": "Bearer operator"}
+    viewer = {"Authorization": "Bearer read-only"}
+    published = (datetime.now(UTC) - timedelta(days=1)).isoformat()
+    upstream_calls = []
+
+    def upstream(request):
+        if request.url.host == "api.github.com":
+            assert "authorization" not in request.headers
+            repo = request.url.path.removeprefix("/repos/").removesuffix("/releases")
+            upstream_calls.append(repo)
+            return httpx.Response(200, json=[
+                {"id": 45, "tag_name": "v2.4", "published_at": published},
+            ])
+        query = request.url.params["query"]
+        upstream_calls.append(query)
+        return httpx.Response(200, json={"hits": [
+            {"objectID": "101", "title": f"试用{query}", "created_at": published},
+            {"objectID": "102", "title": "Unrelated topic", "created_at": published},
+        ]})
+
+    def client(**kwargs):
+        return httpx.AsyncClient(transport=httpx.MockTransport(upstream), **kwargs)
+
+    monkeypatch.setattr("app.sources.github.source_client", client)
+    monkeypatch.setattr("app.sources.hackernews.source_client", client)
+    collection = "/api/v1/topics"
+    definition = {"name": "自定义专题", "repo": "https://github.com/Owner/First/", "keywords": [" C++ ", "c++"]}
+    with TestClient(app) as api:
+        assert api.post(collection, json=definition, headers=viewer).status_code == 403
+        assert api.post(collection, json={**definition, "repo": "owner/.."}, headers=operator).status_code == 422
+        assert api.post(collection, json={**definition, "keywords": [" "]}, headers=operator).status_code == 422
+        created = api.post(collection, json=definition, headers=operator)
+        assert created.status_code == 201
+        saved = created.json()
+        assert not saved["preset"] and saved["repo"] == "owner/first" and saved["keywords"] == ["C++"]
+        topic = f"{collection}/{saved['id']}"
+        listing = api.get(collection, headers=viewer).json()["items"]
+        assert [item["id"] for item in listing[:3]] == ["openclaw", "codex", "claude-code"]
+        assert all(item["preset"] for item in listing[:3])
+        assert listing[3] == saved
+        result = api.get(topic, headers=viewer).json()
+        assert result["verified"][0]["url"] == "https://github.com/owner/first/releases/tag/v2.4"
+        assert [item["title"] for item in result["discussion"]] == ["试用C++"]
+        assert api.put(topic, json=definition, headers=viewer).status_code == 403
+        assert api.delete(topic, headers=viewer).status_code == 403
+        assert api.put(f"{collection}/codex", json=definition, headers=operator).status_code == 409
+        assert api.delete(f"{collection}/codex", headers=operator).status_code == 409
+        edited = {"name": "更新后的专题", "repo": "owner/second", "keywords": ["机器学习"]}
+        assert api.put(topic, json=edited, headers=operator).status_code == 200
+
+    with TestClient(app) as api:
+        result = api.get(topic, headers=operator).json()
+        assert result["name"] == edited["name"]
+        assert result["verified"][0]["url"] == "https://github.com/owner/second/releases/tag/v2.4"
+        assert [item["title"] for item in result["discussion"]] == ["试用机器学习"]
+        assert sorted(upstream_calls) == sorted(["owner/first", "C++", "owner/second", "机器学习"])
+        assert api.delete(topic, headers=operator).status_code == 204
+        assert api.get(topic, headers=operator).status_code == 404
+        assert api.put(topic, json=edited, headers=operator).status_code == 404
+        assert len(api.get(collection, headers=operator).json()["items"]) == 3
 
 
 async def test_topic_uses_publication_dates_and_merges_duplicate_evidence(monkeypatch):

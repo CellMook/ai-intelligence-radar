@@ -105,6 +105,14 @@ class Database:
                 CREATE INDEX IF NOT EXISTS idx_articles_published_at ON articles(published_at);
                 CREATE INDEX IF NOT EXISTS idx_articles_source_id ON articles(source_id);
 
+                CREATE TABLE IF NOT EXISTS custom_topics (
+                    id TEXT PRIMARY KEY,
+                    name TEXT NOT NULL,
+                    repo TEXT NOT NULL,
+                    keywords TEXT NOT NULL,
+                    revision TEXT NOT NULL
+                );
+
                 CREATE TABLE IF NOT EXISTS events (
                     id TEXT PRIMARY KEY,
                     source_count INTEGER NOT NULL DEFAULT 0,
@@ -945,6 +953,39 @@ class Database:
                 (start, end),
             )
             return [json.loads(row["payload"]) for row in rows]
+
+    def list_custom_topics(self) -> list[dict[str, Any]]:
+        with self.connection() as conn:
+            return [
+                dict(row) for row in conn.execute("SELECT * FROM custom_topics ORDER BY rowid")
+            ]
+
+    def get_custom_topic(self, topic_id: str) -> dict[str, Any] | None:
+        with self.connection() as conn:
+            row = conn.execute("SELECT * FROM custom_topics WHERE id = ?", (topic_id,)).fetchone()
+            return dict(row) if row else None
+
+    def save_custom_topic(
+        self, topic_id: str, name: str, repo: str, keywords: list[str], revision: str,
+        *, creating: bool,
+    ) -> bool:
+        values = (name, repo, json.dumps(keywords, ensure_ascii=False), revision, topic_id)
+        with self.connection() as conn:
+            if creating:
+                conn.execute(
+                    "INSERT INTO custom_topics (name, repo, keywords, revision, id) VALUES (?, ?, ?, ?, ?)",
+                    values,
+                )
+                return True
+            cursor = conn.execute(
+                "UPDATE custom_topics SET name = ?, repo = ?, keywords = ?, revision = ? WHERE id = ?",
+                values,
+            )
+            return bool(cursor.rowcount)
+
+    def delete_custom_topic(self, topic_id: str) -> bool:
+        with self.connection() as conn:
+            return bool(conn.execute("DELETE FROM custom_topics WHERE id = ?", (topic_id,)).rowcount)
 
     @staticmethod
     def _event_filters(

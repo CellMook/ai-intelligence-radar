@@ -37,7 +37,7 @@
         window.__radarBootError = show;
       })();
     </script>
-    <div id="app" v-cloak data-build="2026-11-22.1">
+    <div id="app" v-cloak data-build="2026-11-22.2">
       <header class="topbar edition-header">
         <div class="brand">
           <span class="radar-mark" aria-hidden="true"></span>
@@ -60,7 +60,7 @@
             :title="'显示主题：' + themeLabel + '，点击切换 深色 → 跟随系统 → 浅色'"
             @click="cycleTheme()"
           >{{ themeIcon }} {{ themeLabel }}</button>
-          <button class="ghost" @click="tab === 'topics' ? loadTopic() : loadAll()" :disabled="tab === 'topics' ? topicBusy : busy">刷新</button>
+          <button class="ghost" @click="tab === 'topics' ? loadTopic(topicId, true) : loadAll()" :disabled="tab === 'topics' ? topicBusy || topicSaving : busy">刷新</button>
         </div>
       </header>
 
@@ -273,11 +273,37 @@
           <span class="muted" v-if="topicReport">{{ localTime(topicReport.start, true) }} 至 {{ localTime(topicReport.end, true) }}</span>
           <span class="muted" v-else>过去 30 天</span>
         </div>
-        <div v-if="topicOptions.length" class="topic-picker" role="group" aria-label="选择专题">
-          <button v-for="option in topicOptions" :key="option.id" :aria-pressed="option.id === topicId" :disabled="topicBusy && option.id === topicId" @click="loadTopic(option.id)">
-            {{ option.name }}
-          </button>
+        <div v-if="topicOptions.length" class="topic-toolbar">
+          <div class="topic-picker" role="group" aria-label="选择专题">
+            <button v-for="option in topicOptions" :key="option.id" :aria-pressed="option.id === topicId" :disabled="topicSaving || (topicBusy && option.id === topicId)" @click="loadTopic(option.id)">
+              {{ option.name }}
+            </button>
+          </div>
+          <button v-if="canWrite && !needToken" class="topic-add" :disabled="topicSaving" @click="editTopic()">新增专题</button>
         </div>
+        <div v-if="topicSelection && !topicEditor" class="topic-config">
+          <span class="muted">{{ topicSelection.repo }} · {{ topicSelection.keywords.join('、') }}</span>
+          <div v-if="canWrite && !needToken && !topicSelection.preset" class="topic-config-actions">
+            <button class="ghost" :disabled="topicSaving" @click="editTopic(topicSelection)">编辑专题</button>
+            <button class="ghost topic-delete" :disabled="topicSaving" @click="removeTopic(topicSelection)">删除专题</button>
+          </div>
+        </div>
+        <form v-if="topicEditor && canWrite && !needToken" class="panel topic-editor" aria-labelledby="topic-editor-heading" @submit.prevent="saveTopic()">
+          <h3 id="topic-editor-heading">{{ topicEditor.id ? '编辑专题' : '新增专题' }}</h3>
+          <div class="topic-fields">
+            <label for="topic-name">专题名称<input id="topic-name" v-model="topicEditor.name" required maxlength="80" :disabled="topicSaving" /></label>
+            <label for="topic-repo">GitHub 公开仓库<input id="topic-repo" v-model="topicEditor.repo" required maxlength="230" placeholder="owner/repo 或仓库首页链接" :disabled="topicSaving" spellcheck="false" /></label>
+            <label class="topic-keywords" for="topic-keywords">搜索关键词
+              <textarea id="topic-keywords" v-model="topicEditor.keywords" required rows="3" maxlength="330" aria-describedby="topic-keywords-help" :disabled="topicSaving"></textarea>
+              <small id="topic-keywords-help" class="muted">填写 1–4 个关键词，用换行或逗号分隔。</small>
+            </label>
+          </div>
+          <div class="topic-config-actions">
+            <button type="submit" class="topic-add" :disabled="topicSaving">{{ topicSaving ? '正在保存…' : '保存并查询' }}</button>
+            <button type="button" class="ghost" :disabled="topicSaving" @click="topicEditor = null; topicSaveError = ''">取消</button>
+          </div>
+        </form>
+        <p v-if="topicSaveError" class="banner error" role="alert">{{ topicSaveError }}</p>
         <p v-if="topicBusy" class="radar-empty" role="status">正在查询专题证据…</p>
         <div v-else-if="topicError" class="banner error" role="alert">{{ topicError }} <button class="link" @click="loadTopic()">重试</button></div>
         <template v-else-if="topicReport">

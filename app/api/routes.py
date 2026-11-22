@@ -2,6 +2,7 @@ import asyncio
 import json
 from datetime import UTC, datetime, timedelta
 from typing import Literal
+from uuid import uuid4
 
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
@@ -14,7 +15,7 @@ from app.graph.runner import ApprovalRequired, RunNotFound, continue_run, start_
 from app.sources.aihot import aihot_snapshot
 from app.sources.health import health_report
 from app.storage.database import Database
-from app.topics import TopicId, cached_topic, topic_options
+from app.topics import TOPICS, TopicInput, cached_topic, topic_options
 from app.users import load_api_users
 
 router = APIRouter()
@@ -157,13 +158,45 @@ def external_selection():
 
 
 @router.get("/topics")
-async def topics():
-    return {"items": topic_options()}
+def topics():
+    return {"items": topic_options(_db())}
 
 
 @router.get("/topics/{topic_id}")
-async def topic(topic_id: TopicId):
-    return await cached_topic(await asyncio.to_thread(_db), topic_id)
+async def topic(topic_id: str):
+    report = await cached_topic(await asyncio.to_thread(_db), topic_id)
+    if report is None:
+        raise HTTPException(status_code=404, detail="专题不存在")
+    return report
+
+
+def _save_topic(topic_id: str, definition: TopicInput, *, creating: bool) -> dict:
+    if topic_id in TOPICS:
+        raise HTTPException(status_code=409, detail="预设专题不可修改")
+    saved = _db().save_custom_topic(
+        topic_id, definition.name, definition.repo, definition.keywords, uuid4().hex, creating=creating,
+    )
+    if not saved:
+        raise HTTPException(status_code=404, detail="专题不存在")
+    return {"id": topic_id, **definition.model_dump(), "preset": False}
+
+
+@router.post("/topics", status_code=201)
+def create_topic(definition: TopicInput):
+    return _save_topic(f"custom-{uuid4().hex}", definition, creating=True)
+
+
+@router.put("/topics/{topic_id}")
+def update_topic(topic_id: str, definition: TopicInput):
+    return _save_topic(topic_id, definition, creating=False)
+
+
+@router.delete("/topics/{topic_id}", status_code=204)
+def delete_topic(topic_id: str):
+    if topic_id in TOPICS:
+        raise HTTPException(status_code=409, detail="预设专题不可删除")
+    if not _db().delete_custom_topic(topic_id):
+        raise HTTPException(status_code=404, detail="专题不存在")
 
 
 @router.get("/stream")

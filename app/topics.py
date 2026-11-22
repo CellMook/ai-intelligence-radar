@@ -1,28 +1,54 @@
 """Read-only topic research over a fixed, rolling publication window."""
 
 import asyncio
+import json
 import logging
 import re
+from collections import OrderedDict
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from html import unescape
 from math import log1p
 from time import monotonic
-from typing import Literal
+from typing import Annotated
+
+from pydantic import BaseModel, Field, StringConstraints, field_validator
 
 from app.config import get_settings
 from app.evidence import classify_article, is_trusted, load_evidence_policy
 from app.graph.nodes import _merge_groups, normalize_url
 from app.models import Article
-from app.sources.github import GitHubSource
+from app.sources.github import REPO_RE, GitHubSource
 from app.sources.hackernews import HackerNewsSource
 from app.storage.database import Database
 
 log = logging.getLogger(__name__)
-TopicId = Literal["openclaw", "codex", "claude-code"]
 WINDOW_DAYS = 30
 HN_LIMIT = 25
 SECTION_LIMIT = 10
+TopicText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
+
+
+class TopicInput(BaseModel):
+    name: TopicText
+    repo: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=230)]
+    keywords: list[TopicText] = Field(min_length=1, max_length=4)
+
+    @field_validator("repo")
+    @classmethod
+    def validate_repo(cls, value: str) -> str:
+        repo = value.removeprefix("https://github.com/").removesuffix("/")
+        if not REPO_RE.fullmatch(repo) or any(part in {".", ".."} for part in repo.split("/")):
+            raise ValueError("GitHub 仓库请填写 owner/repo 或仓库首页链接")
+        return repo.lower()
+
+    @field_validator("keywords")
+    @classmethod
+    def unique_keywords(cls, values: list[str]) -> list[str]:
+        unique = {}
+        for value in values:
+            unique.setdefault(value.casefold(), value)
+        return list(unique.values())
 
 
 @dataclass(frozen=True)
@@ -31,9 +57,10 @@ class Topic:
     repo: str
     aliases: str
     queries: tuple[str, ...]
+    revision: str = ""
 
 
-TOPICS: dict[TopicId, Topic] = {
+TOPICS: dict[str, Topic] = {
     "openclaw": Topic(
         "OpenClaw", "openclaw/openclaw", r"\bopen[\s-]?claw\b",
         ("OpenClaw", "openclaw/openclaw"),
@@ -46,8 +73,37 @@ TOPICS: dict[TopicId, Topic] = {
 }
 
 
-def topic_options() -> list[dict]:
-    return [{"id": key, "name": topic.name, "repo": topic.repo} for key, topic in TOPICS.items()]
+def custom_topic_option(row: dict) -> dict:
+    return {
+        "id": row["id"], "name": row["name"], "repo": row["repo"],
+        "keywords": json.loads(row["keywords"]), "preset": False,
+    }
+
+
+def topic_options(database: Database) -> list[dict]:
+    presets = [
+        {"id": key, "name": topic.name, "repo": topic.repo, "keywords": topic.queries, "preset": True}
+        for key, topic in TOPICS.items()
+    ]
+    return presets + [custom_topic_option(row) for row in database.list_custom_topics()]
+
+
+def _get_topic(database: Database, topic_id: str) -> Topic | None:
+    if topic_id in TOPICS:
+        return TOPICS[topic_id]
+    row = database.get_custom_topic(topic_id)
+    if row is None:
+        return None
+    keywords = tuple(json.loads(row["keywords"]))
+    aliases = []
+    for keyword in keywords:
+        escaped = re.escape(keyword)
+        # ASCII word boundaries protect names like "Go" without breaking matches
+        # embedded in Chinese text or punctuation-led keywords like ".NET".
+        start = r"\b" if re.match(r"\w", keyword, re.ASCII) else ""
+        end = r"\b" if re.search(r"\w$", keyword, re.ASCII) else ""
+        aliases.append(f"{start}{escaped}{end}")
+    return Topic(row["name"], row["repo"], "|".join(aliases), keywords, row["revision"])
 
 
 def _matches(article: Article, topic: Topic) -> bool:
@@ -159,12 +215,15 @@ def _load_local(database: Database, topic: Topic, start: datetime, end: datetime
     ]
 
 
-async def research_topic(database: Database, topic_id: TopicId, *, now: datetime | None = None) -> dict:
-    topic = TOPICS[topic_id]
+async def research_topic(
+    database: Database, topic_id: str, *, topic: Topic | None = None, now: datetime | None = None,
+) -> dict:
+    topic = topic or TOPICS[topic_id]
     end = now or datetime.now(UTC)
     start = end - timedelta(days=WINDOW_DAYS)
     settings = get_settings()
-    github = GitHubSource(topic.repo, timeout=8, token=settings.github_token)
+    # Presets may use the operator's token. User-selected repositories use the public API.
+    github = GitHubSource(topic.repo, timeout=8, token=settings.github_token if not topic.revision else "")
     hn = [HackerNewsSource(query, max_results=HN_LIMIT, timeout=8) for query in topic.queries]
     results = await asyncio.gather(
         asyncio.to_thread(_load_local, database, topic, start, end),
@@ -198,7 +257,7 @@ async def research_topic(database: Database, topic_id: TopicId, *, now: datetime
                     continue
                 tier = classify_article(article, policy).tier
                 if source == "github":
-                    # Exact upstream repository queried by the operator-managed preset.
+                    # Direct release from the configured upstream repository.
                     tier = "primary"
                 elif article.source_id.startswith("hackernews:"):
                     # The timestamp and text belong to the submission. Linking to
@@ -223,17 +282,24 @@ async def research_topic(database: Database, topic_id: TopicId, *, now: datetime
     }
 
 
-_cache: dict[tuple[str, TopicId], tuple[float, dict]] = {}
-_locks = {topic_id: asyncio.Lock() for topic_id in TOPICS}
+_cache: OrderedDict[tuple[str, str, str], tuple[float, dict]] = OrderedDict()
+_locks = tuple(asyncio.Lock() for _ in range(32))
 
 
-async def cached_topic(database: Database, topic_id: TopicId) -> dict:
-    key = (get_settings().database_url, topic_id)
-    async with _locks[topic_id]:
+async def cached_topic(database: Database, topic_id: str) -> dict | None:
+    topic = await asyncio.to_thread(_get_topic, database, topic_id)
+    if topic is None:
+        return None
+    key = (str(database.path.resolve()), topic_id, topic.revision)
+    async with _locks[hash(key) % len(_locks)]:
         cached = _cache.get(key)
         if cached and cached[0] > monotonic():
+            _cache.move_to_end(key)
             return cached[1]
-        result = await research_topic(database, topic_id)
+        result = await research_topic(database, topic_id, topic=topic)
         ttl = 60 if any(row["status"] == "error" for row in result["coverage"]) else 600
         _cache[key] = (monotonic() + ttl, result)
+        _cache.move_to_end(key)
+        if len(_cache) > 64:
+            _cache.popitem(last=False)
         return result
