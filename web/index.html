@@ -37,7 +37,7 @@
         window.__radarBootError = show;
       })();
     </script>
-    <div id="app" v-cloak data-build="2026-11-22.2">
+    <div id="app" v-cloak data-build="2026-11-22.3">
       <header class="topbar edition-header">
         <div class="brand">
           <span class="radar-mark" aria-hidden="true"></span>
@@ -60,7 +60,7 @@
             :title="'显示主题：' + themeLabel + '，点击切换 深色 → 跟随系统 → 浅色'"
             @click="cycleTheme()"
           >{{ themeIcon }} {{ themeLabel }}</button>
-          <button class="ghost" @click="tab === 'topics' ? loadTopic(topicId, true) : loadAll()" :disabled="tab === 'topics' ? topicBusy || topicSaving : busy">刷新</button>
+          <button class="ghost" @click="tab === 'topics' ? loadTopic(topicId, true, canWrite && !needToken) : loadAll()" :disabled="tab === 'topics' ? topicBusy || topicSaving : busy">{{ tab === 'topics' && canWrite && !needToken ? '手动刷新' : '刷新' }}</button>
         </div>
       </header>
 
@@ -307,6 +307,11 @@
         <p v-if="topicBusy" class="radar-empty" role="status">正在查询专题证据…</p>
         <div v-else-if="topicError" class="banner error" role="alert">{{ topicError }} <button class="link" @click="loadTopic()">重试</button></div>
         <template v-else-if="topicReport">
+          <p class="topic-update muted">
+            上次更新时间 {{ topicReport.updated_at ? localTime(topicReport.updated_at, true) : '等待首次成功更新' }}
+            <span v-if="topicReport.attempted_at && topicReport.attempted_at !== topicReport.updated_at"> · 最近尝试 {{ localTime(topicReport.attempted_at, true) }}</span>
+            <span v-if="topicReport.trigger === 'scheduled'"> · 定时采集</span>
+          </p>
           <div class="topic-coverage" aria-label="专题来源覆盖">
             <span v-for="row in topicReport.coverage" :key="row.source" :class="{ 'topic-limited': ['partial', 'error'].includes(row.status) }">
               <strong>{{ topicSources[row.source] }}</strong> {{ topicStatuses[row.status] }}<template v-if="row.count"> · {{ row.count }} 条</template>

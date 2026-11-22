@@ -22,6 +22,7 @@ from app.models import Article, Event
 from app.publishers import load_publishers
 from app.sources.health import health_report
 from app.storage.database import Database
+from app.topics import refresh_custom_topics
 from app.users import UsersConfigError, load_api_users
 
 ALL_SOURCES = "__all__"  # sentinel for `airadar sources --reset` without an id
@@ -29,9 +30,21 @@ ALL_SOURCES = "__all__"  # sentinel for `airadar sources --reset` without an id
 
 async def run_once() -> dict:
     """Run the pipeline once; with REQUIRE_APPROVAL it stops before the model calls."""
-    result = await start_run()
+    try:
+        result = await start_run()
+    finally:
+        await _refresh_topics()
     _print_run(result)
     return result
+
+
+async def _refresh_topics() -> None:
+    try:
+        database = Database(get_settings().database_url)
+        await asyncio.to_thread(database.initialize)
+        await refresh_custom_topics(database)
+    except Exception as exc:  # noqa: BLE001 - the topic batch must not change the main run's outcome
+        print(f"专题更新失败：{type(exc).__name__}: {exc}")
 
 
 async def resume_once(run_id: str | None, *, approve: bool | None = None, note: str = "") -> None:
@@ -164,6 +177,7 @@ async def run_schedule() -> None:
                     f"[{datetime.now(UTC).isoformat(timespec='seconds')}] 跳过本轮：运行 {ids} 等待审批"
                     "（看板「运维」页或 airadar resume <run_id> --approve）"
                 )
+                await _refresh_topics()
             else:
                 await run_once()
         except Exception as exc:  # noqa: BLE001 - scheduler must survive failed runs

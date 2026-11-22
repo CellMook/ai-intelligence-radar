@@ -4,11 +4,12 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
+from app.cli import run_once
 from app.config import get_settings
 from app.main import app
 from app.sources.github import GitHubSource
 from app.storage.database import Database
-from app.topics import research_topic
+from app.topics import cached_topic, research_topic
 
 
 def test_topic_routes_stay_behind_existing_api_auth(monkeypatch):
@@ -74,6 +75,8 @@ def test_custom_topic_lifecycle_uses_saved_sources_and_preserves_presets(monkeyp
         assert [item["title"] for item in result["discussion"]] == ["试用C++"]
         assert api.put(topic, json=definition, headers=viewer).status_code == 403
         assert api.delete(topic, headers=viewer).status_code == 403
+        assert api.post(f"{topic}/refresh", headers=viewer).status_code == 403
+        assert api.get(topic, headers=operator).json() == result
         assert api.put(f"{collection}/codex", json=definition, headers=operator).status_code == 409
         assert api.delete(f"{collection}/codex", headers=operator).status_code == 409
         edited = {"name": "更新后的专题", "repo": "owner/second", "keywords": ["机器学习"]}
@@ -89,6 +92,74 @@ def test_custom_topic_lifecycle_uses_saved_sources_and_preserves_presets(monkeyp
         assert api.get(topic, headers=operator).status_code == 404
         assert api.put(topic, json=edited, headers=operator).status_code == 404
         assert len(api.get(collection, headers=operator).json()["items"]) == 3
+
+
+async def test_cli_updates_custom_topics_and_reports_an_outage_without_marking_old_data_fresh(monkeypatch):
+    db = Database(get_settings().database_url)
+    db.initialize()
+    db.save_custom_topic("custom-test", "测试", "owner/repo", ["Test"], "rev-a", creating=True)
+    calls = []
+    failing = False
+
+    async def collect(database, topic_id, *, topic, now):
+        calls.append(topic_id)
+        assert database.path == db.path and topic.repo == "owner/repo"
+        status = "error" if failing else "ok"
+        return {
+            "topic": topic_id, "name": topic.name, "start": now - timedelta(days=30), "end": now,
+            "verified": [] if failing else [{"id": "verified-release"}], "discussion": [],
+            "coverage": [
+                {"source": "local", "status": "empty", "count": 0},
+                {"source": "github", "status": status, "count": int(not failing)},
+                {"source": "hn", "status": status, "count": int(not failing)},
+            ],
+        }
+
+    async def main_run():
+        return {"run_id": "main-run", "status": "completed", "stats": {}}
+
+    monkeypatch.setattr("app.cli.start_run", main_run)
+    monkeypatch.setattr("app.topics.research_topic", collect)
+    before = db.change_fingerprint()
+    await run_once()
+    saved = await cached_topic(db, "custom-test")
+    assert calls == ["custom-test"]
+    assert saved["trigger"] == "scheduled" and saved["attempted_at"] == saved["updated_at"]
+    assert db.change_fingerprint() != before
+
+    failing = True
+    await run_once()
+    outage = await cached_topic(db, "custom-test")
+    assert calls == ["custom-test"] * 2
+    assert outage["attempted_at"] > saved["updated_at"] == outage["updated_at"]
+    assert outage["verified"] == saved["verified"] and outage["end"] == saved["end"]
+    assert [row["status"] for row in outage["coverage"]] == ["empty", "error", "error"]
+
+    failing = False
+    with TestClient(app) as client:
+        response = client.post("/api/v1/topics/custom-test/refresh")
+        assert response.status_code == 200
+        refreshed = response.json()
+        assert refreshed["trigger"] == "manual" and refreshed["updated_at"] > outage["attempted_at"]
+        assert client.get("/api/v1/topics/custom-test").json() == refreshed
+    assert calls == ["custom-test"] * 3
+    assert db.delete_custom_topic("custom-test")
+    with db.connection() as conn:
+        assert conn.execute("SELECT count(*) FROM custom_topic_reports").fetchone()[0] == 0
+
+
+def test_topic_report_write_ignores_stale_attempts_and_obsolete_definitions():
+    db = Database(get_settings().database_url)
+    db.initialize()
+    db.save_custom_topic("custom-race", "测试", "owner/repo", ["Test"], "rev-a", creating=True)
+    newer = {"attempted_at": "2026-11-22T12:05:00+00:00", "updated_at": "2026-11-22T12:05:00+00:00"}
+    assert db.save_custom_topic_report("custom-race", "rev-a", "2026-11-22T12:00:00+00:00", newer) == newer
+    older = {"attempted_at": "2026-11-22T12:10:00+00:00", "updated_at": "2026-11-22T12:10:00+00:00"}
+    assert db.save_custom_topic_report("custom-race", "rev-a", "2026-11-22T11:59:00+00:00", older) == newer
+    db.save_custom_topic("custom-race", "更新", "owner/repo", ["Test"], "rev-b", creating=False)
+    assert db.get_custom_topic_report("custom-race", "rev-a") is None
+    assert db.get_custom_topic_report("custom-race", "rev-b") is None
+    assert db.save_custom_topic_report("custom-race", "rev-a", "2026-11-22T12:15:00+00:00", older) is None
 
 
 @pytest.mark.parametrize("public_at_start", [False, True])

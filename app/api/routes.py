@@ -170,6 +170,14 @@ async def topic(topic_id: str):
     return report
 
 
+@router.post("/topics/{topic_id}/refresh")
+async def refresh_topic(topic_id: str):
+    report = await cached_topic(await asyncio.to_thread(_db), topic_id, trigger="manual")
+    if report is None:
+        raise HTTPException(status_code=404, detail="专题不存在或配置已更改，请重新加载")
+    return report
+
+
 def _save_topic(topic_id: str, definition: TopicInput, *, creating: bool) -> dict:
     if topic_id in TOPICS:
         raise HTTPException(status_code=409, detail="预设专题不可修改")

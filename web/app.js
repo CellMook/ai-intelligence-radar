@@ -16,7 +16,7 @@ const EVENT_PAGE = 30;
 // them in sync). If the browser mixes an old app.js with a new page — the
 // heuristic-cache bug that once blanked the dashboard — the mismatch is shown
 // instead of rendering half-blind.
-const BUILD = "2026-11-22.2";
+const BUILD = "2026-11-22.3";
 
 /** Thrown when the API asks for a token; the dashboard reacts with a token input. */
 class UnauthorizedError extends Error {}
@@ -120,7 +120,7 @@ const app = createApp({
       { key: "discussion", title: "社区讨论与线索", sort: "按讨论热度和发帖时间", empty: "这个窗口内没有找到匹配的讨论。" },
     ];
 
-    async function loadTopic(id = topicId.value, refreshOptions = false) {
+    async function loadTopic(id = topicId.value, refreshOptions = false, force = false) {
       const epoch = ++topicEpoch;
       topicId.value = id;
       topicReport.value = null;
@@ -136,7 +136,8 @@ const app = createApp({
           topicId.value = topicOptions.value[0]?.id || "";
         }
         if (!topicId.value) return;
-        const result = await getJson(`${api}/topics/${encodeURIComponent(topicId.value)}`);
+        const path = `${api}/topics/${encodeURIComponent(topicId.value)}`;
+        const result = force ? await postJson(`${path}/refresh`) : await getJson(path);
         if (epoch === topicEpoch) topicReport.value = result;
       } catch (err) {
         if (epoch !== topicEpoch) return;
@@ -144,6 +145,19 @@ const app = createApp({
         topicError.value = err instanceof UnauthorizedError ? "保存有效令牌后可查看专题。" : "专题暂时无法加载，请重试。";
       } finally {
         if (epoch === topicEpoch) topicBusy.value = false;
+      }
+    }
+
+    async function reloadTopicSnapshot() {
+      if (tab.value !== "topics" || topicBusy.value || topicSaving.value || topicSelection.value?.preset !== false) return;
+      const epoch = topicEpoch;
+      try {
+        const result = await getJson(`${api}/topics/${encodeURIComponent(topicId.value)}`);
+        if (epoch === topicEpoch && (!topicReport.value || result.attempted_at >= topicReport.value.attempted_at)) {
+          topicReport.value = result;
+        }
+      } catch {
+        // Keep the visible snapshot during transient stream or network issues.
       }
     }
 
@@ -504,10 +518,11 @@ const app = createApp({
     let streamRun = 0;
     let reloadTimer = null;
     function scheduleReload() {
-      if (reloadTimer || busy.value) return;
+      if (reloadTimer) return;
       reloadTimer = setTimeout(() => {
         reloadTimer = null;
         if (!busy.value) loadAll();
+        reloadTopicSnapshot();
       }, 300);
     }
 
@@ -538,6 +553,7 @@ const app = createApp({
             buffer = buffer.slice(boundary + 2);
             if (frame.includes("event: update")) {
               if (primed) scheduleReload();
+              else reloadTopicSnapshot();
               primed = true;
             }
           }
@@ -810,6 +826,7 @@ const app = createApp({
     watch(tab, (value) => {
       mobileDetail.value = false;
       if (value === "topics" && !topicReport.value && !topicBusy.value) loadTopic();
+      else if (value === "topics") reloadTopicSnapshot();
     });
     onMounted(async () => {
       await probeAuth();

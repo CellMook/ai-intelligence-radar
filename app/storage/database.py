@@ -112,6 +112,13 @@ class Database:
                     keywords TEXT NOT NULL,
                     revision TEXT NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS custom_topic_reports (
+                    topic_id TEXT PRIMARY KEY REFERENCES custom_topics(id) ON DELETE CASCADE,
+                    revision TEXT NOT NULL,
+                    started_at TEXT NOT NULL,
+                    attempted_at TEXT NOT NULL,
+                    payload TEXT NOT NULL
+                );
 
                 CREATE TABLE IF NOT EXISTS events (
                     id TEXT PRIMARY KEY,
@@ -987,6 +994,46 @@ class Database:
         with self.connection() as conn:
             return bool(conn.execute("DELETE FROM custom_topics WHERE id = ?", (topic_id,)).rowcount)
 
+    def get_custom_topic_report(self, topic_id: str, revision: str) -> dict | None:
+        with self.connection() as conn:
+            row = conn.execute(
+                """SELECT r.payload FROM custom_topic_reports r
+                   JOIN custom_topics t ON t.id = r.topic_id AND t.revision = r.revision
+                   WHERE r.topic_id = ? AND r.revision = ?""",
+                (topic_id, revision),
+            ).fetchone()
+            return json.loads(row["payload"]) if row else None
+
+    def save_custom_topic_report(
+        self, topic_id: str, revision: str, started_at: str, report: dict,
+    ) -> dict | None:
+        """Publish a result only for the current revision and latest-started attempt."""
+        with self.connection() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            topic = conn.execute("SELECT revision FROM custom_topics WHERE id = ?", (topic_id,)).fetchone()
+            if topic is None or topic["revision"] != revision:
+                return None
+            previous = conn.execute(
+                "SELECT started_at, payload FROM custom_topic_reports WHERE topic_id = ? AND revision = ?",
+                (topic_id, revision),
+            ).fetchone()
+            if previous and previous["started_at"] > started_at:
+                return json.loads(previous["payload"])
+            if previous and not report["updated_at"]:
+                stored = json.loads(previous["payload"])
+                if stored["updated_at"]:
+                    # Keep usable evidence and its original time through a full upstream outage.
+                    report = {**stored, **{key: report[key] for key in ("coverage", "attempted_at", "trigger")}}
+            payload = json.dumps(report, ensure_ascii=False, default=datetime.isoformat)
+            conn.execute(
+                """INSERT INTO custom_topic_reports (topic_id, revision, started_at, attempted_at, payload)
+                   VALUES (?, ?, ?, ?, ?)
+                   ON CONFLICT(topic_id) DO UPDATE SET revision = excluded.revision,
+                      started_at = excluded.started_at, attempted_at = excluded.attempted_at, payload = excluded.payload""",
+                (topic_id, revision, started_at, report["attempted_at"], payload),
+            )
+            return json.loads(payload)
+
     @staticmethod
     def _event_filters(
         q: str | None, category: str | None, tier: str | None = None, since: str | None = None,
@@ -1120,7 +1167,9 @@ class Database:
                        (SELECT COUNT(*) FROM runs)                            AS runs,
                        (SELECT MAX(COALESCE(finished_at, started_at, '')) FROM runs) AS last_run_at,
                        (SELECT COUNT(*) FROM briefs)                          AS briefs,
-                       (SELECT saved_at FROM aihot_snapshot WHERE id = 1)      AS aihot_saved_at
+                       (SELECT saved_at FROM aihot_snapshot WHERE id = 1)      AS aihot_saved_at,
+                       (SELECT COUNT(*) FROM custom_topics)                   AS custom_topics,
+                       (SELECT MAX(attempted_at) FROM custom_topic_reports)   AS last_topic_attempt_at
                    """
             ).fetchone()
         return dict(row)

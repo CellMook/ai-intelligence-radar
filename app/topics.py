@@ -1,4 +1,4 @@
-"""Read-only topic research over a fixed, rolling publication window."""
+"""Topic research over a rolling publication window and saved custom-topic snapshots."""
 
 import asyncio
 import json
@@ -285,20 +285,47 @@ _cache: OrderedDict[tuple[str, str, str], tuple[float, dict]] = OrderedDict()
 _locks = tuple(asyncio.Lock() for _ in range(32))
 
 
-async def cached_topic(database: Database, topic_id: str) -> dict | None:
+async def cached_topic(database: Database, topic_id: str, *, trigger: str | None = None) -> dict | None:
     topic = await asyncio.to_thread(_get_topic, database, topic_id)
     if topic is None:
         return None
     key = (str(database.path.resolve()), topic_id, topic.revision)
     async with _locks[hash(key) % len(_locks)]:
+        if topic.revision and trigger is None:
+            saved = await asyncio.to_thread(database.get_custom_topic_report, topic_id, topic.revision)
+            if saved is not None:
+                return saved
         cached = _cache.get(key)
-        if cached and cached[0] > monotonic():
+        if trigger is None and cached and cached[0] > monotonic():
             _cache.move_to_end(key)
             return cached[1]
-        result = await research_topic(database, topic_id, topic=topic)
+        started = datetime.now(UTC)
+        result = await research_topic(database, topic_id, topic=topic, now=started)
+        attempted = datetime.now(UTC).isoformat(timespec="microseconds")
+        upstream_ok = any(
+            row["source"] in ("github", "hn") and row["status"] != "error" for row in result["coverage"]
+        )
+        result.update(
+            attempted_at=attempted, updated_at=attempted if upstream_ok else None,
+            trigger=trigger or "initial",
+        )
+        if topic.revision:
+            return await asyncio.to_thread(
+                database.save_custom_topic_report, topic_id, topic.revision,
+                started.isoformat(timespec="microseconds"), result,
+            )
         ttl = 60 if any(row["status"] == "error" for row in result["coverage"]) else 600
         _cache[key] = (monotonic() + ttl, result)
         _cache.move_to_end(key)
         if len(_cache) > 64:
             _cache.popitem(last=False)
         return result
+
+
+async def refresh_custom_topics(database: Database) -> None:
+    """Run from the existing CLI timer, independently of the model approval gate."""
+    for row in await asyncio.to_thread(database.list_custom_topics):
+        try:
+            await cached_topic(database, row["id"], trigger="scheduled")
+        except Exception:
+            log.exception("Scheduled topic refresh failed for %s", row["id"])

@@ -305,6 +305,7 @@ button.radar-row {
 .topic-add { background: var(--radar-selected); color: var(--radar-accent); border-color: var(--radar-accent); }
 .topic-config { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px 16px; margin: 12px 0; font-size: 13px; overflow-wrap: anywhere; }
 .topic-config-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.topic-update { margin: 12px 0 8px; font-size: 13px; font-variant-numeric: tabular-nums; }
 .topic-delete { color: var(--alert); }
 .topic-editor { margin: 12px 0; }
 .topic-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; margin: 12px 0 16px; }
