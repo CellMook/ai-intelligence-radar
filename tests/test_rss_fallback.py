@@ -6,12 +6,14 @@ its chance, and every candidate still passes the per-hop SSRF revalidation.
 IP literals keep ``ensure_public_http_url`` DNS-free; only HTTP is mocked.
 """
 
+from types import SimpleNamespace
+
 import httpx
 import pytest
 import yaml
 
 from app.config import get_settings
-from app.graph.nodes import collect_node
+from app.graph.nodes import build_sources, collect_node
 from app.sources.limiter import HostRateLimiter
 from app.sources.rss import FeedUnavailable, RSSSource
 
@@ -68,6 +70,58 @@ async def test_primary_success_never_touches_the_fallback(monkeypatch):
 
     assert requests == [PRIMARY]
     assert len(articles) == 1
+
+
+async def test_retry_round_revisits_candidates_after_transient_failures(monkeypatch):
+    attempts = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal attempts
+        attempts += 1
+        if attempts < 3:
+            return httpx.Response(404)
+        return httpx.Response(200, text=RSS_XML)
+
+    requests = _patch_transport(monkeypatch, handler)
+
+    articles = await _source(fallback_urls=[FALLBACK], retry_rounds=2).fetch()
+
+    assert requests == [PRIMARY, FALLBACK, PRIMARY]
+    assert len(articles) == 1
+
+
+def test_x_sources_get_all_transport_mirrors_and_a_retry_round():
+    settings = SimpleNamespace(
+        request_timeout=20,
+        rss_max_redirects=5,
+        rss_host_min_interval=6,
+        ssrf_guard=True,
+    )
+    config = {
+        "rss": [
+            {
+                "id": "x_follow_example",
+                "name": "X example",
+                "url": "https://fxtwitter.com/example/feed.xml?count=8",
+            },
+            {
+                "id": "regular_feed",
+                "name": "Regular",
+                "url": "https://example.com/feed.xml",
+            },
+        ]
+    }
+
+    sources = {source.source_id: source for source in build_sources(settings, config, [])}
+    x_source = sources["x_follow_example"]
+
+    assert x_source.retry_rounds == 2
+    assert x_source.fallback_urls == [
+        "https://twittpr.com/example/feed.xml?count=8",
+        "https://fixupx.com/example/feed.xml?count=8",
+    ]
+    assert sources["regular_feed"].retry_rounds == 1
+    assert sources["regular_feed"].fallback_urls == []
 
 
 async def test_http_200_html_uses_fallback_but_valid_empty_feed_counts_as_success(monkeypatch):

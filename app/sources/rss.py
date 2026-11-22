@@ -91,6 +91,7 @@ class RSSSource(BaseSource):
         fallback_urls: Sequence[str] | None = None,
         redirect_override: str | None = None,
         max_items: int | None = None,
+        retry_rounds: int = 1,
     ) -> None:
         self.source_id = source_id
         self.source_name = source_name
@@ -112,6 +113,10 @@ class RSSSource(BaseSource):
         # Cap for aggregator feeds that ship years of history in one document (the
         # AINews digest RSS carries 700+ daily issues). None means "take everything".
         self.max_items = max_items if max_items and max_items > 0 else None
+        # Some public microblog mirrors intermittently return a 404 before their
+        # upstream cache is warm. X sources opt into a second full candidate pass;
+        # ordinary feeds keep the original one-pass behaviour.
+        self.retry_rounds = max(1, int(retry_rounds))
 
     def _candidate_urls(self) -> list[str]:
         """Learned redirect target first, then primary, then fallbacks; deduplicated."""
@@ -128,19 +133,22 @@ class RSSSource(BaseSource):
         """
         candidates = self._candidate_urls()
         failures: list[str] = []
-        for candidate in candidates:
-            try:
-                response, final_url = await self._get_feed(client, candidate)
-                feed = feedparser.parse(response.content)
-                if not feed.version or (feed.bozo and not feed.entries):
-                    raise InvalidFeed("expected an RSS or Atom document")
-            except (httpx.HTTPError, UnsafeURL, InvalidFeed) as exc:
-                if len(candidates) == 1:
-                    raise
-                failures.append(f"{candidate} [{type(exc).__name__}]")
-                continue
-            self.last_used_url, self.last_final_url = candidate, final_url
-            return feed
+        last_error: Exception | None = None
+        for _ in range(self.retry_rounds):
+            for candidate in candidates:
+                try:
+                    response, final_url = await self._get_feed(client, candidate)
+                    feed = feedparser.parse(response.content)
+                    if not feed.version or (feed.bozo and not feed.entries):
+                        raise InvalidFeed("expected an RSS or Atom document")
+                except (httpx.HTTPError, UnsafeURL, InvalidFeed) as exc:
+                    last_error = exc
+                    failures.append(f"{candidate} [{type(exc).__name__}]")
+                    continue
+                self.last_used_url, self.last_final_url = candidate, final_url
+                return feed
+        if len(candidates) == 1 and last_error is not None:
+            raise last_error
         raise FeedUnavailable(f"all feed URLs failed for {self.source_id}: {'; '.join(failures)}")
 
     async def _get_feed(self, client: httpx.AsyncClient, url: str) -> tuple[httpx.Response, str]:

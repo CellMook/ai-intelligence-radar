@@ -1,5 +1,7 @@
 # Edit or add feeds to match your interests. A source failure does not stop the run.
 # Optional `fallback_urls:` (a list) is tried only when the primary `url` fails.
+# Every `x_` source also receives TwitPr/FixupX transport mirrors automatically
+# and gets one second candidate pass because public X mirrors intermittently 404.
 rss:
   - id: huggingface_blog
     name: Hugging Face Blog

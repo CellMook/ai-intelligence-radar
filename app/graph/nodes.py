@@ -8,7 +8,7 @@ from datetime import UTC, datetime
 from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any
-from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
+from urllib.parse import parse_qsl, urlencode, urlparse, urlsplit, urlunparse, urlunsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import yaml
@@ -81,6 +81,26 @@ def _positive_int(value: Any, default: int | None = None) -> int | None:
     return number if number > 0 else default
 
 
+_X_FEED_MIRROR_HOSTS = ("twittpr.com", "fixupx.com", "fxtwitter.com")
+
+
+def _x_feed_mirrors(url: str) -> list[str]:
+    """Alternate public RSS mirrors for one X account.
+
+    FxTwitter, TwitPr and FixupX expose the same account-feed path and fail
+    independently (404, timeout or a temporary registration address). The
+    source URL keeps article identity stable; these mirrors are transport only.
+    """
+    parsed = urlsplit(url)
+    if parsed.hostname not in set(_X_FEED_MIRROR_HOSTS) or "/feed.xml" not in parsed.path:
+        return []
+    return [
+        urlunsplit((parsed.scheme or "https", host, parsed.path, parsed.query, ""))
+        for host in _X_FEED_MIRROR_HOSTS
+        if host != parsed.hostname
+    ]
+
+
 def _learn_redirect_override(database: Database, source: Any, error: str | None) -> None:
     """Track where the configured primary URL actually leads, for redirect self-healing.
 
@@ -117,6 +137,15 @@ def build_sources(settings: Any, config: dict[str, Any], errors: list[dict[str, 
         if fallbacks is not None and not isinstance(fallbacks, list):
             errors.append({"source": str(item["id"]), "error": "fallback_urls must be a list of URLs"})
             fallbacks = None
+        is_x_source = str(item["id"]).startswith("x_")
+        candidate_fallbacks = [str(u) for u in fallbacks] if fallbacks else []
+        if is_x_source:
+            configured_hosts = {urlsplit(url).hostname for url in candidate_fallbacks}
+            candidate_fallbacks.extend(
+                mirror
+                for mirror in _x_feed_mirrors(str(item["url"]))
+                if urlsplit(mirror).hostname not in configured_hosts
+            )
         sources.append(
             RSSSource(
                 source_id=item["id"],
@@ -127,8 +156,9 @@ def build_sources(settings: Any, config: dict[str, Any], errors: list[dict[str, 
                 max_redirects=settings.rss_max_redirects,
                 host_min_interval=settings.rss_host_min_interval,
                 ssrf_guard=settings.ssrf_guard,
-                fallback_urls=[str(u) for u in fallbacks] if fallbacks else None,
+                fallback_urls=candidate_fallbacks or None,
                 max_items=_positive_int(item.get("max_items")),
+                retry_rounds=2 if is_x_source else 1,
             )
         )
     hn_config = config.get("hackernews", {})
