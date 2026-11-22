@@ -128,6 +128,11 @@ rss:
 
 The primary URL is always tried first, so a healthy feed never touches the mirrors. A fallback that passes the SSRF guard is fetched normally; a private or non-HTTP fallback is rejected per candidate before any request, same as a redirect. Only when every URL fails is the source recorded as an error (the message lists each attempted URL and why it failed). Article identity stays keyed to the configured `url` — collecting through a mirror does not create duplicate events. A `fallback_urls` value that is not a list is recorded as a `config` error and the source runs without fallbacks.
 
+The bundled TLDR source uses `tldrnewsletter.com` followed by the public
+`alan-turing-institute/ai-rss-feeds` mirror as emergency fallbacks. Both are
+used only when the official `tldr.tech` endpoint fails, and mirrored entries
+still link to the original TLDR issue.
+
 ### Redirect self-healing
 
 When a configured feed URL answers *successfully but via a redirect*, the final address is stored in a `feed_overrides` table and tried first on later runs, so a feed that moved permanently stops paying its redirect chain on every request. The rules are deliberately narrow:

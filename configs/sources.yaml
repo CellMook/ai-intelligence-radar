@@ -439,6 +439,10 @@ rss:
     url: https://tldr.tech/api/rss/ai
     fallback_urls:
       - https://tldrnewsletter.com/api/rss/ai
+      # The official CDN is currently resetting TLS from this server's proxy.
+      # This public feed mirror is generated from TLDR's daily issues and keeps
+      # every entry linked back to the original tldr.tech page.
+      - https://raw.githubusercontent.com/alan-turing-institute/ai-rss-feeds/main/feeds/tldr-ai.xml
     retry_rounds: 2
     max_items: 15
     category: general
