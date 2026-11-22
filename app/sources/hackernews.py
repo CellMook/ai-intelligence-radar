@@ -23,15 +23,21 @@ class HackerNewsSource(BaseSource):
         self.source_id = f"hackernews:{query.lower().replace(' ', '-') }"
         self.source_name = f"Hacker News · {query}"
 
-    async def fetch(self) -> list[Article]:
-        endpoint = "https://hn.algolia.com/api/v1/search_by_date"
+    async def fetch(
+        self, *, window: tuple[datetime, datetime] | None = None,
+    ) -> list[Article]:
+        path = "search" if window else "search_by_date"
+        endpoint = f"https://hn.algolia.com/api/v1/{path}"
+        params = {"query": self.query, "tags": "story", "hitsPerPage": self.max_results}
+        if window:
+            start, end = window
+            params["numericFilters"] = f"created_at_i>={int(start.timestamp())},created_at_i<={int(end.timestamp())}"
         async with source_client(timeout=self.timeout) as client:
-            response = await client.get(
-                endpoint,
-                params={"query": self.query, "tags": "story", "hitsPerPage": self.max_results},
-            )
+            response = await client.get(endpoint, params=params)
             response.raise_for_status()
             payload: dict[str, Any] = response.json()
+        if not isinstance(payload, dict) or not isinstance(payload.get("hits"), list):
+            raise TypeError("unexpected Hacker News search payload")
 
         articles: list[Article] = []
         for hit in payload.get("hits", []):

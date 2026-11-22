@@ -14,6 +14,7 @@ from app.graph.runner import ApprovalRequired, RunNotFound, continue_run, start_
 from app.sources.aihot import aihot_snapshot
 from app.sources.health import health_report
 from app.storage.database import Database
+from app.topics import TopicId, cached_topic, topic_options
 from app.users import load_api_users
 
 router = APIRouter()
@@ -153,6 +154,16 @@ def external_selection():
     if not get_settings().aihot_enabled:
         return {"enabled": False, "items": []}
     return aihot_snapshot(_db())
+
+
+@router.get("/topics")
+async def topics():
+    return {"items": topic_options()}
+
+
+@router.get("/topics/{topic_id}")
+async def topic(topic_id: TopicId):
+    return await cached_topic(await asyncio.to_thread(_db), topic_id)
 
 
 @router.get("/stream")

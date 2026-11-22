@@ -16,7 +16,7 @@ const EVENT_PAGE = 30;
 // them in sync). If the browser mixes an old app.js with a new page — the
 // heuristic-cache bug that once blanked the dashboard — the mismatch is shown
 // instead of rendering half-blind.
-const BUILD = "2026-11-21.3";
+const BUILD = "2026-11-22.1";
 
 /** Thrown when the API asks for a token; the dashboard reacts with a token input. */
 class UnauthorizedError extends Error {}
@@ -100,6 +100,43 @@ const app = createApp({
     const needToken = ref(false);
     const tokenInput = ref("");
     const authMessage = ref("");
+    const topicOptions = ref([]);
+    const topicId = ref("");
+    const topicReport = ref(null);
+    const topicBusy = ref(false);
+    const topicError = ref("");
+    let topicEpoch = 0;
+    const topicSources = { local: "雷达资料库", github: "GitHub 正式发布", hn: "Hacker News" };
+    const topicStatuses = { ok: "已查询", empty: "无匹配", partial: "覆盖有限", error: "查询失败" };
+    const topicSections = [
+      { key: "verified", title: "已核实更新", sort: "按原始发布时间", empty: "这个窗口内没有找到可核实的更新。" },
+      { key: "discussion", title: "社区讨论与线索", sort: "按讨论热度和发帖时间", empty: "这个窗口内没有找到匹配的讨论。" },
+    ];
+
+    async function loadTopic(id = topicId.value) {
+      const epoch = ++topicEpoch;
+      topicId.value = id;
+      topicReport.value = null;
+      topicBusy.value = true;
+      topicError.value = "";
+      try {
+        if (!topicOptions.value.length) {
+          const options = await getJson(`${api}/topics`);
+          if (epoch !== topicEpoch) return;
+          topicOptions.value = options.items;
+        }
+        topicId.value ||= topicOptions.value[0]?.id || "";
+        if (!topicId.value) return;
+        const result = await getJson(`${api}/topics/${encodeURIComponent(topicId.value)}`);
+        if (epoch === topicEpoch) topicReport.value = result;
+      } catch (err) {
+        if (epoch !== topicEpoch) return;
+        if (err instanceof UnauthorizedError) needToken.value = true;
+        topicError.value = err instanceof UnauthorizedError ? "保存有效令牌后可查看专题。" : "专题暂时无法加载，请重试。";
+      } finally {
+        if (epoch === topicEpoch) topicBusy.value = false;
+      }
+    }
 
     const events = ref([]);
     const aihot = ref(null);
@@ -482,11 +519,17 @@ const app = createApp({
 
     async function saveToken() {
       rememberToken(tokenInput.value);
+      topicEpoch++;
+      topicOptions.value = [];
+      topicReport.value = null;
+      topicError.value = "";
+      topicBusy.value = false;
       authMessage.value = session.token ? "令牌已保存（只存在这台浏览器里）" : "已清除令牌";
       needToken.value = false;
       loadError.value = "";
       await loadWhoAmI();
       await loadAll();
+      if (tab.value === "topics") await loadTopic();
       startStream();  // reconnect with the new token (startStream replaces any old one)
     }
 
@@ -704,7 +747,10 @@ const app = createApp({
       }
     });
     watch(selectedId, loadEventDetail);
-    watch(tab, () => { mobileDetail.value = false; });
+    watch(tab, (value) => {
+      mobileDetail.value = false;
+      if (value === "topics" && !topicReport.value && !topicBusy.value) loadTopic();
+    });
     onMounted(async () => {
       await probeAuth();
       await loadWhoAmI();
@@ -716,6 +762,7 @@ const app = createApp({
       vueVersion: Vue.version,
       tab, statusTab, busy, action, actionMessage, loadError, localDate, localTime,
       authRequired, needToken, tokenInput, authMessage, saveToken, me, canWrite,
+      topicOptions, topicId, topicReport, topicBusy, topicError, topicSources, topicStatuses, topicSections, loadTopic,
       events, eventsTotal, topics, loadingMore, live, loadMoreEvents, loadEvents, clearFilters, filtering, eventListError,
       aihot, aihotId, isSelection, reader, readerTitle, selectionItems, selectedItems, pickedAi, switchReader, headline, headlineMatch,
       eventWindowMax: EVENT_WINDOW_MAX,

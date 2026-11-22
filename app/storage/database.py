@@ -936,6 +936,16 @@ class Database:
         with self.connection() as conn:
             return conn.execute("SELECT COUNT(*) FROM articles").fetchone()[0]
 
+    def articles_published_between(self, start: str, end: str) -> list[dict[str, Any]]:
+        with self.connection() as conn:
+            rows = conn.execute(
+                """SELECT payload FROM articles
+                   WHERE julianday(published_at) >= julianday(?)
+                     AND julianday(published_at) < julianday(?)""",
+                (start, end),
+            )
+            return [json.loads(row["payload"]) for row in rows]
+
     @staticmethod
     def _event_filters(
         q: str | None, category: str | None, tier: str | None = None, since: str | None = None,

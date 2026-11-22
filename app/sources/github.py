@@ -3,6 +3,8 @@ import re
 from datetime import UTC, datetime
 from typing import Any
 
+import httpx
+
 from app.models import Article
 from app.sources.base import BaseSource
 from app.sources.client import source_client
@@ -71,17 +73,48 @@ class GitHubSource(BaseSource):
         self.source_name = f"GitHub · {repo}"
 
     async def fetch(self) -> list[Article]:
+        async with source_client(timeout=self.timeout, follow_redirects=True) as client:
+            articles, _ = await self._page(client, self.max_releases)
+        return articles
+
+    async def _page(
+        self, client: httpx.AsyncClient, size: int, page: int | None = None,
+    ) -> tuple[list[Article], bool]:
         headers = {"Accept": "application/vnd.github+json", "User-Agent": "AI-Intelligence-Radar/0.1"}
         if self.token:
             headers["Authorization"] = f"Bearer {self.token}"
-        async with source_client(timeout=self.timeout, follow_redirects=True) as client:
-            response = await client.get(
-                f"https://api.github.com/repos/{self.repo}/releases",
-                headers=headers,
-                params={"per_page": self.max_releases},
-            )
-            response.raise_for_status()
-            payload = response.json()
+        params = {"per_page": size}
+        if page is not None:
+            params["page"] = page
+        response = await client.get(
+            f"https://api.github.com/repos/{self.repo}/releases", headers=headers, params=params,
+        )
+        response.raise_for_status()
+        payload = response.json()
         if not isinstance(payload, list):
             raise ValueError(f"unexpected GitHub releases payload for {self.repo}")  # noqa: TRY004 - surfaced as source isolation error
-        return parse_releases(payload, self.repo)
+        return parse_releases(payload, self.repo), "next" in response.links
+
+    async def fetch_stable_window(
+        self, start: datetime, end: datetime, *, max_pages: int = 5,
+    ) -> tuple[list[Article], bool]:
+        """Read bounded pages, including pages dominated by prereleases."""
+        stable: list[Article] = []
+        async with source_client(timeout=self.timeout, follow_redirects=True) as client:
+            for page in range(1, max_pages + 1):
+                try:
+                    articles, has_next = await self._page(client, 30, page)
+                except (httpx.HTTPError, ValueError):
+                    if page == 1:
+                        raise
+                    return stable, True
+                stable.extend(
+                    article for article in articles
+                    if article.published_at and start <= article.published_at < end
+                    and not article.metadata["prerelease"]
+                )
+                if not has_next or (
+                    articles and all(item.published_at and item.published_at < start for item in articles)
+                ):
+                    return stable, False
+        return stable, True

@@ -37,7 +37,7 @@
         window.__radarBootError = show;
       })();
     </script>
-    <div id="app" v-cloak data-build="2026-11-21.3">
+    <div id="app" v-cloak data-build="2026-11-22.1">
       <header class="topbar edition-header">
         <div class="brand">
           <span class="radar-mark" aria-hidden="true"></span>
@@ -60,7 +60,7 @@
             :title="'显示主题：' + themeLabel + '，点击切换 深色 → 跟随系统 → 浅色'"
             @click="cycleTheme()"
           >{{ themeIcon }} {{ themeLabel }}</button>
-          <button class="ghost" @click="loadAll()" :disabled="busy">刷新</button>
+          <button class="ghost" @click="tab === 'topics' ? loadTopic() : loadAll()" :disabled="tab === 'topics' ? topicBusy : busy">刷新</button>
         </div>
       </header>
 
@@ -93,6 +93,7 @@
 
       <nav class="tabs main-tabs" aria-label="主导航">
         <button :aria-current="tab === 'events' ? 'page' : null" :class="{ on: tab === 'events' }" @click="tab = 'events'">情报</button>
+        <button :aria-current="tab === 'topics' ? 'page' : null" :class="{ on: tab === 'topics' }" @click="tab = 'topics'">专题追踪</button>
         <button :aria-current="tab === 'brief' ? 'page' : null" :class="{ on: tab === 'brief' }" @click="tab = 'brief'">简报</button>
         <button :aria-current="statusTab ? 'page' : null" :class="{ on: statusTab }" @click="tab = 'ops'">系统状态</button>
       </nav>
@@ -265,6 +266,55 @@
           </ul>
         </section>
       </div>
+
+      <section v-if="tab === 'topics'" class="topic-workspace" aria-labelledby="topic-heading">
+        <div class="topic-heading">
+          <h2 id="topic-heading">专题追踪</h2>
+          <span class="muted" v-if="topicReport">{{ localTime(topicReport.start, true) }} 至 {{ localTime(topicReport.end, true) }}</span>
+          <span class="muted" v-else>过去 30 天</span>
+        </div>
+        <div v-if="topicOptions.length" class="topic-picker" role="group" aria-label="选择专题">
+          <button v-for="option in topicOptions" :key="option.id" :aria-pressed="option.id === topicId" :disabled="topicBusy && option.id === topicId" @click="loadTopic(option.id)">
+            {{ option.name }}
+          </button>
+        </div>
+        <p v-if="topicBusy" class="radar-empty" role="status">正在查询专题证据…</p>
+        <div v-else-if="topicError" class="banner error" role="alert">{{ topicError }} <button class="link" @click="loadTopic()">重试</button></div>
+        <template v-else-if="topicReport">
+          <div class="topic-coverage" aria-label="专题来源覆盖">
+            <span v-for="row in topicReport.coverage" :key="row.source" :class="{ 'topic-limited': ['partial', 'error'].includes(row.status) }">
+              <strong>{{ topicSources[row.source] }}</strong> {{ topicStatuses[row.status] }}<template v-if="row.count"> · {{ row.count }} 条</template>
+            </span>
+            <small class="muted">X 覆盖限于雷达已采集的订阅内容</small>
+          </div>
+          <div class="topic-columns">
+            <section v-for="section in topicSections" :key="section.key" class="panel topic-column">
+              <div class="topic-column-header">
+                <h3>{{ section.title }}</h3>
+                <small class="muted">{{ section.sort }}</small>
+              </div>
+              <p v-if="!topicReport[section.key].length" class="radar-empty">{{ section.empty }}</p>
+              <ol v-else class="topic-records">
+                <li v-for="item in topicReport[section.key]" :key="item.id">
+                  <div class="topic-meta muted">
+                    <time :datetime="item.published_at">{{ localTime(item.published_at, true) }}</time>
+                    <span :class="['chip', tierClass(item.evidence_tier)]">{{ item.kind === 'release' ? '正式发布' : tierLabel(item.evidence_tier) }}</span>
+                  </div>
+                  <h4><a v-if="safeHref(item.url)" :href="safeHref(item.url)" target="_blank" rel="noopener noreferrer">{{ item.title }}</a><span v-else>{{ item.title }}</span></h4>
+                  <p v-if="item.summary">{{ item.summary }}</p>
+                  <div class="topic-evidence muted">
+                    <span>{{ item.source }}</span>
+                    <template v-for="(thread, index) in item.threads" :key="thread">
+                      <a v-if="thread !== item.url && safeHref(thread)" :href="safeHref(thread)" target="_blank" rel="noopener noreferrer">HN 讨论{{ item.threads.length > 1 ? ' ' + (index + 1) : '' }}</a>
+                    </template>
+                    <span v-if="item.comments">{{ item.comments }} 条评论</span>
+                  </div>
+                </li>
+              </ol>
+            </section>
+          </div>
+        </template>
+      </section>
 
       <section v-if="tab === 'brief'" class="panel">
         <div class="toolbar">
