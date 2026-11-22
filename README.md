@@ -6,7 +6,7 @@ A local-first technology intelligence pipeline built with **LangGraph**, SQLite,
 
 ## What works in this starter
 
-- Five source classes with source-level failure isolation: RSS feeds, Hacker News Algolia, GitHub repository releases (REST API), Reddit subreddit listings (public JSON), and arXiv category feeds (official Atom API).
+- Six source classes with source-level failure isolation: RSS feeds, Hacker News Algolia, GitHub repository releases (REST API), Reddit subreddit listings (official app-only OAuth), Bluesky author feeds, and arXiv category feeds (official Atom API).
 - URL canonicalization, tracking-parameter removal, and per-article rejection of malformed URLs.
 - Rule-based relevance pre-filtering with word-boundary keyword matching.
 - Optional Qwen analysis through an OpenAI-compatible API; previously analyzed articles reuse stored results instead of re-calling the model (`REANALYZE_KNOWN_ARTICLES=false` by default).
@@ -98,14 +98,14 @@ Every model call is metered into `stats.llm` and persisted with the run record (
 
 ## 4. Configure sources
 
-Edit `configs/sources.yaml`. Five source classes are configured in separate blocks, each independently enable-able:
+Edit `configs/sources.yaml`. Six source classes are configured in separate blocks, each independently enable-able:
 
 | Block | Shape | Notes |
 |---|---|---|
 | `rss` | list of `id`, `name`, `url`, optional `category`, optional `fallback_urls`, optional `max_items` | any Atom/RSS feed; `max_items` keeps only the newest N entries (aggregator feeds ship years of history) |
 | `hackernews` | `enabled`, `queries`, `max_results_per_query` | Algolia search API, no key needed |
 | `github` | `enabled`, `repos` (`owner/name`), `max_releases_per_repo` | release notes + tags; set `GITHUB_TOKEN` for a 5000/hour limit |
-| `reddit` | `enabled`, `subreddits`, `sort` (hot/new/top), `limit` | public JSON API; Reddit blocks many datacenter IPs, which surfaces as a recorded isolation error |
+| `reddit` | `enabled`, `subreddits`, `sort` (hot/new/top), `limit` | official app-only OAuth via `REDDIT_CLIENT_ID` / `REDDIT_CLIENT_SECRET`; the public JSON path remains available only when both are unset |
 | `bsky` | `enabled`, `accounts` (handles), `posts_per_account`, `filter`, `min_likes` | Bluesky public AppView: no key or account, and posts carry like/repost/reply counts (the hotness signal); see the free-X section below |
 | `arxiv` | `enabled`, `categories` (`cs.AI`, `cs.CL`, ...), `max_results` | official API over HTTPS with abstracts and authors |
 
@@ -145,7 +145,7 @@ Every fetch outcome is recorded per source id (successes, failures, consecutive 
 
 ```bash
 airadar sources                     # counters + status (healthy / degraded / backoff / due)
-airadar sources --reset reddit:LocalLLaMA   # clear one source's counters so it is retried next run
+airadar sources --reset reddit_localllama   # clear one source's counters so it is retried next run
 airadar sources --reset             # clear all counters
 ```
 
@@ -189,7 +189,7 @@ owners:
 判定顺序（可复现，写在代码与测试里）：
 
 1. `configs/publishers.yaml` 的 `evidence:` 域名名单（按可注册域匹配，子域自动折叠）。
-2. 社交适配器与状态 URL 识别：`bsky:` / `reddit:` 信源、`Mastodon` 信源名、`/@user/12345` 状态 URL——不需要枚举所有 Mastodon 实例。
+2. 社交适配器与状态 URL 识别：`bsky:` / `reddit:` / `reddit_*` 信源、`Mastodon` 信源名、`/@user/12345` 状态 URL——不需要枚举所有 Mastodon 实例。
 3. 正文外链：社交帖若其实只是「某农场说……」，按外链降为 `aggregator`（`farm_link`）。
 4. 转述标记（`来源称`、`据报道`、`reportedly`…）：只加 `relayed_claim` 标记，**永不**把已收录的官方/权威域名升降级。
 
@@ -244,7 +244,7 @@ FETCH_PROXY=socks5://127.0.0.1:1080   # SOCKS5
 - **分流规则归代理客户端**。哪些域名直连、哪些走代理，由代理客户端自己的规则模式决定；radar 只负责把信源流量交给本地端口。不建议在 radar 里再做一套 per-source 代理开关，两层的开关叠起来排查更困难。
 - **SSRF 守卫仍然生效，但代理下语义不同**：字面私有 IP（含每一跳重定向后的字面 IP）照旧拒绝；启用 `FETCH_PROXY` 后**域名不再本地解析**——连接在代理出口解析拨号，本地解析既无意义还可能被 DNS 污染误杀（实测：某网络对 `reddit.com` 返回伪造 IPv6 `2001::1`，直连模式据此拦截是正确的，代理模式再据此拦截就是 bug）。因此信源列表（`configs/sources.yaml`）保持只放可信信源；守卫防的是恶意 feed 把流水线引向内网，域名侧的分流最终由代理客户端规则把关。
 - **健康/退避照常工作**：代理不通时的失败同样进入 `SOURCE_BACKOFF_*` 计数，代理恢复后用 `airadar sources --reset <id>` 立即重试。
-- **实测过的两条替代路**（2026-11，境外出口 IP）：Reddit 的 JSON API（内置 `reddit:` 信源）对这类出口普遍 403（任何 UA 都一样），但 RSS 端点 `https://www.reddit.com/r/<sub>/hot.rss` 通常 200——把社区改写成 `rss:` 条目即可（本仓库默认配置已因此关闭 `reddit:` 并用 RSS 跟踪）；Google Research 的 blogspot 旧 feed 重定向到 Feedburner，部分出口不可达，直接用官方 feed `https://research.google/blog/rss/` 更稳（旧地址保留为 fallback）。
+- **实测过的两条替代路**（2026-11，境外出口 IP）：Reddit 的免凭证 JSON 与 RSS 路径会分别遇到 403、404/429 或登录墙，默认 `reddit` 适配器因此使用官方 app-only OAuth；Google Research 的 blogspot 旧 feed 重定向到 Feedburner，部分出口不可达，直接用官方 feed `https://research.google/blog/rss/` 更稳（旧地址保留为 fallback）。
 - **是否访问境外网络、用什么工具，请按你所在地的法律法规自行判断与选择**。本项目的代码与仓库不包含任何代理工具、节点或配置。
 
 ### AIHOT 中文精选
@@ -553,7 +553,7 @@ journalctl -u airadar.service -f
 5. The database schema is intentionally small; migrations and retention policies are not included yet.
 6. The LLM fallback catches per-item errors and continues, but prompt-injection defenses and source-content trust boundaries need further hardening.
 7. The API guards every `/api/*` endpoint except `/api/v1/health` with bearer tokens and refuses cross-site writes, but it is not an account system: `API_TOKEN` is the operator secret and `configs/users.yaml` adds named tokens under it (`role: viewer` reads everything, every mutation answers 403; `role: admin` matches the operator and records the name in approval audits). There is no login, session, expiry or per-endpoint authorization beyond that, and no rate limiting — `whoami` trusts the token itself, and "who approved this" is audited at token granularity, not human granularity. An empty `API_TOKEN` with no users file means "open to whoever can reach the socket" — fine on loopback, not on a shared network. Leaking a token is full read (or read/write) access, and rotating it means editing `.env`/`users.yaml`. A malformed users file fails closed (the API answers 500 until it is fixed). Public exposure still needs TLS, a reverse proxy that forwards `Host`, and rate limiting in front of it.
-8. GitHub collection is unauthenticated by default (60 requests/hour per IP) and Reddit rejects many datacenter IP ranges, so those two classes may record isolation errors until `GITHUB_TOKEN` is set or the network changes. Collection stays correct in the meantime — the other sources still complete the run. Source health now makes this visible and stops the repeated timeouts from costing time (`airadar sources`). Measured on 2026-11-18 from this deployment, **no credential-free Reddit path works from this egress**: direct connections fail at the network layer, the proxy exit returns 404 for `hot.rss` and 429 for `new.rss`/`top.rss` (flipping between the two), `old.reddit.com/.rss` redirects to a login wall (`?reason=lor2`), and redlib mirrors are either 403/429 or serve a "Verifying your browser…" challenge with zero entries. The two `reddit_*` feeds therefore contribute nothing right now; the only free fixes are Reddit OAuth app credentials (free tier, requires signup — a new adapter) or dropping them. Their stored articles are all `social`, so nothing in the trusted tier depends on them.
+8. GitHub collection is unauthenticated by default (60 requests/hour per IP), so it may record isolation errors until `GITHUB_TOKEN` is set. Reddit's credential-free JSON, RSS, old-reddit, and public-mirror paths were measured from this deployment in 2026-11 and all returned 403, 404/429, or a login/challenge wall. Set the free `REDDIT_CLIENT_ID` and `REDDIT_CLIENT_SECRET` credentials from a Reddit "script" app to use the official app-only OAuth endpoint. Without them the adapter keeps its compatibility fallback, but this egress will continue to record the two Reddit sources as failed. Reddit items remain `social`, so nothing in the trusted tier depends on them.
 9. The dashboard inherits limitation 7: there is no login of its own, it only holds your token in `localStorage`, and its buttons call the mutating endpoints (trigger a run, approve/reject a paused run, resume a run, reset a source). A viewer token hides those buttons, but the real refusal is server-side. The same-site guard stops a stranger's web page from firing them, but anyone holding an admin token can. Bind it to localhost or a private network. The event list pages 30 events at a time (加载更多 appends the next window), and the SSE auto-refresh notices changes within `STREAM_POLL_SECONDS` (default 5s) — it is a change *signal*, not row-level push: each frame makes the dashboard re-fetch its usual JSON endpoints. Each open dashboard tab costs one long-lived connection and one cheap aggregate query per poll.
 10. The keyword filter is a measured recall-first gate: precision 0.898 / recall 1.000 at `MIN_RELEVANCE_SCORE=0.2`, and the residual noise is mostly non-LLM ML papers from arXiv. Tightening the threshold is measurably worse overall (F1 0.946 → 0.725 at 0.5), so precision is expected to come from importance ranking and the brief's Top-15 cut rather than from the filter. The evaluation labels behind those numbers were written by an agent and are marked `待人工复核` in `eval/labels.yaml`.
 11. Provenance tiering answers "where did this come from", not "is it true", and its ceiling is the **hand-maintained domain list**: on the current library only 3 articles reach `authoritative`, so `多源印证` (two independent trusted publishers) is legitimately 0 — the boost and the badge stay empty until more first-party/press feeds are added. Three operational sharp edges: changing `evidence:` only affects future runs (`airadar backfill-evidence` rewrites stored rows, including the `importance_score` column); a run that started **before** the tiering code landed will re-persist its own pre-tiering payloads when it finishes after the backfill, quietly un-stamping rows — re-run the backfill once no old-code run is in flight; and removing a feed from `configs/sources.yaml` does **not** remove what it collected, so its articles keep counting until `airadar retire` deletes them (750 rows in this project's case, mostly content-farm aggregations that dominated the `aggregator` tier). Tier labels in `eval/labels.yaml` (14 articles) are also `待人工复核`.
@@ -589,6 +589,8 @@ journalctl -u airadar.service -f
 | `CHECKPOINT_ENABLED` | `true` | Persist LangGraph checkpoints so runs are resumable |
 | `CHECKPOINT_PATH` | `data/checkpoints.db` | SQLite file for checkpoints (separate from the main database) |
 | `GITHUB_TOKEN` | empty | Optional GitHub token; raises the API rate limit from 60 to 5000 requests/hour |
+| `REDDIT_CLIENT_ID` / `REDDIT_CLIENT_SECRET` | empty | Credentials for a free Reddit "script" app; both are required to use the official app-only OAuth endpoint |
+| `REDDIT_USER_AGENT` | `linux:ai-intelligence-radar:0.1 (self-hosted digest)` | Stable Reddit API user agent; use a descriptive value that identifies this deployment |
 | `EMBEDDING_ENABLED` | `false` | Enable the semantic linking pass (requires `EMBEDDING_MODEL`) |
 | `EMBEDDING_BASE_URL` / `EMBEDDING_MODEL` | Ollama / empty | Independent OpenAI-compatible embedding endpoint |
 | `SEMANTIC_AUTO_THRESHOLD` | `0.98` | At or above this cosine similarity clusters link without asking the model; measured duplicates sit ≥0.99 while *adjacent releases* sit 0.85-0.95, so the auto band is intentionally almost never blind |

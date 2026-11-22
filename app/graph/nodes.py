@@ -146,6 +146,7 @@ def build_sources(settings: Any, config: dict[str, Any], errors: list[dict[str, 
                 for mirror in _x_feed_mirrors(str(item["url"]))
                 if urlsplit(mirror).hostname not in configured_hosts
             )
+        retry_rounds = _positive_int(item.get("retry_rounds"), 2 if is_x_source else 1) or 1
         sources.append(
             RSSSource(
                 source_id=item["id"],
@@ -158,7 +159,7 @@ def build_sources(settings: Any, config: dict[str, Any], errors: list[dict[str, 
                 ssrf_guard=settings.ssrf_guard,
                 fallback_urls=candidate_fallbacks or None,
                 max_items=_positive_int(item.get("max_items")),
-                retry_rounds=2 if is_x_source else 1,
+                retry_rounds=retry_rounds,
             )
         )
     hn_config = config.get("hackernews", {})
@@ -200,6 +201,10 @@ def build_sources(settings: Any, config: dict[str, Any], errors: list[dict[str, 
                         sort=sort,
                         limit=limit,
                         timeout=settings.request_timeout,
+                        client_id=settings.reddit_client_id,
+                        client_secret=settings.reddit_client_secret,
+                        user_agent=settings.reddit_user_agent,
+                        source_id=f"reddit_{str(subreddit).lower()}",
                     )
                 )
             except ValueError as exc:

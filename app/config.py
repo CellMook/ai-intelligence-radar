@@ -73,6 +73,12 @@ class Settings(BaseSettings):
     source_backoff_seconds: int = 3600
 
     github_token: str = ""
+    # Reddit app-only OAuth. Create a "script" app at
+    # https://www.reddit.com/prefs/apps and set both values. With them empty,
+    # the legacy public JSON endpoint remains available as a compatibility path.
+    reddit_client_id: str = ""
+    reddit_client_secret: str = ""
+    reddit_user_agent: str = "linux:ai-intelligence-radar:0.1 (self-hosted digest)"
 
     # Semantic event linking (embedding model is usually served separately from the chat model).
     embedding_enabled: bool = False

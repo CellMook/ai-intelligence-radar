@@ -109,6 +109,12 @@ def test_x_sources_get_all_transport_mirrors_and_a_retry_round():
                 "name": "Regular",
                 "url": "https://example.com/feed.xml",
             },
+            {
+                "id": "retrying_feed",
+                "name": "Retrying",
+                "url": "https://retry.example.com/feed.xml",
+                "retry_rounds": 2,
+            },
         ]
     }
 
@@ -122,6 +128,7 @@ def test_x_sources_get_all_transport_mirrors_and_a_retry_round():
     ]
     assert sources["regular_feed"].retry_rounds == 1
     assert sources["regular_feed"].fallback_urls == []
+    assert sources["retrying_feed"].retry_rounds == 2
 
 
 async def test_http_200_html_uses_fallback_but_valid_empty_feed_counts_as_success(monkeypatch):

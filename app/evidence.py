@@ -265,7 +265,7 @@ def outbound_domains(content: str) -> list[str]:
 def _is_social_article(article: Article, domain: str) -> bool:
     """Microblog/forum adapters and Mastodon status URLs, without listing instances."""
     source_id = str(article.source_id or "")
-    if source_id.startswith(("bsky:", "reddit:")):
+    if source_id.startswith(("bsky:", "reddit:", "reddit_")):
         return True
     if str(article.source_name or "").lower().startswith("mastodon"):
         return True

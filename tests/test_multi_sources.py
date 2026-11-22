@@ -277,6 +277,6 @@ async def test_five_source_types_pipeline_offline(tmp_path, monkeypatch):
         "feed-a",
         "hackernews:agent",
         "github:langchain-ai/langgraph",
-        "reddit:LocalLLaMA",
+        "reddit_localllama",
         "arxiv:cs.AI",
     }

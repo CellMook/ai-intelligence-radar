@@ -124,6 +124,12 @@ def test_social_adapters_and_mastodon_urls_are_social(tmp_path):
         ).tier
         == "social"
     )
+    assert (
+        classify_article(
+            _article("b2", "https://old.reddit.com/r/LocalLLaMA/x", source_id="reddit_localllama"), policy
+        ).tier
+        == "social"
+    )
     # Arbitrary Mastodon instances: recognised by the status URL, no instance list needed.
     verdict = classify_article(_article("c", "https://mastodon.sayzard.org/@sayzard/117630469893038392"), policy)
     assert verdict.tier == "social"

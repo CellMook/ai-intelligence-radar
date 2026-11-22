@@ -15,27 +15,9 @@ rss:
     fallback_urls:
       - https://blog.research.google/feeds/posts/default?alt=rss
     category: research
-  # Reddit：早先实测是「JSON API 403、RSS 200」，所以这两个社区走 RSS（下面的 reddit: 源关闭）。
-  # 2026-11-18 复测：直连在网络层就失败；代理出口对 hot.rss 返回 404、对 new.rss / top.rss
-  # 返回 429（同一 URL 在 404 与 429 之间跳），old.reddit 的 .rss 302 到登录墙
-  # （?reason=lor2），redlib 系镜像 403/429 或只回「Verifying your browser…」验证页（0 条）。
-  # 结论：本出口目前没有免凭证可用的 reddit 通道。这里仍改成规范路径、把旧写法留作备用，
-  # 这样配额或政策一恢复就能自己活过来；但今天要如实承认它们一条都取不到。它们的文章全是
-  # `social`，永不计入可信印证，可信层不依赖它们；长期失败就删信源并 `airadar retire`。
-  - id: reddit_localllama
-    name: Reddit r/LocalLLaMA
-    url: https://www.reddit.com/r/LocalLLaMA/.rss
-    fallback_urls:
-      - https://www.reddit.com/r/LocalLLaMA/hot.rss?limit=15
-    max_items: 15
-    category: models_and_tools
-  - id: reddit_langchain
-    name: Reddit r/LangChain
-    url: https://www.reddit.com/r/LangChain/.rss
-    fallback_urls:
-      - https://www.reddit.com/r/LangChain/hot.rss?limit=15
-    max_items: 15
-    category: general
+  # Reddit is configured below as a dedicated source. It uses official app-only
+  # OAuth when REDDIT_CLIENT_ID and REDDIT_CLIENT_SECRET are set, and retains the
+  # public JSON endpoint only as a compatibility fallback for local installs.
   # X 原帖试点。FxTwitter 提供公开 RSS，原始 x.com 链接仍按社交线索分级。
   # 官方发布渠道继续独立采集。第三方订阅暂时不可用时走正常退避。
   - id: x_openai
@@ -455,6 +437,9 @@ rss:
   - id: tldr_ai
     name: TLDR AI 日报
     url: https://tldr.tech/api/rss/ai
+    fallback_urls:
+      - https://tldrnewsletter.com/api/rss/ai
+    retry_rounds: 2
     max_items: 15
     category: general
   - id: bensbites
@@ -481,12 +466,11 @@ github:
     - huggingface/transformers
   max_releases_per_repo: 3
 
-# Public subreddit listings. Reddit blocks some datacenter IPs; the run then just
-# records an isolation error instead of failing.
-# This host's proxy exit gets 403 on Reddit's JSON API, so the communities moved
-# to the RSS endpoints above; flip back to true if the exit IP is unblocked.
+# Public subreddit listings through Reddit's official app-only OAuth flow. Set
+# REDDIT_CLIENT_ID and REDDIT_CLIENT_SECRET in .env. The public JSON endpoint is
+# retained only as a compatibility path when both values are empty.
 reddit:
-  enabled: false
+  enabled: true
   subreddits:
     - LocalLLaMA
     - LangChain
