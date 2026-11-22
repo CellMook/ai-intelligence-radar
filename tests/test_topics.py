@@ -1,10 +1,12 @@
 from datetime import UTC, datetime, timedelta
 
 import httpx
+import pytest
 from fastapi.testclient import TestClient
 
 from app.config import get_settings
 from app.main import app
+from app.sources.github import GitHubSource
 from app.storage.database import Database
 from app.topics import research_topic
 
@@ -32,8 +34,10 @@ def test_custom_topic_lifecycle_uses_saved_sources_and_preserves_presets(monkeyp
 
     def upstream(request):
         if request.url.host == "api.github.com":
-            assert "authorization" not in request.headers
+            assert request.headers["authorization"] == "Bearer preset-only-token"
             repo = request.url.path.removeprefix("/repos/").removesuffix("/releases")
+            if not request.url.path.endswith("/releases"):
+                return httpx.Response(200, json={"id": 45, "private": False, "visibility": "public"})
             upstream_calls.append(repo)
             return httpx.Response(200, json=[
                 {"id": 45, "tag_name": "v2.4", "published_at": published},
@@ -85,6 +89,33 @@ def test_custom_topic_lifecycle_uses_saved_sources_and_preserves_presets(monkeyp
         assert api.get(topic, headers=operator).status_code == 404
         assert api.put(topic, json=edited, headers=operator).status_code == 404
         assert len(api.get(collection, headers=operator).json()["items"]) == 3
+
+
+@pytest.mark.parametrize("public_at_start", [False, True])
+async def test_authenticated_custom_repo_requires_public_visibility_throughout(monkeypatch, public_at_start):
+    release_calls = []
+    now = datetime(2026, 11, 22, tzinfo=UTC)
+
+    def serve(request):
+        assert request.headers["authorization"] == "Bearer operator-token"
+        if request.url.path.endswith("/releases"):
+            release_calls.append(True)
+            return httpx.Response(200, json=[
+                {"id": 1, "tag_name": "v1.0", "published_at": "2026-11-21T00:00:00Z"},
+            ])
+        public = public_at_start and not release_calls
+        return httpx.Response(200, json={
+            "id": 5, "private": not public, "visibility": "public" if public else "private",
+        })
+
+    def client(**kwargs):
+        return httpx.AsyncClient(transport=httpx.MockTransport(serve), **kwargs)
+
+    monkeypatch.setattr("app.sources.github.source_client", client)
+    source = GitHubSource("owner/repo", token="operator-token")
+    with pytest.raises(PermissionError, match="public GitHub repository"):
+        await source.fetch_stable_window(now - timedelta(days=30), now, public_only=True)
+    assert bool(release_calls) == public_at_start
 
 
 async def test_topic_uses_publication_dates_and_merges_duplicate_evidence(monkeypatch):

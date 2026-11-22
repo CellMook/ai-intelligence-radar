@@ -80,14 +80,11 @@ class GitHubSource(BaseSource):
     async def _page(
         self, client: httpx.AsyncClient, size: int, page: int | None = None,
     ) -> tuple[list[Article], bool]:
-        headers = {"Accept": "application/vnd.github+json", "User-Agent": "AI-Intelligence-Radar/0.1"}
-        if self.token:
-            headers["Authorization"] = f"Bearer {self.token}"
         params = {"per_page": size}
         if page is not None:
             params["page"] = page
         response = await client.get(
-            f"https://api.github.com/repos/{self.repo}/releases", headers=headers, params=params,
+            f"https://api.github.com/repos/{self.repo}/releases", headers=self._headers(), params=params,
         )
         response.raise_for_status()
         payload = response.json()
@@ -95,19 +92,39 @@ class GitHubSource(BaseSource):
             raise ValueError(f"unexpected GitHub releases payload for {self.repo}")  # noqa: TRY004 - surfaced as source isolation error
         return parse_releases(payload, self.repo), "next" in response.links
 
+    def _headers(self) -> dict[str, str]:
+        headers = {"Accept": "application/vnd.github+json", "User-Agent": "AI-Intelligence-Radar/0.1"}
+        if self.token:
+            headers["Authorization"] = f"Bearer {self.token}"
+        return headers
+
+    async def _public_repo_id(self, client: httpx.AsyncClient) -> int:
+        response = await client.get(f"https://api.github.com/repos/{self.repo}", headers=self._headers())
+        response.raise_for_status()
+        data = response.json()
+        if (
+            not isinstance(data, dict) or data.get("private") is not False
+            or data.get("visibility") != "public" or not isinstance(data.get("id"), int)
+        ):
+            raise PermissionError("Custom topics require a public GitHub repository")
+        return data["id"]
+
     async def fetch_stable_window(
-        self, start: datetime, end: datetime, *, max_pages: int = 5,
+        self, start: datetime, end: datetime, *, max_pages: int = 5, public_only: bool = False,
     ) -> tuple[list[Article], bool]:
         """Read bounded pages, including pages dominated by prereleases."""
         stable: list[Article] = []
+        partial = True
+        verify_public = public_only and bool(self.token)
         async with source_client(timeout=self.timeout, follow_redirects=True) as client:
+            repo_id = await self._public_repo_id(client) if verify_public else None
             for page in range(1, max_pages + 1):
                 try:
                     articles, has_next = await self._page(client, 30, page)
                 except (httpx.HTTPError, ValueError):
                     if page == 1:
                         raise
-                    return stable, True
+                    break
                 stable.extend(
                     article for article in articles
                     if article.published_at and start <= article.published_at < end
@@ -116,5 +133,10 @@ class GitHubSource(BaseSource):
                 if not has_next or (
                     articles and all(item.published_at and item.published_at < start for item in articles)
                 ):
-                    return stable, False
-        return stable, True
+                    partial = False
+                    break
+            # Authenticated reads can access private repositories. Keep the fetched
+            # rows only if the same repository still reports public visibility.
+            if verify_public and await self._public_repo_id(client) != repo_id:
+                raise PermissionError("GitHub repository identity changed during the query")
+        return stable, partial

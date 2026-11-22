@@ -222,12 +222,11 @@ async def research_topic(
     end = now or datetime.now(UTC)
     start = end - timedelta(days=WINDOW_DAYS)
     settings = get_settings()
-    # Presets may use the operator's token. User-selected repositories use the public API.
-    github = GitHubSource(topic.repo, timeout=8, token=settings.github_token if not topic.revision else "")
+    github = GitHubSource(topic.repo, timeout=8, token=settings.github_token)
     hn = [HackerNewsSource(query, max_results=HN_LIMIT, timeout=8) for query in topic.queries]
     results = await asyncio.gather(
         asyncio.to_thread(_load_local, database, topic, start, end),
-        github.fetch_stable_window(start, end),
+        github.fetch_stable_window(start, end, public_only=bool(topic.revision)),
         *(source.fetch(window=(start, end)) for source in hn),
         return_exceptions=True,
     )
