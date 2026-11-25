@@ -103,7 +103,7 @@ Edit `configs/sources.yaml`. Six source classes are configured in separate block
 | Block | Shape | Notes |
 |---|---|---|
 | `rss` | list of `id`, `name`, `url`, optional `category`, optional `fallback_urls`, optional `max_items` | any Atom/RSS feed; `max_items` keeps only the newest N entries (aggregator feeds ship years of history) |
-| `hackernews` | `enabled`, `queries`, `max_results_per_query` | Algolia search API, no key needed |
+| `hackernews` | `enabled`, `queries`, `hot_queries`, `hot_min_points`, `max_results_per_query` | Algolia search API. Hot queries cover the past 72 hours and rank by popularity |
 | `github` | `enabled`, `repos` (`owner/name`), `max_releases_per_repo` | release notes + tags; set `GITHUB_TOKEN` for a 5000/hour limit |
 | `reddit` | `enabled`, `subreddits`, `sort` (hot/new/top), `limit` | official app-only OAuth via `REDDIT_CLIENT_ID` / `REDDIT_CLIENT_SECRET`; the public JSON path remains available only when both are unset |
 | `bsky` | `enabled`, `accounts` (handles), `posts_per_account`, `filter`, `min_likes` | Bluesky public AppView: no key or account, and posts carry like/repost/reply counts (the hotness signal); see the free-X section below |
@@ -112,6 +112,15 @@ Edit `configs/sources.yaml`. Six source classes are configured in separate block
 A failed source is recorded in the run's `errors` and does not stop other sources, and an invalid entry (malformed repo name, bad arXiv category) is recorded as a `config` error instead of aborting collection.
 
 RSS is the hardened adapter: redirects are followed manually (httpx's automatic redirects would fetch the target before it can be checked), every hop goes through the SSRF guard, the chain is capped at `RSS_MAX_REDIRECTS`, and requests to one host are spaced by `RSS_HOST_MIN_INTERVAL` seconds. The limiter is shared across all RSS feeds in the process, so two feeds on the same host cannot fire simultaneously.
+
+### Executive announcements and popular HN stories
+
+RSS entries with `executive_announcements: true`, such as NVIDIA Newsroom, get
+priority for executive appointments, reinstatements, and departures when the
+article is first-party and shares the configured feed's publisher domain.
+Recent HN results returned by `hot_queries` with at least `hot_min_points`
+points can also receive priority when they match a tracked subject. Provenance
+still comes from the original source.
 
 ### Feed fallback URLs
 

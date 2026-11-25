@@ -3,6 +3,12 @@
 # Every `x_` source also receives TwitPr/FixupX transport mirrors automatically
 # and gets one second candidate pass because public X mirrors intermittently 404.
 rss:
+  - id: nvidia_newsroom
+    name: NVIDIA 官方公告
+    url: https://nvidianews.nvidia.com/cats/press_release.xml
+    max_items: 20
+    category: business
+    executive_announcements: true
   - id: huggingface_blog
     name: Hugging Face Blog
     url: https://huggingface.co/blog/feed.xml
@@ -454,6 +460,14 @@ rss:
 
 hackernews:
   enabled: true
+  # Search the past 72 hours by popularity for these topics.
+  hot_queries:
+    - AI
+    - Nvidia
+    - OpenAI
+    - Anthropic
+    - DeepMind
+  hot_min_points: 200
   queries:
     - AI agent
     - LLM

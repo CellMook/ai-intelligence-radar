@@ -44,6 +44,19 @@ from app.storage.database import Database
 TRACKING_PARAMS = {"fbclid", "gclid", "ref", "source"}
 TRACKING_PREFIXES = ("utm_",)
 WORD_RE = re.compile(r"[a-z0-9+#.-]+", re.IGNORECASE)
+EXECUTIVE_ROLE = re.compile(
+    r"\b(?:CEO|CTO|CFO|COO|CPO|president|chief (?:executive|technology|financial|operating|product) officer"
+    r"|board (?:director|chair(?:person|man|woman)?))\b|首席(?:执行|技术|财务|运营|产品)官|总裁|董事(?:长|会主席)",
+    re.IGNORECASE,
+)
+EXECUTIVE_CHANGE = re.compile(
+    r"\b(?:reinstat\w*|reappoint\w*|appoint\w*|elect(?:s|ed)?|resign\w*|"
+    r"steps? down|stepping down|retires?|return\w* as|transition|succession|"
+    r"new (?:CEO|CTO|CFO|COO|CPO|president)|(?:named?|names) .{1,70} as)\b"
+    r"|任命|复任|复职|重返|辞职|卸任|离任|接任|继任|就任|出任",
+    re.IGNORECASE,
+)
+NEWS_PRIORITY = {"official_executive_change": 0.95, "high_engagement_hn": 0.80}
 
 
 def normalize_url(url: str) -> str:
@@ -164,6 +177,16 @@ def build_sources(settings: Any, config: dict[str, Any], errors: list[dict[str, 
         )
     hn_config = config.get("hackernews", {})
     if isinstance(hn_config, dict) and hn_config.get("enabled", False):
+        # Keep the popularity result when it duplicates an ordinary HN query.
+        for query in hn_config.get("hot_queries", []) or []:
+            sources.append(
+                HackerNewsSource(
+                    query=str(query),
+                    max_results=int(hn_config.get("max_results_per_query", 20)),
+                    timeout=settings.request_timeout,
+                    min_points=_positive_int(hn_config.get("hot_min_points"), 200),
+                )
+            )
         for query in hn_config.get("queries", []) or []:
             sources.append(
                 HackerNewsSource(
@@ -444,13 +467,43 @@ def filter_node(state: RadarState) -> dict[str, Any]:
     exclude = [str(x) for x in filters.get("exclude_keywords", [])]
     include_patterns = _compile_keywords(include)
     exclude_patterns = _compile_keywords(exclude)
+    executive_feeds = {
+        item["id"]: registrable_domain_from_url(str(item.get("url") or ""))
+        for item in config.get("rss", []) or []
+        if isinstance(item, dict) and item.get("id") and item.get("executive_announcements") is True
+    }
+    policy = load_evidence_policy() if executive_feeds else None
+    hn = config.get("hackernews") or {}
+    if not isinstance(hn, dict):
+        hn = {}
+    hot_queries = _compile_keywords(hn.get("hot_queries", []) or [])
+    hot_min_points = _positive_int(hn.get("hot_min_points"), 200) or 200
     kept: list[dict[str, Any]] = []
     for raw in state.get("articles", []):
         article = Article.model_validate(raw)
         score, reasons = rule_relevance(article, include, exclude, include_patterns, exclude_patterns)
+        priority = None
+        if not any(reason.startswith("excluded_keyword:") for reason in reasons):
+            feed_domain = executive_feeds.get(article.source_id)
+            points = article.metadata.get("points")
+            if (
+                policy and feed_domain and feed_domain == registrable_domain_from_url(article.url)
+                and EXECUTIVE_ROLE.search(article.title) and EXECUTIVE_CHANGE.search(article.title)
+                and classify_article(article, policy).tier == "primary"
+            ):
+                priority = "official_executive_change"
+            elif (
+                article.source_id.startswith("hackernews:hot:")
+                and type(points) is int and points >= hot_min_points
+                and (score >= settings.min_relevance_score or any(p.search(article.title.lower()) for p in hot_queries))
+            ):
+                priority = "high_engagement_hn"
+            if priority:
+                score = max(score, NEWS_PRIORITY[priority])
+                reasons.append(priority)
         article.relevance_score = score
         article.reasons = reasons
-        if score >= settings.min_relevance_score:
+        if priority or score >= settings.min_relevance_score:
             kept.append(article.model_dump(mode="json"))
     stats = dict(state.get("stats", {}))
     stats["filtered_articles"] = len(kept)
@@ -657,6 +710,16 @@ async def analyze_node(state: RadarState) -> dict[str, Any]:
     errors = list(state.get("errors", []))
     stats = dict(state.get("stats", {}))
     evidence_policy = load_evidence_policy()
+    priorities = {
+        article.id: max((NEWS_PRIORITY.get(reason, 0.0) for reason in article.reasons), default=0.0)
+        for article in articles
+    }
+
+    def finish(article: Article) -> Article:
+        floor = priorities[article.id]
+        article.relevance_score = max(article.relevance_score, floor)
+        article.importance_score = max(article.importance_score, floor)
+        return _apply_evidence(article, evidence_policy)
 
     known: dict[str, dict[str, Any]] = {}
     if not settings.reanalyze_known_articles and articles:
@@ -686,7 +749,7 @@ async def analyze_node(state: RadarState) -> dict[str, Any]:
             article.importance_score = min(1.0, article.relevance_score * 0.75 + 0.15)
             article.summary = article.content[:360].strip() or article.title
             article.reasons = article.reasons + ["rule_based_fallback"]
-        final = [_apply_evidence(article, evidence_policy) for article in reused + pending]
+        final = [finish(article) for article in reused + pending]
         stats.update(_evidence_stats(final))
         return {"articles": [a.model_dump(mode="json") for a in final], "errors": errors, "stats": stats}
 
@@ -742,7 +805,7 @@ summary（不超过120字的中文摘要）、category（research/model_release/
 
     analyzed = await asyncio.gather(*(analyze_one(article) for article in pending))
     stats["llm"] = llm_metrics
-    final = [_apply_evidence(article, evidence_policy) for article in reused + list(analyzed)]
+    final = [finish(article) for article in reused + list(analyzed)]
     stats.update(_evidence_stats(final))
     return {"articles": [a.model_dump(mode="json") for a in final], "errors": errors, "stats": stats}
 
