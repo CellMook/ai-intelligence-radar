@@ -211,6 +211,14 @@ const app = createApp({
     }
 
     const events = ref([]);
+    const breakouts = ref({ items: [] });
+    const breakoutReasons = {
+      official_executive_change: "核心高管变动",
+      high_impact: "高影响变动",
+      high_engagement_hn: "社区热议",
+    };
+    const breakoutStatuses = { official: "官方确认", reported: "权威媒体报道", unverified: "待核实" };
+    const breakoutSourceLabels = { official: "官方原文", reporting: "独立报道", community: "社区讨论" };
     const aihot = ref(null);
     const aihotId = ref("");
     const headlineUrls = ref({});
@@ -426,7 +434,7 @@ const app = createApp({
       try {
         const keepWindow = Math.min(EVENT_WINDOW_MAX, Math.max(EVENT_PAGE, events.value.length));
         const epoch = ++eventEpoch;
-        const [eventPage, runPage, unfinishedPage, sourcePage, briefIndex, healthPage, selection] = await Promise.all([
+        const [eventPage, runPage, unfinishedPage, sourcePage, briefIndex, healthPage, selection, breakoutsPage] = await Promise.all([
           // Reload keeps the expanded window (加载更多), so an SSE refresh does not
           // collapse the timeline the operator was already reading.
           getJson(eventQuery(keepWindow)),
@@ -438,6 +446,7 @@ const app = createApp({
           // server owns the threshold, the dashboard only renders the answer.
           getJson(`${api}/health`),
           getJson(api + "/aihot/selected").catch(() => ({ enabled: true, items: [], error: "精选加载失败" })),
+          getJson(api + "/breakouts").catch(() => ({ items: [] })),
         ]);
         if (epoch === eventEpoch) {
           filtering.value = false;
@@ -446,6 +455,7 @@ const app = createApp({
           if (previousId && previousId === selectedId.value && tab.value === "events") loadEventDetail(previousId);
         }
         aihot.value = selection;
+        breakouts.value = breakoutsPage;
         if (!selection.enabled && isSelection.value) switchReader("trusted");
         runs.value = runPage.items || [];
         unfinished.value = Array.isArray(unfinishedPage) ? unfinishedPage : unfinishedPage.items || [];
@@ -843,6 +853,7 @@ const app = createApp({
       topicSelection, topicEditor, topicSaving, topicSaveError, editTopic, saveTopic, removeTopic,
       events, eventsTotal, topics, loadingMore, live, loadMoreEvents, loadEvents, clearFilters, filtering, eventListError,
       aihot, aihotId, isSelection, reader, readerTitle, selectionItems, selectedItems, pickedAi, switchReader, headline, headlineMatch,
+      breakouts, breakoutReasons, breakoutStatuses, breakoutSourceLabels,
       eventWindowMax: EVENT_WINDOW_MAX,
       runs, unfinished, sourceHealth, healthSummary, freshness, partialCoverage, coverageLabel, briefs, brief,
       evaluation, evaluationError,

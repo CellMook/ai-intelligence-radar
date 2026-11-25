@@ -117,6 +117,42 @@
         <button :class="{ on: tab === 'eval' }" @click="tab = 'eval'">评测</button>
       </nav>
 
+      <section v-if="tab === 'events' && reader === 'trusted' && !mobileDetail && breakouts.items.length"
+               class="breakouts" aria-labelledby="breakouts-heading">
+        <header class="breakouts-head">
+          <h2 id="breakouts-heading">爆点</h2>
+          <span v-if="breakouts.updated_at">近 72 小时 · 更新于
+            <time :datetime="breakouts.updated_at">{{ localTime(breakouts.updated_at, true) }}</time>
+          </span>
+        </header>
+        <div class="breakout-grid">
+          <article v-for="item in breakouts.items" :key="item.id" class="breakout-card">
+            <div class="breakout-signal">
+              <span class="breakout-status" :class="item.status">{{ breakoutStatuses[item.status] }}</span>
+              <span>{{ breakoutReasons[item.reason] }}</span>
+              <span v-if="item.points">HN {{ item.points }} 分</span>
+              <time :datetime="item.published_at">{{ localTime(item.published_at, true) }}</time>
+            </div>
+            <h3>{{ item.title }}</h3>
+            <p v-if="item.summary">{{ item.summary }}</p>
+            <dl class="breakout-sources">
+              <template v-for="(label, kind) in breakoutSourceLabels" :key="kind">
+                <div v-if="item.sources[kind]?.length">
+                  <dt>{{ label }}</dt>
+                  <dd>
+                    <a v-for="link in item.sources[kind]" :key="link.url" :href="link.url"
+                       :title="link.title" target="_blank" rel="noopener noreferrer">
+                      {{ link.name }}<small v-if="link.comments"> {{ link.comments }} 条评论</small>
+                    </a>
+                  </dd>
+                </div>
+              </template>
+            </dl>
+            <small v-if="item.follow_up === 'failed'" class="breakout-followup">本轮定向补采未成功</small>
+          </article>
+        </div>
+      </section>
+
       <div v-if="tab === 'events'" class="radar-grid" :class="{ 'mobile-detail': mobileDetail }">
         <aside class="edition-rail" aria-label="情报栏目">
           <div class="rail-label">栏目</div>

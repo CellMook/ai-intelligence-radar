@@ -8,6 +8,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
+from app.breakouts import current_breakouts
 from app.config import get_settings
 from app.freshness import data_freshness
 from app.graph.nodes import normalize_url
@@ -148,6 +149,11 @@ def event_detail(event_id: str):
     member_ids = list(dict.fromkeys(event.get("article_ids") or []))
     articles = database.get_article_payloads(member_ids)
     return {"event": event, "articles": [articles[article_id] for article_id in member_ids if article_id in articles]}
+
+
+@router.get("/breakouts")
+def breakouts():
+    return current_breakouts(_db())
 
 
 @router.get("/aihot/selected")

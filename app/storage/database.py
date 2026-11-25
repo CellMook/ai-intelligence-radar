@@ -203,7 +203,30 @@ class Database:
                     items TEXT NOT NULL DEFAULT '[]',
                     error TEXT
                 );
+                CREATE TABLE IF NOT EXISTS breakout_snapshot (
+                    id INTEGER PRIMARY KEY CHECK (id = 1),
+                    run_started_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    items TEXT NOT NULL
+                );
                 """
+            )
+
+    def get_breakouts(self) -> dict[str, Any]:
+        with self.connection() as conn:
+            row = conn.execute("SELECT updated_at, items FROM breakout_snapshot WHERE id = 1").fetchone()
+        return {"updated_at": row["updated_at"], "items": json.loads(row["items"])} if row else {
+            "updated_at": None, "items": [],
+        }
+
+    def save_breakouts(self, started_at: str, updated_at: str, items: list[dict[str, Any]]) -> None:
+        with self.connection() as conn:
+            conn.execute(
+                """INSERT INTO breakout_snapshot (id, run_started_at, updated_at, items) VALUES (1, ?, ?, ?)
+                   ON CONFLICT(id) DO UPDATE SET run_started_at=excluded.run_started_at,
+                     updated_at=excluded.updated_at, items=excluded.items
+                   WHERE excluded.run_started_at >= breakout_snapshot.run_started_at""",
+                (started_at, updated_at, json.dumps(items, ensure_ascii=False)),
             )
 
     def get_aihot_snapshot(self) -> dict[str, Any] | None:
@@ -1168,6 +1191,7 @@ class Database:
                        (SELECT MAX(COALESCE(finished_at, started_at, '')) FROM runs) AS last_run_at,
                        (SELECT COUNT(*) FROM briefs)                          AS briefs,
                        (SELECT saved_at FROM aihot_snapshot WHERE id = 1)      AS aihot_saved_at,
+                       (SELECT updated_at FROM breakout_snapshot WHERE id = 1) AS breakouts_updated_at,
                        (SELECT COUNT(*) FROM custom_topics)                   AS custom_topics,
                        (SELECT MAX(attempted_at) FROM custom_topic_reports)   AS last_topic_attempt_at
                    """

@@ -233,6 +233,24 @@ table.grid td.err { color: var(--muted); font-size: 12px; max-width: 240px; over
 .radar-coverage.fresh strong.partial { color: var(--caution); }
 .radar-coverage button { margin-left: auto; color: var(--radar-accent); }
 
+.breakouts { margin: 20px 0 24px; }
+.breakouts-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 16px; margin-bottom: 10px; }
+.breakouts-head h2 { margin: 0; color: var(--text); font-size: 20px; }
+.breakouts-head > span, .breakout-followup { color: var(--muted); font-size: 12px; }
+.breakout-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 12px; }
+.breakout-card { min-width: 0; padding: 15px 16px; border: 1px solid var(--line); border-inline-start: 3px solid var(--radar-accent); border-radius: var(--radius); background: var(--panel); overflow-wrap: anywhere; }
+.breakout-card h3 { color: var(--text); font-size: 17px; line-height: 1.4; margin: 8px 0; }
+.breakout-card p { color: var(--body); font-size: 13px; line-height: 1.55; margin: 0 0 10px; }
+.breakout-signal { display: flex; align-items: baseline; flex-wrap: wrap; gap: 5px 10px; color: var(--muted); font-size: 12px; }
+.breakout-status { font-weight: 650; color: var(--signal); }
+.breakout-status.unverified { color: var(--caution); }
+.breakout-sources { display: grid; gap: 5px; margin: 12px 0 0; font-size: 12px; }
+.breakout-sources > div { display: grid; grid-template-columns: 5em minmax(0, 1fr); gap: 6px; }
+.breakout-sources dt, .breakout-sources small { color: var(--muted); }
+.breakout-sources dd { display: flex; flex-wrap: wrap; gap: 5px 12px; margin: 0; }
+.breakout-sources a:focus-visible { outline: 2px solid var(--signal); outline-offset: 3px; }
+.breakout-followup { display: block; margin-top: 8px; }
+
 .radar-grid { display: grid; grid-template-columns: minmax(138px, .30fr) minmax(0, 1.28fr) minmax(280px, .86fr); align-items: start; gap: clamp(14px, 1.6vw, 26px); }
 .edition-rail { padding-top: 10px; min-width: 0; }
 .rail-label { color: var(--muted); font-size: 12px; font-weight: 650; margin: 4px 0 7px 9px; }

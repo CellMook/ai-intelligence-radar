@@ -8,13 +8,14 @@ from datetime import UTC, datetime
 from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any
-from urllib.parse import parse_qsl, urlencode, urlparse, urlsplit, urlunparse, urlunsplit
+from urllib.parse import urlsplit, urlunsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import yaml
 from langgraph.graph import END
 from langgraph.types import interrupt
 
+from app.breakouts import refresh_breakouts
 from app.config import get_settings
 from app.domains import registrable_domain, registrable_domain_from_url
 from app.embeddings import EmbeddingClient, centroid, cosine_similarity, embedding_text
@@ -40,9 +41,8 @@ from app.sources.health import backoff_seconds_left, collection_coverage
 from app.sources.reddit import RedditSource
 from app.sources.rss import RSSSource
 from app.storage.database import Database
+from app.urls import normalize_url
 
-TRACKING_PARAMS = {"fbclid", "gclid", "ref", "source"}
-TRACKING_PREFIXES = ("utm_",)
 WORD_RE = re.compile(r"[a-z0-9+#.-]+", re.IGNORECASE)
 EXECUTIVE_ROLE = re.compile(
     r"\b(?:CEO|CTO|CFO|COO|CPO|president|chief (?:executive|technology|financial|operating|product) officer"
@@ -57,25 +57,6 @@ EXECUTIVE_CHANGE = re.compile(
     re.IGNORECASE,
 )
 NEWS_PRIORITY = {"official_executive_change": 0.95, "high_engagement_hn": 0.80}
-
-
-def normalize_url(url: str) -> str:
-    parsed = urlparse(url.strip())
-    scheme = parsed.scheme.lower()
-    if scheme not in {"http", "https"}:
-        raise ValueError(f"unsupported URL scheme: {url!r}")
-    host = (parsed.hostname or "").lower().removeprefix("www.")
-    if not host:
-        raise ValueError(f"URL without host: {url!r}")
-    port = parsed.port
-    netloc = host if not port or (scheme == "https" and port == 443) or (scheme == "http" and port == 80) else f"{host}:{port}"
-    path = parsed.path.rstrip("/") or "/"
-    query = [
-        (key, value)
-        for key, value in parse_qsl(parsed.query, keep_blank_values=True)
-        if key.lower() not in TRACKING_PARAMS and not key.lower().startswith(TRACKING_PREFIXES)
-    ]
-    return urlunparse((scheme, netloc, path, "", urlencode(sorted(query)), ""))
 
 
 def load_source_config(path: Path) -> dict[str, Any]:
@@ -1522,19 +1503,30 @@ async def persist_node(state: RadarState) -> dict[str, Any]:
     settings = get_settings()
     database = Database(settings.database_url)
     await asyncio.to_thread(database.initialize)
+    run_id = state.get("run_id", "unknown")
+    started_at = state.get("started_at", datetime.now(UTC).isoformat())
+    stats = dict(state.get("stats", {}))
+    errors = list(state.get("errors", []))
     await asyncio.to_thread(
         database.save_results,
         state.get("articles", []),
         state.get("events", []),
-        state.get("run_id", "unknown"),
-        state.get("started_at", datetime.now(UTC).isoformat()),
-        state.get("stats", {}),
-        state.get("errors", []),
+        run_id,
+        started_at,
+        stats,
+        errors,
     )
-    absorbed = [str(event_id) for event_id in state.get("stats", {}).get("absorbed_event_ids", [])]
+    absorbed = [str(event_id) for event_id in stats.get("absorbed_event_ids", [])]
     if absorbed:
         await asyncio.to_thread(database.delete_events, absorbed)
-    return {"stats": dict(state.get("stats", {}))}
+    coverage = collection_coverage(stats.get("source_results"))
+    if coverage is None or coverage["succeeded"] > 0:
+        try:
+            stats["breakouts"] = await refresh_breakouts(database, started_at)
+        except Exception as exc:  # noqa: BLE001 - an optional follow-up must not fail persisted collection
+            errors.append({"source": "breakouts", "error": type(exc).__name__})
+        await asyncio.to_thread(database.update_run_stats, run_id, stats, errors)
+    return {"stats": stats, "errors": errors}
 
 
 async def _brief_commentary(settings: Any, events: list[dict[str, Any]]) -> tuple[str, str, str | None, dict[str, Any]]:
