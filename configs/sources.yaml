@@ -97,6 +97,9 @@ rss:
   - id: x_follow_opencode
     name: X · OpenCode
     url: https://fxtwitter.com/opencode/feed.xml?count=10
+    fallback_urls:
+      - https://fixupx.com/opencode/feed.xml?count=10
+      - https://fxtwitter.com/opencode/feed.xml?count=5
     max_items: 10
     category: developer_tools
   - id: x_follow_yiren_ai
