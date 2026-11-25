@@ -48,6 +48,10 @@ owners:
     - x.ai
   DeepSeek:
     - deepseek.com
+  Z.ai:
+    - z.ai
+    - zhipuai.cn
+    - bigmodel.cn
   Alibaba:
     - alibaba.com
     - alibabacloud.com
@@ -99,6 +103,7 @@ evidence:
     - baidu.com
     - bytedance.com
     - moonshot.cn
+    - z.ai
     - zhipuai.cn
     - bigmodel.cn
     - minimax.io
